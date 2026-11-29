@@ -12,10 +12,11 @@ async function ffWindowContexts(){
 }
 async function ffContainer(c){
  const bindings=await ffBindings();let store=bindings[c.id];
+ const name=c.name.slice(0,60)+' · '+String(c.number).padStart(6,'0');
  if(store&&Object.values(bindings).filter(v=>v===store).length===1){
-  try{const identity=await browser.contextualIdentities.get(store);if(identity?.cookieStoreId===store)return store}catch{}
+  try{const identity=await browser.contextualIdentities.get(store);if(identity?.cookieStoreId===store){if(identity.name!==name&&browser.contextualIdentities.update)try{await browser.contextualIdentities.update(store,{name})}catch(e){console.warn('Clientora container label:',e.message)}return store}}catch{}
  }
- const identity=await browser.contextualIdentities.create({name:'Clientora · '+String(c.number).padStart(6,'0')+' · '+c.name.slice(0,70),color:'blue',icon:'briefcase'});
+ const identity=await browser.contextualIdentities.create({name,color:'blue',icon:'briefcase'});
  store=identity?.cookieStoreId;if(!store||!store.startsWith('firefox-container-'))throw Error('Container creation failed');
  await browser.storage.local.set({clientoraFirefoxContainers:{...bindings,[c.id]:store}});return store;
 }

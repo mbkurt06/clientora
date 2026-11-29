@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Clientora",
-  "version": "0.1.35",
+  "name": "Clientora Chrome",
+  "version": "0.1.36",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -24,7 +24,7 @@
     "service_worker": "worker.js"
   },
   "action": {
-    "default_title": "Clientora",
+    "default_title": "Clientora Chrome",
     "default_icon": "icon.png"
   },
   "icons": {

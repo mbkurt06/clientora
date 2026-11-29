@@ -8,7 +8,7 @@ const m=JSON.parse(fs.readFileSync(path.join(root,'firefox','manifest.json'),'ut
 m.version=shared.version;
 fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify(m,null,2)+'\n');
 for(const name of ['index.html','panel.html']){
- let html=fs.readFileSync(path.join(root,name),'utf8');
+ let html=fs.readFileSync(path.join(root,name),'utf8').replace('<title>Clientora Chrome</title>','<title>Clientora Firefox</title>');
  html=html.replace('<script src="i18n.js">','<script src="platform.js"></script><script src="i18n.js">').replace('<script src="vault.js">','<script src="firefox-files.js"></script><script src="vault.js">');
  fs.writeFileSync(path.join(out,name),html);
 }

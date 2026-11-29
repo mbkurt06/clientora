@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Clientora",
-  "version": "0.1.35",
+  "name": "Clientora Firefox",
+  "version": "0.1.36",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "permissions": [
     "storage",
@@ -32,7 +32,7 @@
     ]
   },
   "action": {
-    "default_title": "Clientora",
+    "default_title": "Clientora Firefox",
     "default_icon": "icon.png"
   },
   "icons": {
@@ -56,9 +56,9 @@
     "nativeMessaging"
   ],
   "sidebar_action": {
-    "default_title": "Clientora",
+    "default_title": "Clientora Firefox",
     "default_panel": "panel.html",
-    "open_at_install": false
+    "open_at_install": true
   },
   "browser_specific_settings": {
     "gecko": {
