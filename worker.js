@@ -1,5 +1,5 @@
 if(typeof importScripts==='function')importScripts('files.js','google-calendar.js','vault.js');
-const BASE={clients:[],next:1,settings:{lang:'de',theme:'auto',detail:'same',panel:true,panelEdge:false,customerReports:true,restore:true,downloads:'auto',relative:false,dashboardView:'today'},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
+const BASE={clients:[],next:1,settings:{lang:'de',theme:'auto',detail:'same',panel:true,panelEdge:false,customerReports:true,downloads:'auto',relative:false,dashboardView:'today'},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
 let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
 async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
@@ -107,57 +107,20 @@ function seedDemo(s){
 }
 
 function nextDate(r){const d=new Date(r.due), orig=d.getDate();if(r.repeat==='daily')d.setDate(d.getDate()+1);else if(r.repeat==='weekly')d.setDate(d.getDate()+7);else if(r.repeat==='monthly'){d.setDate(1);d.setMonth(d.getMonth()+1);d.setDate(Math.min(orig,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}else if(r.repeat==='yearly')d.setFullYear(d.getFullYear()+1);else return null;return d.getTime()}
-async function notifyDue(){const s=await state();let dirty=false;for(const c of s.clients){if(c.archived)continue;for(const r of c.reminders){if(r.done||r.fired||!Number.isFinite(r.due)||r.due-(r.before||0)*60000>Date.now())continue;try{await chrome.notifications.create('rem:'+c.id+':'+r.id,{type:'basic',iconUrl:'icon.png',title:'Clientora · '+c.name,message:r.title,buttons:[{title:uiText(s.settings.lang,'Open','Öffnen','Aç')},{title:uiText(s.settings.lang,'Snooze 1h','1 Stunde später','1 saat ertele')}],priority:2});r.fired=true;dirty=true}catch(e){console.warn(e)}}}if(dirty)await save(s)}
+async function notifyDue(){if(await chrome.notifications.getPermissionLevel()!=='granted')return;const s=await state();let dirty=false;for(const c of s.clients){if(c.archived)continue;for(const r of c.reminders){if(r.done||r.fired||!Number.isFinite(r.due)||r.due-(r.before||0)*60000>Date.now())continue;try{await chrome.notifications.create('rem:'+c.id+':'+r.id,{type:'basic',iconUrl:'icon.png',title:'Clientora · '+c.name,message:r.title,buttons:[{title:uiText(s.settings.lang,'Open','Öffnen','Aç')},{title:uiText(s.settings.lang,'Snooze 1h','1 Stunde später','1 saat ertele')}],priority:2});r.fired=true;dirty=true}catch(e){console.warn(e)}}}if(dirty)await save(s)}
 async function openDashboard(cid=''){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+(cid?'#'+encodeURIComponent(cid):'')})}
 // Workspace deduplication is independent of credential-origin security checks.
-function workspaceURLInfo(raw){
- try{
-  const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return null;
-  const host=u.hostname.toLowerCase().replace(/^www\./,'');
-  const family=host.replace(/^(?:sso|auth|login|signin|accounts|account|id)\./,'');
-  // Never collapse unrelated domains, arbitrary subdomains, or non-default ports.
-  const site=family+(u.port?':'+u.port:'');
-  const path=u.pathname.replace(/\/+$/,'')||'/';
-  const loginHost=family!==host,loginPath=/^\/(?:sso|login|signin|sign-in|auth|oauth2?|authorize)(?:\/|$)/i.test(path);
-  const login=loginHost||loginPath;
-  const query=new URLSearchParams(u.search);
-  for(const key of [...query.keys()])if(/^(utm_[a-z_]+|gclid|fbclid|msclkid)$/i.test(key))query.delete(key);
-  // Auth redirect query strings may change on every load; never use these as
-  // identity for a login page. Keep meaningful query strings on content pages.
-  const key=host+(u.port?':'+u.port:'')+path+(login?'':query.toString()?'?'+query.toString():'')+(login?'':u.hash);
-  return {key,site,host,path,login,home:path==='/'&&!query.toString()&&!u.hash&&!login};
- }catch{return null}
-}
-function workspaceURLKey(raw){return workspaceURLInfo(raw)?.key||null}
-function uniqueWorkspaceURLs(urls){
- const seen=new Set(),out=[];
- for(const url of urls){const info=workspaceURLInfo(url);if(!info||seen.has(info.key))continue;seen.add(info.key);out.push(url)}
- return out;
-}
-function compactRestoredTabs(urls){
- const unique=uniqueWorkspaceURLs(urls),infos=unique.map(workspaceURLInfo);
- // A homepage is redundant when a more specific page of that same site is open.
- // Keep distinct content paths/searches and never close actual browser tabs.
- return unique.filter((url,i)=>!infos[i].home||!infos.some((other,j)=>j!==i&&other.site===infos[i].site&&!other.home));
-}
-function savedSiteRepresented(saved,restored){
- const a=workspaceURLInfo(saved),b=workspaceURLInfo(restored);
- if(!a||!b)return false;
- if(a.key===b.key)return true;
- if(a.site!==b.site)return false;
- // Homepages can be represented by a content page or its common SSO host.
- // An explicitly saved deep link must not disappear just because another
- // document/search page of the same host is open.
- return a.home||a.login&&b.login&&a.path===b.path;
-}
-function workspaceURLs(c,s){
- const saved=uniqueWorkspaceURLs((c.sites||[]).map(x=>x.url));
- const restore=c.restore??s.settings.restore;
- if(!restore)return saved;
- const restored=compactRestoredTabs(c.lastTabs||[]);
- if(!restored.length)return saved;
- const missing=saved.filter(url=>!restored.some(tab=>savedSiteRepresented(url,tab)));
- return uniqueWorkspaceURLs([...restored,...missing]);
+// Only explicitly saved websites are opened. Previous browsing sessions are ignored.
+function workspaceURLs(c){
+ const seen=new Set(),urls=[];
+ for(const item of c.sites||[]){
+  try{
+   const u=new URL(item.url);
+   if(!['http:','https:'].includes(u.protocol)||u.username||u.password||seen.has(u.href))continue;
+   seen.add(u.href);urls.push(u.href);
+  }catch{}
+ }
+ return urls;
 }
 async function openWorkspace(c,s){
  const m=await maps();
@@ -172,7 +135,7 @@ async function openWorkspace(c,s){
  m[w.id]=c.id;await chrome.storage.session.set({windows:m});await markPanel(w.id,true);
  await chrome.action.setBadgeText({text:String(c.number),tabId:w.tabs?.[0]?.id}).catch(()=>{});return w.id;
 }
-async function dispatch(q){if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='context'){const m=await maps();return m[q.windowId]||null}if(q.type==='pendingTemplateSite'){const key='template-site:'+q.token;const x=(await chrome.storage.session.get(key))[key];await chrome.storage.session.remove(key);return x||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
+async function dispatch(q){if(q.type==='get')return state();if(q.type==='reminderStatus')return reminderStatus();if(q.type==='reminderTest')return reminderTest();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='context'){const m=await maps();return m[q.windowId]||null}if(q.type==='pendingTemplateSite'){const key='template-site:'+q.token;const x=(await chrome.storage.session.get(key))[key];await chrome.storage.session.remove(key);return x||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
 switch(q.type){case 'demo':{if(!s.clients.some(c=>c.demo)&&!s.trash.some(t=>t.kind==='client'&&t.item.demo))seedDemo(s);break}
 case 'create':{const name=String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],events:[],reminders:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};normalizeClient(c);for(const x of s.defaultFields)appendField(c.fields,x,true);for(const t of templateTargets(s,q.tids,q.template,true))applyTemplate(c,t,'all',q.baseDate);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':for(const k of ['name','email','phone','street','postalCode','city','country','status','tags','info','favorite','archived','panel','restore','color'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
@@ -200,7 +163,8 @@ case 'fieldDefaultAdd':appendField(s.defaultFields,q.item);break;
 case 'fieldDefaultRemove':{if(q.label!==undefined)s.defaultFields=s.defaultFields.filter(x=>norm(x.label)!==norm(q.label));else s.defaultFields=s.defaultFields.filter(x=>x.id!==q.fieldId);break}
 case 'fieldRemove':c.fields=c.fields.filter(x=>x.id!==q.fieldId);break;
 case 'open':return openWorkspace(c,s);
-case 'snapshot':{const m=await maps();if(m[q.windowId]!==c.id)throw Error('Wrong workspace');c.lastTabs=compactRestoredTabs((await chrome.tabs.query({windowId:q.windowId})).map(x=>x.pendingUrl||x.url));break}
+case 'openSavedSite':return openSavedSite(c,s,q.itemId);
+case 'snapshot':return true; // Legacy request; session history is no longer recorded.
 case 'history':log(s,c.id,String(q.text).slice(0,500));break;
 case 'import':{const d=q.data;if(!d||!Array.isArray(d.clients)||!Number.isInteger(d.next)||!d.clients.every(x=>typeof x.id==='string'&&typeof x.name==='string'&&typeof x.folder==='string'&&/^[\p{L}\p{N}_-]+$/u.test(x.folder)&&allowed.filter(k=>k!=='documents').every(k=>Array.isArray(x[k]))))throw Error('Invalid backup');const restored=upgradeSchema({...BASE,...d,settings:{...BASE.settings,...d.settings}});if(!restored.germanContentMigrated){if(!d.settings?.lang||d.settings.lang==='auto')restored.settings.lang='de';migrateGermanContent(restored);restored.germanContentMigrated=true}await save(restored);await chrome.storage.session.remove('windows');return true}
 default:throw Error('Unknown operation')}
@@ -212,8 +176,7 @@ chrome.runtime.onStartup.addListener(()=>{chrome.alarms.create('tick',{periodInM
 chrome.alarms.onAlarm.addListener(a=>{if(a.name==='tick')run(async()=>{await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
 chrome.action.onClicked.addListener(async tab=>{const m=await maps();if(m[tab.windowId]){try{await chrome.sidePanel.open({windowId:tab.windowId});run(()=>markPanel(tab.windowId,false)).catch(console.error);return}catch{}}await openDashboard()});chrome.commands.onCommand.addListener((command,tab)=>{if(command==='open-client-panel'&&tab?.windowId!=null){chrome.sidePanel.open({windowId:tab.windowId}).then(()=>run(()=>markPanel(tab.windowId,false))).catch(()=>openDashboard());return}openDashboard()});
 chrome.windows.onRemoved.addListener(wid=>run(async()=>{const m=await maps();delete m[wid];await chrome.storage.session.set({windows:m});const flags=(await chrome.storage.session.get('clientoraPanelHidden')).clientoraPanelHidden||{};delete flags[wid];await chrome.storage.session.set({clientoraPanelHidden:flags})}));
-async function snapshotWindow(wid){return run(async()=>{const m=await maps();if(!m[wid])return;const s=await state(),c=s.clients.find(x=>x.id===m[wid]);if(!c||!(c.restore??s.settings.restore))return;try{const urls=compactRestoredTabs((await chrome.tabs.query({windowId:wid})).map(t=>t.pendingUrl||t.url));if(JSON.stringify(c.lastTabs||[])!==JSON.stringify(urls)){c.lastTabs=urls;await save(s)}}catch{}})}
-chrome.tabs.onUpdated.addListener((tid,change,tab)=>{if(change.status==='complete'||change.url){snapshotWindow(tab.windowId);run(()=>refreshEdgeTab(tid)).catch(console.error)}});chrome.tabs.onRemoved.addListener((tid,info)=>{if(!info.isWindowClosing)snapshotWindow(info.windowId)});chrome.tabs.onMoved.addListener((tid,info)=>snapshotWindow(info.windowId));
+chrome.tabs.onUpdated.addListener((tid,change,tab)=>{if(change.status==='complete'||change.url)run(()=>refreshEdgeTab(tid)).catch(console.error)});
 chrome.notifications.onClicked.addListener(n=>{if(n.startsWith('rem:'))openDashboard(n.split(':')[1])});chrome.notifications.onButtonClicked.addListener((n,b)=>{if(!n.startsWith('rem:'))return;const [,cid,itemId]=n.split(':');if(b===0)openDashboard(cid);else run(()=>dispatch({type:'snooze',cid,itemId,minutes:60}));chrome.notifications.clear(n)});
 chrome.contextMenus.onClicked.addListener((info,tab)=>{if(info.menuItemId==='client-site'){if(!tab)return;const u=info.linkUrl||info.pageUrl||tab.url;if(!urlOK(u))return;run(async()=>{const m=await maps();if(!m[tab.windowId])return;const url=cleanWorkspaceURL(u,true);const result=await workspaceSaveSite(tab.windowId,m[tab.windowId],url,info.linkUrl?new URL(url).hostname:tab.title);await chrome.action.setBadgeText({tabId:tab.id,text:result.duplicate?'=':'✓'}).catch(()=>{})}).catch(console.error);return}if(info.menuItemId==='template-page'){const u=info.linkUrl||info.pageUrl||tab?.url;if(!urlOK(u))return;const url=new URL(u);url.username='';url.password='';url.search='';url.hash='';const token=id();chrome.storage.session.set({['template-site:'+token]:{title:info.linkUrl?url.hostname:(tab?.title||url.hostname),url:url.href}}).then(()=>chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#template-site:'+token})).catch(console.error);return}if(info.menuItemId!=='client-download'||!tab||!urlOK(info.linkUrl))return;run(async()=>{const m=await maps(),s=await state(),c=s.clients.find(x=>x.id===m[tab.windowId]);if(!c)return;let filename='download';try{filename=decodeURIComponent(new URL(info.linkUrl).pathname.split('/').pop()||'download').replace(/[^\p{L}\p{N}._-]/gu,'_').replace(/^\.+/,'')||'download'}catch{}let targetDir=null;try{if(typeof FS!=='undefined'){const root=await FS.root();const dir=await FS.layoutDir(root,'Kunden','Musteriler');targetDir=dir.name}}catch{}const auto=s.settings.downloads==='auto'&&s.settings.relative&&!!targetDir;const opts={url:info.linkUrl,saveAs:!auto,conflictAction:'uniquify'};if(auto)opts.filename='Clientora/'+targetDir+'/'+c.folder+'/Dokumente/'+filename;const downloadId=await chrome.downloads.download(opts);log(s,c.id,'Download angefordert #'+downloadId);await save(s)})});
 
@@ -361,4 +324,32 @@ function collectClientWebsite(s,item){
  }
  g.sites.push({id:id(),title:new URL(url).hostname.replace(/^www\./i,''),url});
  return true;
+}
+
+async function reminderStatus(){
+ const level=await chrome.notifications.getPermissionLevel();
+ let alarm=await chrome.alarms.get('tick');
+ if(!alarm){await chrome.alarms.create('tick',{periodInMinutes:1});alarm=await chrome.alarms.get('tick')}
+ return {permission:level,scheduled:!!alarm};
+}
+async function reminderTest(){
+ const status=await reminderStatus();if(status.permission!=='granted')throw Error('reminderPermissionDenied');
+ const s=await state();
+ await chrome.notifications.create('clientora-test',{type:'basic',iconUrl:'icon.png',title:'Clientora',message:uiText(s.settings.lang,'Test reminder — notifications are enabled.','Test-Erinnerung – Benachrichtigungstest.','Test hatırlatması – bildirim denemesi.'),priority:2});
+ return true;
+}
+
+async function openSavedSite(c,s,itemId){
+ const item=(c.sites||[]).find(x=>x.id===itemId);
+ if(!item||!workspaceURLs({sites:[item]}).length)throw Error('Invalid URL');
+ const m=await maps();
+ for(const [wid,cid] of Object.entries(m)){
+  if(cid!==c.id)continue;
+  let tabs;try{tabs=await chrome.tabs.query({windowId:Number(wid)});if(!tabs.length)continue;await chrome.windows.update(Number(wid),{focused:true})}catch{continue}
+  const url=new URL(item.url).href,existing=tabs.find(t=>[t.pendingUrl,t.url].includes(url));
+  if(existing)await chrome.tabs.update(existing.id,{active:true});else await chrome.tabs.create({windowId:Number(wid),url});
+  return Number(wid);
+ }
+ // A new workspace already opens every saved URL; do not open this site again.
+ return openWorkspace(c,s);
 }
