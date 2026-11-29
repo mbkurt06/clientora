@@ -324,11 +324,11 @@ function clientFormData(c){
   const tab=await currentWorkspaceTab(c);
   const email=c.email?div('panel-data-row',div('spacer',small(t('email')),el('div',{},c.email)),b(t('copy'),async()=>{await currentWorkspaceTab(c);await navigator.clipboard.writeText(c.email);toast(t('saved'))},'compact'),formFillButton(c,tab,'email',c.email)):null;
   if(!host.isConnected)return;
-  host.replaceChildren(small(tab.origin),email);
+  host.replaceChildren(small(tab.origin),...(email?[email]:[]));
   if(!Vault.key){host.append(small(t('formVaultLocked')),b(t('unlock'),()=>{section='credentials';render()},'compact'));return}
   const entries=matchingCredentials(await Promise.all(c.credentials.map(async x=>({x,secret:await Vault.decrypt(x,c.id)}))),tab.origin);
   if(!host.isConnected||!Vault.key||current()?.id!==c.id)return;
-  host.append(...entries.map(({secret})=>div('panel-login-entry',el('strong',{},secret.title),small(secret.user),row(formFillButton(c,tab,'username',secret.user,true),formFillButton(c,tab,'password',secret.password,true),b(t('fill'),()=>fillCredential(c,secret),'compact')))),entries.length?null:small(t('formNoLogin')));
+  host.append(...entries.map(({secret})=>div('panel-login-entry',el('strong',{},secret.title),small(secret.user),row(formFillButton(c,tab,'username',secret.user,true),formFillButton(c,tab,'password',secret.password,true),b(t('fill'),()=>fillCredential(c,secret),'compact')))));if(!entries.length)host.append(small(t('formNoLogin')));
  }catch(e){if(host.isConnected)host.replaceChildren(small(t('formHttps')))}
  })();
  return card(h(t('formData')),host,details,el('details',{class:'panel-form-details'},el('summary',{},t('profileAutofill')),small(t('profileAutofillWarning')),b(t('profileAddressSettings'),()=>chrome.tabs.create({url:'chrome://settings/addresses'}),'compact'),b(t('profilePasswordSettings'),()=>chrome.tabs.create({url:'chrome://password-manager/settings'}),'compact')));
@@ -353,21 +353,23 @@ function fillSingleClientField(origin,kind,value){
  const eligible=e=>e instanceof HTMLInputElement&&!e.disabled&&!e.readOnly&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&e.getAttribute('autocomplete')!=='new-password';
  const selectors={email:'input[type=email],input[autocomplete=email]',username:'input[autocomplete=username],input[type=email],input[autocomplete=email],input[name=username],input[name=login]',password:'input[type=password]'};
  const fields=[...document.querySelectorAll(selectors[kind])].filter(eligible);
- // Do not guess among several fields or overwrite a different account.
+ // Do not guess among several fields. Filling is explicitly requested by the user.
  const field=fields.includes(document.activeElement)?document.activeElement:fields.length===1?fields[0]:null;
  if(!field||(kind!=='password'&&field.type==='password'))return false;
  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
  setter.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));return true;
 }
 function profileAutofillCard(){
- const status=small(t('profileAutofillUnknown')),toggle=el('button',{type:'button',class:'primary',onclick:async()=>{
+ const status=small(t('profileAutofillUnknown')),toggle=el('button',{type:'button',class:'primary',onclick:()=>{
+ const yes=el('button',{type:'button',class:'primary',onclick:async()=>{
  try{
-  if(!confirm(t('profileDisableConfirm')))return;
   if(!await chrome.permissions.request({permissions:['privacy']}))return;
   const setting=chrome.privacy.services.autofillAddressEnabled,info=await setting.get({});
   if(!['controllable_by_this_extension','controlled_by_this_extension'].includes(info.levelOfControl)){toast(t('profileAutofillManaged'));return}
-  await setting.set({value:false,scope:'regular'});await update();toast(t('saved'));
+  await setting.set({value:false,scope:'regular'});dialog.close();await update();toast(t('saved'));
  }catch(e){err(e)}
+ }},t('profileDisableAddress'));
+ dialog.replaceChildren(h(t('profileAutofill')),small(t('profileDisableConfirm')),row(sp(),b(t('cancel'),()=>dialog.close()),yes));if(!dialog.open)dialog.showModal();
  }},t('profileDisableAddress'));
  const restore=b(t('profileRestoreAddress'),async()=>{if(!await chrome.permissions.contains({permissions:['privacy']}))return;await chrome.privacy.services.autofillAddressEnabled.clear({scope:'regular'});await update();toast(t('saved'))});
  async function update(){try{if(!await chrome.permissions.contains({permissions:['privacy']})){status.textContent=t('profileAutofillUnknown');restore.disabled=true;return}const info=await chrome.privacy.services.autofillAddressEnabled.get({});status.textContent=t(info.value?'profileAutofillOn':'profileAutofillOff');restore.disabled=info.levelOfControl!=='controlled_by_this_extension'}catch{status.textContent=t('profileAutofillUnknown')}}
