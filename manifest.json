@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clientora",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -39,6 +39,12 @@
         "default": "Alt+Shift+C"
       },
       "description": "Clientora öffnen"
+    },
+    "open-client-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Clientora-Seitenleiste öffnen"
     }
   },
   "optional_permissions": [

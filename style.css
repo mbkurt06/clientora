@@ -19,3 +19,5 @@ button.compact{padding:5px 10px}
 .field-save-status{min-height:16px;font-size:12px;margin-top:5px}
 .archive-notice{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--accent);margin:8px 0}
 @media(max-width:600px){.customer-info-row,.customer-field-row{grid-template-columns:minmax(0,1fr) 34px;gap:4px}.customer-info-row .customer-field-label,.customer-field-row .customer-field-label{grid-column:1/-1}.customer-info-row .customer-info-value{grid-column:1/-1}.customer-field-row input,.customer-field-row textarea{grid-column:1}.customer-field-row .field-more{grid-column:2}}
+
+.panel .panel-hide{font-size:24px;line-height:1;padding:4px 10px;min-width:32px}.panel header .brand{font-size:18px}
