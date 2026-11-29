@@ -1,4 +1,4 @@
-# Clientora v0.1.21 – Lokale Kundenverwaltung
+# Clientora v0.1.22 – Lokale Kundenverwaltung
 
 Clientora ist eine experimentelle Chrome-Erweiterung für Kundenverwaltung, Aufgaben, Termine, Erinnerungen, Dokumente und Browser-Arbeitsbereiche. Vor dem Einsatz mit echten Kundendaten bitte mit fiktiven Daten testen.
 
@@ -11,6 +11,10 @@ Sobald der Build erfolgreich veröffentlicht ist: [GitHub Releases](https://gith
 1. Repository herunterladen oder mit `git pull origin main` aktualisieren.
 2. `chrome://extensions` öffnen, Entwicklermodus aktivieren, den Ordner mit manifest.json als entpackte Erweiterung laden bzw. die bestehende Erweiterung aktualisieren. Nicht deinstallieren, da lokale Metadaten verloren gehen können.
 3. Clientora öffnen, einen lokalen Speicherordner auswählen und bei Bedarf eine verschlüsselte Sicherung einrichten.
+
+## Version 0.1.22
+
+- Automatische lesbare Word-Kundenakten im jeweiligen Kundenordner unter Kundenakte/Kundenakte_<Zeitstempel>.docx. Standardmäßig aktiviert, in Einstellungen abschaltbar. Bei Änderungen bis zu alle fünf Minuten, sofern Chrome läuft und Schreibberechtigung besteht. Manuelle Erstellung für einzelne Kunden oder alle Kunden. Vorhandene Dateien werden niemals überschrieben oder automatisch gelöscht. Enthält Kundendaten, individuelle Felder, Aufgaben mit Status, Unterlagen-Checkliste, Notizen, Termine, Erinnerungen, Webseiten, Dateiliste und vorhandenen Bearbeitungsverlauf. Zugangsdaten aus dem verschlüsselten Tresor werden nicht exportiert; URL-Parameter werden entfernt. Word-Dateien sind vertraulich und unverschlüsselt. Kein automatischer Wiederimport; die verschlüsselte Metadaten-Sicherung bleibt für vollständige Wiederherstellung notwendig. Ältere Verlaufsdetails sind nur soweit vorhanden enthalten.
 
 ## Version 0.1.21
 
