@@ -53,7 +53,8 @@
     }
   },
   "optional_permissions": [
-    "nativeMessaging"
+    "nativeMessaging",
+    "privacy"
   ],
   "sidebar_action": {
     "default_title": "Clientora Firefox",
