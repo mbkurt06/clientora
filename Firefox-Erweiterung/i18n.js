@@ -1,4 +1,5 @@
 const words={
+ffNewClientTab:["New customer tab","Neuer Kunden-Tab","Yeni müşteri sekmesi"],
 permissionUnknown:["Permission or setting status unavailable.","Berechtigungs- oder Einstellungsstatus unbekannt.","İzin veya ayar durumu belirlenemedi."],
 sitePermissionTitle:["Website access for form filling","Webseitenzugriff zum Ausfüllen","Form doldurma için site erişimi"],
 sitePermissionHint:["Optional: allow access to all HTTPS websites once to avoid repeated browser prompts. This is broad access; grant it only if you trust Clientora. Customer and exact login address checks remain active. Alternatively grant individual sites.","Optional: einmal Zugriff auf alle HTTPS-Webseiten erlauben, um erneute Browserabfragen zu vermeiden. Dies ist ein weitreichender Zugriff; nur erlauben, wenn Sie Clientora vertrauen. Kunden- und genaue Login-Adressprüfung bleiben aktiv. Alternativ einzelne Webseiten erlauben.","İsteğe bağlı: tekrar izin sorulmaması için tüm HTTPS sitelerine bir kez erişim verin. Bu geniş kapsamlı bir izindir; yalnız Clientora'ya güveniyorsanız verin. Müşteri ve tam giriş adresi kontrolleri devam eder. Alternatif olarak site bazlı izin verin."],
