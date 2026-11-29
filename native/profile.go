@@ -2,6 +2,7 @@ package main
 
 import (
  "errors"
+ "encoding/json"
  "net/url"
  "os"
  "os/exec"
@@ -62,6 +63,7 @@ func openProfile(c config,q request)error{
  urls,e:=profileURLs(q.URLs);if e!=nil{return e}
  exe,e:=chromeExecutable();if e!=nil{return e}
  dir,e:=profileDir(filepath.Dir(appDir()),q.Marker,q.ClientID);if e!=nil{return e}
+ if runtime.GOOS!="windows"{if e=registerProfileHost(dir,c.Origin,filepath.Join(appDir(),helperName()));e!=nil{return e}}
  args:=[]string{"--user-data-dir="+dir,"--no-first-run","--no-default-browser-check","--new-window"}
  if len(urls)==0{urls=[]string{"about:blank"}}
  args=append(args,urls...)
@@ -70,4 +72,12 @@ func openProfile(c config,q request)error{
  cmd.Stdin=nil;cmd.Stdout=nil;cmd.Stderr=nil
  if e=cmd.Start();e!=nil{return e}
  return cmd.Process.Release()
+}
+
+func registerProfileHost(dir,origin,helper string)error{
+ if !strings.HasPrefix(origin,"chrome-extension://")||!idRE.MatchString(strings.TrimSuffix(strings.TrimPrefix(origin,"chrome-extension://"),"/"))||!filepath.IsAbs(helper){return errors.New("Ungültiger Helper")}
+ md:=filepath.Join(dir,"NativeMessagingHosts");if e:=os.Mkdir(md,0700);e!=nil&&!os.IsExist(e){return e}
+ info,e:=os.Lstat(md);if e!=nil||!info.IsDir()||info.Mode()&os.ModeSymlink!=0{return errors.New("Ungültiger Manifest-Ordner")}
+ raw,e:=json.Marshal(map[string]any{"name":hostName,"description":"Clientora local customer bridge","path":helper,"type":"stdio","allowed_origins":[]string{origin}});if e!=nil{return e}
+ return privateWrite(filepath.Join(md,hostName+".json"),raw)
 }
