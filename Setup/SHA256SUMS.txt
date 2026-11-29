@@ -1,3 +1,3 @@
 8bcb4362d9457816d179ad923126fd3350670c8980d5c8bd2e8e794e28794e9b  Windows/Clientora-Setup-Windows-x64.exe
-ce09ecd7cce531369c2cf584392fa346591cc1246b3271165f132055fa4ccf25  macOS/Clientora-Setup-macOS.dmg
-4c25dd63ede21a5b9b0e4d84f877409baabb5ebdbe182a523afcbe9b6496fbea  Linux/Clientora-Setup-Linux-amd64.deb
+642c7244d2063eab53e71a6035b54c7cefbfb1cfee54ec3d52fbe27207cbe1af  macOS/Clientora-Setup-macOS.dmg
+b11bf2312178a44110add7f6725c387a5134da8c7594e31c14af56f8dbf077b7  Linux/Clientora-Setup-Linux-amd64.deb
