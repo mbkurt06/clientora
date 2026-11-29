@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s), app=$('#app'), dialog=$('#dialog'), isPanel=location.pathname.endsWith('panel.html');if(isPanel)document.body.classList.add('panel');let googleStatus={configured:false,connected:false,links:[]},googleRemote=null;let folderState='loading', backupStatus={enabled:false,last:0,error:''},customerReportStatus={last:0,error:'',clients:{}}, backupTimer;let data, cid=null, page='dashboard', section='general', query='', filter='all', path=[], calendarDate=new Date(), calendarMode='month', wid, fileGeneration=0;
 const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')n.className=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(k==='checked'||k==='disabled'||k==='value')n[k]=v;else n.setAttribute(k,v)}for(const x of children.flat(Infinity)){if(x!==null&&x!==undefined)n.append(x instanceof Node?x:document.createTextNode(String(x)))}return n};
 const div=(cls,...x)=>el('div',{class:cls},...x), row=(...x)=>div('row',...x), card=(...x)=>div('card',...x), sp=()=>div('spacer'), small=x=>el('small',{},x), h=(x,tag='h2')=>el(tag,{},x), b=(label,fn,cls='')=>el('button',{type:'button',class:cls,onclick:()=>Promise.resolve().then(fn).catch(err)},label), pill=x=>el('span',{class:'pill'},t(x)), empty=()=>small(t('empty'));
-let toastTimer;function toast(s){const n=$('#toast');n.textContent=localError(s);n.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.style.display='none',4500)}function err(e){console.error(e);if(e?.name!=='AbortError')toast(/^(google|siteGroup|siteLibrary|vaultChanged)/.test(e.message||'')?t(e.message):localError(e.message||String(e)))}
+let toastTimer;function toast(s){const n=$('#toast');n.textContent=localError(s);n.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.style.display='none',4500)}function err(e){console.error(e);if(e?.name!=='AbortError')toast(/^(google|siteGroup|siteLibrary|vaultChanged|templateSelectRequired)/.test(e.message||'')?t(e.message):localError(e.message||String(e)))}
 async function api(type,extra={}){const r=await chrome.runtime.sendMessage({type,...extra});if(!r?.ok)throw Error(r?.error||'Extension service unavailable');return r.value}async function mutate(type,extra){const r=await api(type,extra);await refresh();return r}const current=()=>data?.clients.find(c=>c.id===cid);const active=()=>data.clients.filter(c=>!c.archived);const openItems=(c,k)=>c[k].filter(x=>k==='tasks'?x.status!=='done':!x.done);const stamp=x=>x?new Date(x).toLocaleDateString(lang):'—';
 function navigate(p){page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id,newTab=false){if(newTab){chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#'+id});return}cid=id;section='general';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
 let refreshGeneration=0;
@@ -9,7 +9,7 @@ async function refresh(){const generation=++refreshGeneration,next=await api('ge
 function field(key,type='text',value='',opts){let control;if(opts){control=el('select',{name:key});for(const [v,l] of opts.map(x=>Array.isArray(x)?x:[x,t(x)]))control.append(el('option',{value:v},l));control.value=value}else if(type==='textarea')control=el('textarea',{name:key},value||'');else control=el('input',{name:key,type,value:value??'',...(type==='password'?{autocomplete:'new-password'}:{})});return el('label',{},t(key),control)}
 function form(title,fields,submit,button='save'){dialog.replaceChildren(h(title),el('form',{},fields,row(sp(),b(t('cancel'),()=>dialog.close()),el('button',{class:'primary',type:'submit'},t(button)))));const f=dialog.querySelector('form');f.querySelectorAll('button').forEach(x=>{if(x.className!=='primary')x.type='button'});f.addEventListener('submit',async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(f));const btn=f.querySelector('[type=submit]');btn.disabled=true;try{await submit(values);dialog.close()}catch(e){err(e);btn.disabled=false}});if(!dialog.open)dialog.showModal()}
 function datetime(n){if(!n)return '';const d=new Date(n);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
-async function createClient(){form(t('newClient'),[field('name'),field('email','email'),field('phone','tel'),field('street'),field('postalCode'),field('city'),field('country'),field('templates','text','',[['','—'],...data.templates.map(x=>[x.id,x.name])]),field('templateStartDate','date',localDateInput()),small(t('templateCreateHint'))],async v=>{if(data.clients.some(c=>c.name.toLowerCase()===v.name.trim().toLowerCase())&&!confirm(t('duplicate')))return;const c=await mutate('create',{...v,template:v.templates,baseDate:v.templateStartDate});try{if(await FS.get())await FS.client(c)}catch(e){toast(e.message)}detail(c.id)})}
+async function createClient(){const picker=templateMultiPicker(data.templates);form(t('newClient'),[field('name'),field('email','email'),field('phone','tel'),field('street'),field('postalCode'),field('city'),field('country'),picker.node,field('templateStartDate','date',localDateInput()),small(t('templateCreateHint'))],async v=>{if(data.clients.some(c=>c.name.toLowerCase()===v.name.trim().toLowerCase())&&!confirm(t('duplicate')))return;const c=await mutate('create',{...v,tids:picker.ids(),baseDate:v.templateStartDate});try{if(await FS.get())await FS.client(c)}catch(e){toast(e.message)}detail(c.id)})}
 function editClient(c){form(t('edit'),[field('name','text',c.name),field('email','email',c.email),field('phone','tel',c.phone),field('street','text',c.street||''),field('postalCode','text',c.postalCode||''),field('city','text',c.city||''),field('country','text',c.country||''),field('status','text',c.status,['active','progress','waiting','missing','done']),field('tags','text',c.tags),field('custom','textarea',c.info),field('color','color',c.color||'#4f46e5'),field('panel','text',String(c.panel??data.settings.panel),[['true',t('auto')],['false',t('off')]]),field('restore','text',String(c.restore??data.settings.restore),[['true',t('auto')],['false',t('off')]])],v=>mutate('edit',{cid:c.id,patch:{...v,info:v.custom,panel:v.panel==='true',restore:v.restore==='true'}}))}
 async function workspace(c){const w=await api('open',{cid:c.id});if(c.panel??data.settings.panel){try{await chrome.sidePanel.open({windowId:w})}catch{toast(t('panelHelp'))}}}
 function taskForm(c,k,item){const x=item||{}, fields=[field('title','text',x.title||'')];if(k==='tasks'){fields.push(field('description','textarea',x.description||''),field('due','datetime-local',datetime(x.due)),field('priority','text',x.priority||'normal',['low','normal','high']),field('status','text',x.status||'todo',['todo','progress','waiting','done']))}if(k==='notes')fields.push(field('description','textarea',x.description||''));if(k==='events'||k==='reminders'){fields.push(field('date','datetime-local',datetime(x.due||Date.now()+3600000)),field('description','textarea',x.description||''));if(k==='reminders')fields.push(field('before','number',x.before||0),field('repeat','text',x.repeat||'none',['none','daily','weekly','monthly','yearly']))}if(k==='sites')fields.push(field('origin','url',x.url||''));form(t(k),fields,async v=>{if(!v.title.trim())throw Error('Title required');let a={title:v.title.trim(),description:v.description||''};if(k==='tasks')Object.assign(a,{due:v.due?new Date(v.due).getTime():null,priority:v.priority,status:v.status,completed:v.status==='done'?Date.now():null});if(k==='events'||k==='reminders'){if(!v.date)throw Error('Date required');a.due=new Date(v.date).getTime();if(k==='reminders')Object.assign(a,{before:Math.max(0,Number(v.before)||0),repeat:v.repeat,done:false,fired:false})}if(k==='sites')a.url=v.origin;await mutate(item?'update':'add',{cid:c.id,kind:k,item:a,itemId:x.id})})}
@@ -96,14 +96,31 @@ function documentsView(c){const statuses=['missing','requested','received','veri
 function templateOptions(){return data.templates.map(x=>[x.id,x.name])}
 
 function scheduleFields(){return [field('templateDays','number',1),field('templateTime','time','09:00'),small(t('relativeScheduleHint'))]}
-function templatePicker(kind,item){
+function templatePicker(kind,item,initial=[]){
  if(!data.templates.length){toast(t('newTemplate'));return}
- let fields=[field('templates','text',data.templates[0].id,templateOptions())];
+ const picker=templateMultiPicker(data.templates,initial);let fields=[picker.node];
  if(kind==='sites'){let u=new URL(item.url);u.username='';u.password='';u.search='';u.hash='';fields.push(field('title','text',item.title||u.hostname),field('origin','url',u.href),small(t('genericLinkHint')))}
  else if(['tasks','documents','notes','events','reminders'].includes(kind)){fields.push(field('title','text',item.title),small(t('genericLinkHint')));if(kind==='notes')fields.push(field('description','textarea',''),small(t('genericNoteHint')));if(kind==='events'||kind==='reminders')fields.push(...scheduleFields())}
- form(t('addToTemplate'),fields,v=>mutate('templateEntry',{tid:v.templates,kind,item:kind==='sites'?{title:v.title,url:v.origin}:kind==='notes'?{title:v.title,description:v.description}:kind==='events'||kind==='reminders'?{title:v.title,days:v.templateDays,time:v.templateTime}:kind==='tasks'||kind==='documents'?{title:v.title}:item}));
+ form(t('addToTemplate'),fields,v=>mutate('templateEntry',{tids:picker.ids(true),kind,item:kind==='sites'?{title:v.title,url:v.origin}:kind==='notes'?{title:v.title,description:v.description}:kind==='events'||kind==='reminders'?{title:v.title,days:v.templateDays,time:v.templateTime}:kind==='tasks'||kind==='documents'?{title:v.title}:item}));
 }
-function fileTemplatePicker(entry){if(!data.templates.length){toast(t('newTemplate'));return}form(t('addToTemplate'),[field('templates','text',data.templates[0].id,templateOptions()),field('fileTemplateMode','text','documents',[['documents',t('checklistOnly')],['assets',t('copyBlankFile')]]),field('title','text',entry.name),small(t('genericLinkHint'))],async v=>{if(v.fileTemplateMode==='documents'){await mutate('templateEntry',{tid:v.templates,kind:'documents',item:{title:v.title}});return}if(!confirm(t('blankFileWarning')))return;const name=await FS.addTemplateFile(v.templates,await entry.handle.getFile());await mutate('templateEntry',{tid:v.templates,kind:'assets',item:{name}})})}
+async function copyTemplateAssetBatch(tids,file){
+ // Copy each blank file into its own template directory, preserving existing files.
+ // Register completed copies even if a later filesystem operation fails.
+ const entries=[];let failure=null;
+ for(const tid of tids){try{const name=await FS.addTemplateFile(tid,file);entries.push({tid,name})}catch(e){failure=e;break}}
+ if(entries.length)await mutate('templateAssetBatch',{entries});
+ if(failure)throw Error(t('templateAssetPartial')+' ('+entries.length+'/'+tids.length+'): '+failure.message);
+}
+function fileTemplatePicker(entry){
+ if(!data.templates.length){toast(t('newTemplate'));return}
+ const picker=templateMultiPicker(data.templates);
+ form(t('addToTemplate'),[picker.node,field('fileTemplateMode','text','documents',[['documents',t('checklistOnly')],['assets',t('copyBlankFile')]]),field('title','text',entry.name),small(t('genericLinkHint'))],async v=>{
+ const tids=picker.ids(true);
+ if(v.fileTemplateMode==='documents'){await mutate('templateEntry',{tids,kind:'documents',item:{title:v.title}});return}
+ if(!confirm(t('blankFileWarning')))return;
+ await copyTemplateAssetBatch(tids,await entry.handle.getFile());
+ });
+}
 
 const templateScopeList=['fields','documents','tasks','notes','sites','files','events','reminders'];
 function scopeLabel(scope){return t(scope==='fields'?'customerInfo':scope)}
@@ -113,17 +130,35 @@ function sectionTemplateButton(c,scope){return b(t('applyTemplate')+' · '+scope
 function applyTemplateForm(c,scope='all'){
  const candidates=data.templates.filter(tpl=>scope==='all'?templateScopeList.some(k=>scopeCount(tpl,k)):scopeCount(tpl,scope));
  if(!candidates.length){toast(t('noSectionTemplates'));return}
- const select=field('templates','text',candidates[0].id,candidates.map(x=>[x.id,x.name])),summary=div('muted'),date=field('templateStartDate','date',localDateInput());
- const update=()=>{const tpl=candidates.find(x=>x.id===select.querySelector('select').value);const kinds=templateScopeList.filter(k=>(scope==='all'||k===scope)&&scopeCount(tpl,k));summary.replaceChildren(...kinds.map(k=>div('',scopeLabel(k)+': '+scopeCount(tpl,k))));date.hidden=!kinds.some(k=>k==='events'||k==='reminders');date.style.display=date.hidden?'none':''};
- select.querySelector('select').addEventListener('change',update);update();
- form(scope==='all'?t('applyTemplate'):t('applyTemplate')+' · '+scopeLabel(scope),[select,summary,date,small(t('partialTemplateHint'))],async v=>{
-  const updated=await mutate('templateApply',{cid:c.id,tid:v.templates,scope,baseDate:v.templateStartDate});
+ const picker=templateMultiPicker(candidates,[],scope),summary=div('muted'),date=field('templateStartDate','date',localDateInput());
+ const update=()=>{const selected=candidates.filter(x=>picker.ids().includes(x.id)),kinds=templateScopeList.filter(k=>(scope==='all'||k===scope)&&selected.some(tpl=>scopeCount(tpl,k)));
+ summary.replaceChildren(...kinds.map(k=>div('',scopeLabel(k)+': '+selected.reduce((n,tpl)=>n+scopeCount(tpl,k),0))));
+ date.hidden=!kinds.some(k=>k==='events'||k==='reminders');date.style.display=date.hidden?'none':''};
+ picker.onChange(update);update();
+ form(scope==='all'?t('applyTemplate'):t('applyTemplate')+' · '+scopeLabel(scope),[picker.node,summary,date,small(t('partialTemplateHint')),small(t('templateMultiHint'))],async v=>{
+  const updated=await mutate('templateApply',{cid:c.id,tids:picker.ids(true),scope,baseDate:v.templateStartDate});
   if(scope==='all'||scope==='files')try{if(await FS.get())await FS.client(updated)}catch(e){toast(e.message)}
   render();
  });
 }
 function createTemplateForm(){form(t('newTemplate'),[field('name')],v=>mutate('template',{item:{name:v.name}}))}
-function templateAddForm(tpl,kind){const save=item=>mutate('templateEntry',{tid:tpl.id,kind,item});if(kind==='fields')return fieldDefinitionForm(t('newField'),save);if(kind==='sites')return form(t('sites'),[field('title'),field('origin','url')],v=>save({title:v.title,url:v.origin}));if(kind==='folders')return form(t('folder'),[field('name')],v=>save({name:v.name}));if(kind==='assets')return (async()=>{if(!confirm(t('blankFileWarning')))return;const [h]=await showOpenFilePicker({multiple:false});const name=await FS.addTemplateFile(tpl.id,await h.getFile());await save({name})})();if(kind==='notes')return form(t(kind),[field('title'),field('description','textarea'),small(t('genericNoteHint'))],v=>save({title:v.title,description:v.description}));if(kind==='events'||kind==='reminders')return form(t(kind),[field('title'),...scheduleFields()],v=>save({title:v.title,days:v.templateDays,time:v.templateTime}));return form(t(kind),[field('title')],v=>save({title:v.title}))}
+function templateAddForm(tpl,kind){
+ const picker=templateMultiPicker(data.templates,[tpl.id]);
+ const save=item=>mutate('templateEntry',{tids:picker.ids(true),kind,item});
+ let fields=[];
+ let submit;
+ if(kind==='fields'){fields=[field('fieldName'),field('fieldType','text','text',fieldTypeChoices())];submit=v=>save({label:v.fieldName,type:v.fieldType})}
+ else if(kind==='sites'){fields=[field('title'),field('origin','url'),small(t('genericLinkHint'))];submit=v=>save({title:v.title,url:v.origin})}
+ else if(kind==='folders'){fields=[field('name')];submit=v=>save({name:v.name})}
+ else if(kind==='assets'){
+  const input=el('input',{type:'file',required:'required'});fields=[el('label',{},t('templateFiles'),input),small(t('blankFileWarning'))];
+  submit=async()=>{const tids=picker.ids(true),file=input.files?.[0];if(!file)throw Error(t('templateFileRequired'));if(!confirm(t('blankFileWarning')))return;await copyTemplateAssetBatch(tids,file)};
+ }
+ else if(kind==='notes'){fields=[field('title'),field('description','textarea'),small(t('genericNoteHint'))];submit=v=>save({title:v.title,description:v.description})}
+ else if(kind==='events'||kind==='reminders'){fields=[field('title'),...scheduleFields()];submit=v=>save({title:v.title,days:v.templateDays,time:v.templateTime})}
+ else{fields=[field('title')];submit=v=>save({title:v.title})}
+ form(t('addToTemplate'),[picker.node,...fields],submit);
+}
 function templatesView(){return [row(h(t('templates'),'h1'),sp(),b('+ '+t('newTemplate'),createTemplateForm,'primary')),small(t('templateHelp')),...data.templates.map(tpl=>card(row(h(tpl.name),sp(),b(t('edit'),()=>form(t('edit'),[field('name','text',tpl.name)],v=>mutate('templateRename',{tid:tpl.id,name:v.name})))),...['fields','documents','sites','tasks','notes','events','reminders','folders','assets'].map(kind=>div('',row(el('strong',{},t(kind==='fields'?'customFields':kind==='folders'?'folder':kind==='assets'?'templateFiles':kind)),sp(),b('+ '+t('add'),()=>templateAddForm(tpl,kind))),...tpl[kind].map((x,i)=>row(div('spacer',kind==='folders'?x:kind==='fields'?customLabel(x):kind==='assets'?x.name:x.title,kind==='sites'?small(x.url):kind==='events'||kind==='reminders'?small('+'+x.days+' '+t('templateDaysShort')+' · '+x.time):kind==='notes'&&x.description?small(x.description):null),b('×',()=>{if(confirm(t('confirm')))return mutate('templateRemoveEntry',{tid:tpl.id,kind,index:i})},'danger')))))))]}
 
 const customerFieldDrafts=new Map();
@@ -424,4 +459,17 @@ function vaultSettingsCard(){
   toast(t('saved'));
  });
  },'primary'));
+}
+
+function templateMultiPicker(candidates,initial=[],scope=null){
+ const picked=new Set(initial),listeners=[],checks=[];
+ const title=el('strong',{},t('templates')),count=small('');
+ const update=()=>{count.textContent=t('templateSelected')+': '+checks.filter(x=>x.box.checked).length+' / '+checks.length;listeners.forEach(fn=>fn())};
+ for(const tpl of candidates){
+  const box=el('input',{type:'checkbox',checked:picked.has(tpl.id),onchange:update});
+  checks.push({id:tpl.id,box});
+ }
+ const node=div('template-multi-picker',title,row(b(t('librarySelectAll'),()=>{for(const x of checks)x.box.checked=true;update()},'compact'),b(t('librarySelectNone'),()=>{for(const x of checks)x.box.checked=false;update()},'compact')),div('template-choice-list',...checks.map(({box},i)=>{const tpl=candidates[i];return el('label',{class:'template-choice'},box,div('',el('strong',{},tpl.name),scope?small(scope==='all'?templateScopeList.filter(k=>scopeCount(tpl,k)).map(k=>scopeLabel(k)+': '+scopeCount(tpl,k)).join(' · '):String(scopeCount(tpl,scope))+' '+scopeLabel(scope)):null))}),!checks.length?small(t('noSectionTemplates')):null),count);
+ update();
+ return {node,ids(required=false){const ids=checks.filter(x=>x.box.checked).map(x=>x.id);if(required&&!ids.length)throw Error(t('templateSelectRequired'));return ids},onChange(fn){listeners.push(fn)}};
 }
