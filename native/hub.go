@@ -12,7 +12,7 @@ import(
  "time"
 )
 type hubBinding struct {Marker string `json:"marker"`; ClientID string `json:"clientId"`}
-type focusCommand struct {ID string `json:"id"`; URLs []string `json:"urls"`}
+type focusCommand struct {ID string `json:"id"`; URLs []string `json:"urls"`; OpenSite bool `json:"openSite,omitempty"`}
 func randomHex(n int)(string,error){b:=make([]byte,n);if _,e:=rand.Read(b);e!=nil{return "",e};return hex.EncodeToString(b),nil}
 func tokenHash(token string)(string,error){if len(token)!=64{return "",errors.New("Ungültiger Verbindungscode")};b,e:=hex.DecodeString(token);if e!=nil{return "",errors.New("Ungültiger Verbindungscode")};h:=sha256.Sum256(b);return hex.EncodeToString(h[:]),nil}
 func privateWrite(path string,b []byte)error{
@@ -70,7 +70,7 @@ func focusOrOpen(c config,q request)(bool,error){
   heartbeat:=filepath.Join(d,"live-"+string(auth))
   if st,e:=os.Stat(heartbeat);e==nil&&time.Since(st.ModTime())<4*time.Second{
    id,e:=randomHex(16);if e!=nil{return false,e}
-   return true,privateJSON(filepath.Join(d,"focus.json"),focusCommand{id,urls})
+   return true,privateJSON(filepath.Join(d,"focus.json"),focusCommand{id,urls,q.OpenSite})
   }
  }
  return false,openProfile(c,q)
@@ -78,17 +78,19 @@ func focusOrOpen(c config,q request)(bool,error){
 func hubWatch(token string,r io.Reader,w io.Writer)error{
  d,e:=tokenDir(token);if e!=nil{return e}
  hash,_:=tokenHash(token);heartbeat:=filepath.Join(d,"live-"+hash)
+ defer os.Remove(heartbeat)
  // NativeMessaging pipe closes when the extension is unloaded.
  done:=make(chan struct{});go func(){_,_=io.Copy(io.Discard,r);close(done)}()
  var last string
  if b,e:=os.ReadFile(filepath.Join(d,"focus.json"));e==nil{var f focusCommand;if json.Unmarshal(b,&f)==nil{last=f.ID}}
  ticker:=time.NewTicker(time.Second);defer ticker.Stop()
+ if e=writeMessage(w,response{OK:true,Version:helperVersion,Connected:true});e!=nil{return e}
  for{
   if _,e=tokenDir(token);e!=nil{return e}
   if e=privateWrite(heartbeat,[]byte("connected"));e!=nil{return e}
   if b,e:=os.ReadFile(filepath.Join(d,"focus.json"));e==nil{
    var f focusCommand;if json.Unmarshal(b,&f)==nil&&f.ID!=""&&f.ID!=last{
-    last=f.ID;if e=writeMessage(w,response{OK:true,Version:helperVersion,Focus:f.URLs,FocusID:f.ID});e!=nil{return e}
+    last=f.ID;if e=writeMessage(w,response{OK:true,Version:helperVersion,Focus:f.URLs,FocusID:f.ID,OpenSite:f.OpenSite});e!=nil{return e}
    }
   }
   select{case <-done:return nil;case <-ticker.C:}

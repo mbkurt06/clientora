@@ -9,7 +9,7 @@ func TestTokenHash(t *testing.T){
  x,e:=tokenHash(a);y,_:=tokenHash(b);if e!=nil||len(x)!=64||x==y||x==a{t.Fatal("token hash")};if _,e=tokenHash("../foo");e==nil{t.Fatal("invalid token")}
 }
 func TestFocusCommand(t *testing.T){
- p:=filepath.Join(t.TempDir(),"focus.json");f:=focusCommand{"test",[]string{"https://example.org/"}}
+ p:=filepath.Join(t.TempDir(),"focus.json");f:=focusCommand{"test",[]string{"https://example.org/"},false}
  if e:=privateJSON(p,f);e!=nil{t.Fatal(e)};b,e:=os.ReadFile(p);var got focusCommand;if e!=nil||json.Unmarshal(b,&got)!=nil||got.ID!=f.ID||len(got.URLs)!=1{t.Fatal("focus command")}
  st,e:=os.Stat(p);if e!=nil||time.Since(st.ModTime())>time.Minute{t.Fatal("timestamp")}
 }
