@@ -25,6 +25,7 @@ func ffStage(c config,token string)(string,error){
 }
 func firefoxFile(c config,q request)(json.RawMessage,error){
  result:=func(v any)(json.RawMessage,error){b,e:=json.Marshal(v);return json.RawMessage(b),e}
+ if q.Action!="fsRoot"&&!samePath(q.Root,c.Root){return nil,errors.New("Datenordner geändert. Zugriff erneut verbinden.")}
  switch q.Action{
  case "fsRoot":return result(map[string]string{"name":filepath.Base(c.Root),"root":c.Root})
  case "fsAbort","fsChunk":
@@ -42,7 +43,7 @@ func firefoxFile(c config,q request)(json.RawMessage,error){
  switch q.Action{
  case "fsStat":v,e:=ffStat(p);if e!=nil{return nil,e};return result(v)
  case "fsList":
-  entries,e:=os.ReadDir(p);if e!=nil{return nil,e};if len(entries)>3000{return nil,errors.New("Zu viele Dateien im Ordner")};out:=[]ffInfo{}
+  entries,e:=os.ReadDir(p);if e!=nil{return nil,e};if len(entries)>1000{return nil,errors.New("Zu viele Dateien im Ordner")};out:=[]ffInfo{}
   for _,entry:=range entries{if strings.HasPrefix(entry.Name(),".clientora-upload-")||entry.Type()&os.ModeSymlink!=0{continue};actual,e:=ffPath(c,append(append([]string{},q.Parts...),entry.Name()),false);if e!=nil{continue};v,e:=ffStat(actual);if e==nil{out=append(out,v)}}
   return result(out)
  case "fsMkdir":
