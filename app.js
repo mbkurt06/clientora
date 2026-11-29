@@ -520,7 +520,7 @@ function panelDetail(c){
  const select=el('select',{'aria-label':t('section'),onchange:e=>{section=e.target.value;if(section==='files')path=['Dokumente'];filter='all';render()}},...tabs.map(k=>el('option',{value:k},t(labels[k]||k))));
  select.value=section;
  const actions=[b(t('edit'),()=>editClient(c)),b(t('applyTemplate'),()=>applyTemplateForm(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived)),b(t('reportNow'),()=>writeCustomerReports(c))];
- return [div('panel-client-heading',row(div('spacer',h(c.name,'h1'),small('#'+String(c.number).padStart(6,'0'))),pill(c.archived?'archive':c.status),panelMenu(actions)),!c.archived?b('+ '+t('saveCurrentSite'),()=>saveCurrentSite(c),'primary panel-save-site'):null,select),
+ return [div('panel-client-heading',row(div('spacer',h(c.name,'h1'),small('#'+String(c.number).padStart(6,'0'))),pill(c.archived?'archive':c.status),panelMenu(actions)),!c.archived?b('+ '+t('saveCurrentSite'),()=>saveCurrentSite(c),'primary panel-save-site'):null,globalThis.CLIENTORA_FIREFOX&&!c.archived?b('+ '+t('ffNewClientTab'),()=>api('ffNewTab',{windowId:wid,cid:c.id}),'panel-save-site'):null,select),
  c.archived?div('archive-notice',t('archiveNotice')):null,
  section==='general'?panelOverview(c):section==='formData'?clientFormData(c):section==='customerInfo'?customerInfoView(c):section==='documents'?documentsView(c):section==='files'?fileView(c):section==='credentials'?vaultView(c):section==='calendar'?calendar(c):section==='history'?card(h(t('history')),...data.history.filter(x=>x.cid===c.id).map(x=>div('row panel-item',div('spacer',historyText(x.text),small(fmt(x.at)))))):collection(c,section)];
 }
