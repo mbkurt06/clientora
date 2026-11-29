@@ -1,0 +1,40 @@
+# Clientora – Yapılacaklar
+
+Firefox öncelikli geliştirme; Chrome desteği korunur. Yeni özelliklerden önce müşteri izolasyonu ve güvenlik testleri. Gerçek müşteri verileri kullanılmadan önce testler tamamlanmalı.
+
+## 1. Öncelikli düzeltmeler
+
+- [ ] Yeni sekmelerde otomatik müşteri konteynerini gerçek Firefox üzerinde test et (+, Cmd/Ctrl+T, karışık pencereler).
+- [ ] Panelde ileri, geri ve yenileme sırasında açık işlemlerin korunduğunu doğrula.
+- [ ] Parola doldurma ve tekrarlanan izinleri test et; müşteri ve tam HTTPS origin kontrollerini koru.
+- [ ] Firefox bildirim ve hatırlatma testlerini tamamla.
+- [ ] Paneli gizledikten sonra kolayca yeniden açma yöntemini geliştir (Firefox API sınırları içinde).
+- [ ] Firefox'un kendi parola önerileriyle çakışmayı gider; profil genelindeki değişiklikler isteğe bağlı olmalı.
+
+## 2. Firefox geliştirmeleri
+
+- [ ] İndirilen dosyaları otomatik olarak ilgili müşteri klasörüne kaydet; konteyneri doğrula.
+- [ ] Google Takvim entegrasyonunu çalıştır.
+- [ ] Dosya ve klasör işlemlerini tamamla.
+- [ ] Müşteri sekmelerini ve oturumlarını yeniden başlatma sonrası kontrol et.
+- [ ] Müşteriye özel konteyner renklerini düzenle.
+
+## 3. Helper ve kurulum
+
+- [ ] İlk kurulumda merkezi izin yönetimi oluştur; tarayıcı ve işletim sistemi onaylarını atlama, geniş site erişimi isteğe bağlı olsun.
+- [ ] Windows, macOS ve Linux kurulumlarını test et.
+- [ ] Kalıcı ve imzalı Firefox eklentisi hazırla.
+- [ ] Chrome, Firefox ve Helper için mevcut ortak paketleme akışını güncelle; yeni sürüm paketlerini üret ve doğrula.
+- [ ] Güncelleme sırasında müşteri verilerini ve ayarlarını koru.
+
+## 4. Güvenlik ve veri yönetimi
+
+- [ ] Müşteriler arasında parola ve oturum izolasyonunu test et; Firefox konteynerleri tam profil izolasyonu değildir.
+- [ ] Şifreli otomatik yedekleme ve geri yüklemeyi test et.
+- [ ] Müşteri arşivleme ve konteyner yaşam döngüsünü düzenle.
+- [ ] Tarayıcı kapandığında kaçırılan hatırlatmaları kontrol et.
+- [ ] Gerçek müşteri verilerine geçmeden önce güvenlik testlerini tamamla.
+
+## Mevcut durum
+
+Yeni boş sekmeler için konteyner seçimi ve panelden müşteri sekmesi açma, panel gezinme düzeltmesi, izin yönetimi ve Firefox bildirim metinleri kaynak koda işlendi. Kullanıcının ilk geri bildirimi olumlu; kapsamlı gerçek tarayıcı ve kurulum testleri henüz tamamlanmadı. Bu listedeki testler doğrulama sonrasında işaretlenir.
