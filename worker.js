@@ -335,8 +335,8 @@ async function reminderStatus(){
 async function reminderTest(){
  const status=await reminderStatus();if(status.permission!=='granted')throw Error('reminderPermissionDenied');
  const s=await state();
- const id='clientora-test:'+Date.now();await chrome.notifications.create(id,{type:'basic',iconUrl:chrome.runtime.getURL('icon.png'),title:'Clientora',message:uiText(s.settings.lang,'Test reminder — notifications are enabled.','Test-Erinnerung – Benachrichtigungstest.','Test hatırlatması – bildirim denemesi.')});
- const all=await chrome.notifications.getAll();return {accepted:true,listed:Object.hasOwn(all,id)};
+ const id='clientora-test:'+Date.now();await chrome.notifications.create(id,{type:'basic',iconUrl:chrome.runtime.getURL('icon.png'),title:globalThis.CLIENTORA_FIREFOX?'Clientora Firefox':'Clientora Chrome',message:uiText(s.settings.lang,'Test reminder — notification check.','Test-Erinnerung – Benachrichtigungstest.','Test hatırlatması – bildirim denemesi.')});
+ let listed=null;try{const all=await chrome.notifications.getAll();listed=Object.hasOwn(all,id)}catch(e){console.warn('Clientora notification status:',e.message)}return {accepted:true,listed};
 }
 
 async function openSavedSite(c,s,itemId){
