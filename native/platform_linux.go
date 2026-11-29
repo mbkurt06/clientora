@@ -13,3 +13,6 @@ func askText(title,msg,value string)(string,error){return zen("--entry","--title
 func chooseFolder(prev string)(string,error){args:=[]string{"--file-selection","--directory","--title=Clientora-Datenordner auswählen"};if prev!=""{args=append(args,"--filename="+prev+"/")};return zen(args...)}
 func confirmStep(title,msg string)bool{_,e:=zen("--question","--title="+title,"--text="+msg,"--ok-label=Weiter","--cancel-label=Abbrechen");return e==nil}
 func alert(title,msg string){_,_=zen("--info","--title="+title,"--text="+msg)}
+
+func firefoxManifestDir()string{h,_:=os.UserHomeDir();return filepath.Join(h,".mozilla","native-messaging-hosts")}
+func registerFirefoxManifest(string)error{return nil}

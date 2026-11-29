@@ -17,3 +17,6 @@ func askText(title,msg,value string)(string,error){return ps("$r=[Microsoft.Visu
 func chooseFolder(prev string)(string,error){return ps("$d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='Clientora-Datenordner oder übergeordneten Ordner auswählen'; if($env:CLIENTORA_ARG_0){$d.SelectedPath=$env:CLIENTORA_ARG_0}; if($d.ShowDialog() -ne 'OK'){exit 1}; Write-Output $d.SelectedPath",prev)}
 func confirmStep(title,msg string)bool{r,e:=ps("$r=[System.Windows.Forms.MessageBox]::Show($env:CLIENTORA_ARG_1,$env:CLIENTORA_ARG_0,'OKCancel'); Write-Output $r",title,msg);return e==nil&&r=="OK"}
 func alert(title,msg string){_,_=ps("[void][System.Windows.Forms.MessageBox]::Show($env:CLIENTORA_ARG_1,$env:CLIENTORA_ARG_0)",title,msg)}
+
+func firefoxManifestDir()string{return filepath.Join(appDir(),"Firefox")}
+func registerFirefoxManifest(path string)error{return exec.Command("reg.exe","add","HKCU\\Software\\Mozilla\\NativeMessagingHosts\\"+hostName,"/ve","/t","REG_SZ","/d",path,"/f").Run()}

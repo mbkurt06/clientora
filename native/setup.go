@@ -22,6 +22,7 @@ func installHelper(c config)error{
   _,e=io.Copy(tmp,src);ce:=tmp.Close();if e!=nil{return e};if ce!=nil{return ce};if e=os.Chmod(name,0700);e!=nil{return e}
   if e=replaceExecutable(name,target);e!=nil{return e}
  }
+ if c.Origin==firefoxID{return installFirefoxManifest(c,target)}
  if e=writeJSON(filepath.Join(dir,"config.json"),c);e!=nil{return e}
  md:=manifestDir();if e=os.MkdirAll(md,0700);e!=nil{return e};path:=filepath.Join(md,hostName+".json")
  if e=writeJSON(path,map[string]any{"name":hostName,"description":"Clientora – lokale Dokumente öffnen","path":target,"type":"stdio","allowed_origins":[]string{c.Origin}});e!=nil{return e}
@@ -29,6 +30,7 @@ func installHelper(c config)error{
 }
 func setup()error{
  old,_:=readConfig(filepath.Join(appDir(),"config.json"))
+ if confirmStep("Clientora – Firefox","Firefox-Helfer einrichten? OK/Weiter: Firefox. Abbrechen: Chrome einrichten."){return setupFirefox()}
  useStore:=false
  if idRE.MatchString(storeID){
   choice,e:=extensionStep(true);if e!=nil{return e};useStore=choice
@@ -48,4 +50,26 @@ func setup()error{
  if e=installHelper(config{Root:root,Origin:"chrome-extension://"+id+"/"});e!=nil{return e}
  alert("Clientora – Installation abgeschlossen","Öffnen Sie die bereits installierte Clientora-Erweiterung in Chrome. Wählen Sie bei Bedarf denselben Datenordner. Erteilen Sie beim ersten Öffnen eines Dokuments die Chrome-Berechtigung.")
  return nil
+}
+
+func setupFirefox()error{
+ old,_:=readConfig(filepath.Join(appDir(),"firefox-config.json"))
+ chosen,e:=chooseFolder(old.Root);if e!=nil{return e}
+ root,e:=filepath.Abs(chosen);if e!=nil{return e}
+ // Use a separate test folder by default; never silently share Chrome data.
+ if filepath.Base(root)!="Clientora-Firefox"{root=filepath.Join(root,"Clientora-Firefox")}
+ if !confirmStep("Clientora – Firefox",fmt.Sprintf("Separater Firefox-Datenordner:\n%s\n\nVorhandene Chrome-Daten bleiben unverändert.",root)){return errCancel}
+ if e=os.MkdirAll(root,0700);e!=nil{return e}
+ root,e=filepath.EvalSymlinks(root);if e!=nil{return e}
+ for _,n:=range []string{"Kunden","Sicherungen","Vorlagen"}{if e=os.MkdirAll(filepath.Join(root,n),0700);e!=nil{return e}}
+ if e=installHelper(config{Root:root,Origin:firefoxID});e!=nil{return e}
+ alert("Clientora – Firefox","Firefox-Helfer verbunden. Firefox-Erweiterung laden und den Ordnerzugriff in Clientora aktivieren. Chrome bleibt unverändert.")
+ return nil
+}
+func installFirefoxManifest(c config,target string)error{
+ if e:=writeJSON(filepath.Join(appDir(),"firefox-config.json"),c);e!=nil{return e}
+ md:=firefoxManifestDir();if e:=os.MkdirAll(md,0700);e!=nil{return e}
+ path:=filepath.Join(md,hostName+".json")
+ if e:=writeJSON(path,map[string]any{"name":hostName,"description":"Clientora Firefox – lokaler Dateizugriff","path":target,"type":"stdio","allowed_extensions":[]string{firefoxID}});e!=nil{return e}
+ return registerFirefoxManifest(path)
 }

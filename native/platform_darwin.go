@@ -16,3 +16,6 @@ func askText(title,msg,value string)(string,error){return script("on run argv\nr
 func chooseFolder(previous string)(string,error){if previous!=""&&existsDir(previous){return script("on run argv\nreturn POSIX path of (choose folder with prompt \"Clientora-Datenordner auswählen\" default location (POSIX file (item 1 of argv)))\nend run",previous)};return script("POSIX path of (choose folder with prompt \"Clientora-Datenordner oder übergeordneten Ordner auswählen\")")}
 func confirmStep(title,msg string)bool{_,e:=script("on run argv\ndisplay dialog (item 2 of argv) with title (item 1 of argv) buttons {\"Abbrechen\", \"Weiter\"} default button \"Weiter\" cancel button \"Abbrechen\"\nend run",title,msg);return e==nil}
 func alert(title,msg string){_,_=script("on run argv\ndisplay dialog (item 2 of argv) with title (item 1 of argv) buttons {\"OK\"} default button \"OK\"\nend run",title,msg)}
+
+func firefoxManifestDir()string{h,_:=os.UserHomeDir();return filepath.Join(h,"Library","Application Support","Mozilla","NativeMessagingHosts")}
+func registerFirefoxManifest(string)error{return nil}
