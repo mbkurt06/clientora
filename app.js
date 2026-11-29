@@ -128,11 +128,10 @@ function fillLoginFields(origin,user,password,mode='both'){
  const inputs=[...document.querySelectorAll('input')].filter(eligible);
  const passwords=inputs.filter(e=>e.type==='password');
  const loginPasswords=passwords.filter(e=>!auto(e).includes('new-password')&&!auto(e).includes('one-time-code')&&!/(?:confirm|repeat|newpassword|new_password|password2|passwortwiederhol)/i.test((e.name||'')+' '+(e.id||'')));
- const explicit=loginPasswords.filter(e=>auto(e).includes('current-password'));
- const pw=explicit.length===1?explicit[0]:passwords.length===1&&loginPasswords.length===1?loginPasswords[0]:null;
+ const pw=passwords.length===1&&loginPasswords.length===1?loginPasswords[0]:null;
  if(mode!=='email'&&passwords.length&&!pw){result.reason='ambiguous';return result}
  const rank=e=>{
-  if(!['text','email','tel'].includes(e.type)||auto(e).some(x=>['new-password','one-time-code','off'].includes(x)&&x!=='off'))return 0;
+  if(!['text','email','tel'].includes(e.type)||auto(e).some(x=>['new-password','one-time-code'].includes(x)))return 0;
   if(mode==='email')return e.type==='email'||auto(e).includes('email')?3:0;
   if(auto(e).includes('username'))return 4;
   if(e.type==='email'||auto(e).includes('email'))return 3;
@@ -146,7 +145,7 @@ function fillLoginFields(origin,user,password,mode='both'){
  const u=candidates.includes(document.activeElement)?document.activeElement:candidates.length===1?candidates[0]:null;
  if((mode==='both'||mode==='username'||mode==='email')&&candidates.length>1&&!u){result.reason='ambiguous';return result}
  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
- const write=(e,v)=>{if(!e||typeof v!=='string'||!v)return false;setter.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return e.value===v};
+ const write=(e,v)=>{if(!e||!e.isConnected||!eligible(e)||location.origin!==origin||typeof v!=='string'||!v)return false;setter.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return e.value===v};
  if(mode==='both'||mode==='username'||mode==='email')result.user=write(u,user);
  if((mode==='both'||mode==='password')&&pw&&eligible(pw)&&location.origin===origin)result.password=write(pw,password);
  return result;
