@@ -13,14 +13,14 @@ import (
  "strings"
 )
 const hostName = "com.clientora.filemanager"
-const helperVersion = "0.1.15"
+const helperVersion = "0.1.33"
 // Set at release build time only after the official Web Store listing exists.
 var storeID string
 var idRE = regexp.MustCompile("^[a-p]{32}$")
 var markerRE = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 var allowed = map[string]bool{".docx":true,".doc":true,".odt":true,".rtf":true,".pdf":true,".xlsx":true,".xls":true,".ods":true,".pptx":true,".ppt":true,".odp":true,".txt":true,".csv":true,".png":true,".jpg":true,".jpeg":true,".gif":true,".webp":true,".bmp":true,".tif":true,".tiff":true}
 type config struct {Root string `json:"root"`; Origin string `json:"origin"`}
-type request struct {Action string `json:"action"`; Marker string `json:"marker"`; Parts []string `json:"parts"`}
+type request struct {Action string `json:"action"`; Marker string `json:"marker"`; Parts []string `json:"parts"`; ClientID string `json:"clientId,omitempty"`; URLs []string `json:"urls,omitempty"`}
 type response struct {OK bool `json:"ok"`; Error string `json:"error,omitempty"`; Version string `json:"version,omitempty"`}
 func readConfig(path string)(config,error){var c config;b,e:=os.ReadFile(path);if e==nil{e=json.Unmarshal(b,&c)};return c,e}
 func readMessage(r io.Reader)(request,error){var q request;var size uint32;if e:=binary.Read(r,binary.LittleEndian,&size);e!=nil{return q,e};if size==0||size>65536{return q,errors.New("Ungültige Nachricht")};b:=make([]byte,size);if _,e:=io.ReadFull(r,b);e!=nil{return q,e};return q,json.Unmarshal(b,&q)}
@@ -53,7 +53,7 @@ func resolve(c config,q request)(string,error){
 func native(origin string,r io.Reader,w io.Writer){
  res:=response{Version:helperVersion};c,e:=readConfig(filepath.Join(appDir(),"config.json"))
  if e==nil&&c.Origin!=origin{e=errors.New("Erweiterung nicht autorisiert")}
- if e==nil{var q request;q,e=readMessage(r);if e==nil&&q.Action!="ping"{var p string;p,e=resolve(c,q);if e==nil{e=openLocal(p,q.Action=="openFolder")}}}
+ if e==nil{var q request;q,e=readMessage(r);if e==nil{switch q.Action{case "ping":case "openProfile":e=openProfile(c,q);default:var p string;p,e=resolve(c,q);if e==nil{e=openLocal(p,q.Action=="openFolder")}}}}
  if e!=nil{res.Error=e.Error()}else{res.OK=true};_ = writeMessage(w,res)
 }
 func main(){
