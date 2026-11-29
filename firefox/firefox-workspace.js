@@ -44,3 +44,8 @@ async function ffOpenWorkspace(c,s,itemId=null){
   return win.id;
  }catch(e){await browser.windows.remove(win.id).catch(()=>{});throw e}
 }
+
+browser.contextualIdentities.onRemoved?.addListener(({contextualIdentity})=>{
+ if(!contextualIdentity?.cookieStoreId)return;
+ run(async()=>{const bindings=await ffBindings();let changed=false;for(const [cid,store] of Object.entries(bindings))if(store===contextualIdentity.cookieStoreId){delete bindings[cid];changed=true}if(changed)await browser.storage.local.set({clientoraFirefoxContainers:bindings})}).catch(console.warn);
+});

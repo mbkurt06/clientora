@@ -96,6 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node tests/smoke.cjs
           node scripts/build-firefox.cjs
           node tests/firefox.cjs
           mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist
@@ -163,4 +164,4 @@ jobs:
             echo "Tag $TAG already exists; refusing to reuse it."
             exit 1
           fi
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --prerelease --title "Clientora $VERSION – Testinstallation" --notes "Clientora-Komplett.zip enthält Chrome- und Firefox-Erweiterungen und gemeinsames Setup für Windows, macOS und Debian/Ubuntu. Keine Go- oder Python-Installation nötig. Chrome-Erweiterung vorerst manuell im Entwicklermodus laden. Testpakete sind nicht mit öffentlichem Herstellerzertifikat signiert/notarisiert. Reale Betriebssystem- und Chrome-Tests stehen aus."
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --prerelease --title "Clientora $VERSION – Testinstallation" --notes "Clientora-Komplett.zip enthält Chrome- und Firefox-Erweiterungen und gemeinsames Setup für Windows, macOS und Debian/Ubuntu. Keine Go- oder Python-Installation nötig. Chrome-Erweiterung manuell im Entwicklermodus laden; Firefox vorerst als temporäres Add-on laden. Testpakete sind nicht mit öffentlichem Herstellerzertifikat signiert/notarisiert. Reale Betriebssystem- und Chrome-Tests stehen aus."
