@@ -49,7 +49,7 @@ function credentialForm(c,x,secret={}){form(t('credentials'),[field('title','tex
 async function fillCredential(c,secret){if(!Vault.key)throw Error('Vault locked');if(!secret.origin.startsWith('https://'))throw Error('HTTPS required');if(!isPanel)throw Error(t('panelHelp'));if(await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');const [tab]=await chrome.tabs.query({windowId:wid,active:true});if(!tab?.url||new URL(tab.url).origin!==secret.origin)throw Error('Website origin does not match');if(!confirm(secret.origin+' · '+secret.user+' — '+t('fill')+'?'))return;const origin=secret.origin+'/*';if(!await chrome.permissions.request({origins:[origin]}))throw Error('Permission denied');const [now]=await chrome.tabs.query({windowId:wid,active:true});if(now.id!==tab.id||new URL(now.url).origin!==secret.origin||await api('context',{windowId:wid})!==c.id)throw Error('Workspace changed');const result=await chrome.scripting.executeScript({target:{tabId:tab.id},func:(o,u,p)=>{if(location.origin!==o)return false;const visible=e=>e.getClientRects().length&&!e.disabled&&!e.readOnly;const ps=[...document.querySelectorAll('input[type=password]')].filter(visible);if(ps.length!==1)return false;const pw=ps[0],scope=pw.form||document;const us=[...scope.querySelectorAll('input[autocomplete=username],input[type=email],input[type=text]')].filter(visible);if(us.length!==1)return false;const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;for(const [e,v] of [[us[0],u],[pw,p]]){setter.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}return true},args:[secret.origin,secret.user,secret.password]});if(!result[0]?.result)throw Error('No unambiguous login form found');Vault.touch();toast(t('saved'))}
 function render(){if(!data)return;fileGeneration++;const c=current();const nav=el('nav',{},...['dashboard','clients','calendar','tasks','reminders','siteLibrary','templates','settings'].map(k=>b(t(k),()=>navigate(k),!cid&&page===k?'active':'')));const search=el('input',{placeholder:t('search'),value:query,style:'max-width:280px',oninput:e=>{query=e.target.value;if(cid){cid=null;page='clients';history.replaceState(null,'',location.pathname)}if(page!=='clients'&&page!=='dashboard'&&page!=='siteLibrary')page='clients';const focused=e.target;render();const next=$('#global-search');next?.focus();next?.setSelectionRange(focused.selectionStart,focused.selectionEnd)}});search.id='global-search';const head=el('header',{},el('span',{class:'brand'},'◈ Clientora'),!isPanel?nav:null,sp(),!isPanel?search:b('↗',()=>chrome.tabs.create({url:chrome.runtime.getURL('index.html')+(cid?'#'+cid:'')})),isPanel&&c?el('button',{type:'button',class:'panel-hide',title:t('hidePanel'),'aria-label':t('hidePanel'),onclick:()=>hideClientPanel(c).catch(err)},'›'):null);let content;if(isPanel&&!c)content=card(t('noContext'),b(t('dashboard'),()=>chrome.tabs.create({url:chrome.runtime.getURL('index.html')})));else if(c)content=detailView(c);else if(page==='dashboard')content=dashboard();else if(page==='clients')content=[h(t('clients'),'h1'),clientsList()];else if(page==='calendar')content=[calendar(),googleCalendarCard(true)];else if(page==='tasks'||page==='reminders')content=allItems(page);else if(page==='siteLibrary')content=siteLibraryView();else if(page==='templates')content=templatesView();else content=settings();app.replaceChildren(head,div('wrap',!isPanel&&!cid&&page!=='settings'&&['missing','permission'].includes(folderState)?storageCard():null,content))}
 function installDialogDismiss(){let outsideDown=false;const outside=e=>{if(e.target!==dialog)return false;const r=dialog.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};const busy=()=>!!dialog.querySelector('form button[type=submit]:disabled');dialog.addEventListener('pointerdown',e=>{outsideDown=outside(e)});dialog.addEventListener('click',e=>{if(outsideDown&&outside(e)&&dialog.open&&!busy())dialog.close();outsideDown=false});dialog.addEventListener('pointercancel',()=>{outsideDown=false});dialog.addEventListener('cancel',e=>{if(busy())e.preventDefault()});dialog.addEventListener('close',()=>{outsideDown=false;dialog.replaceChildren()})}
-async function init(){installDialogDismiss();const w=await chrome.windows.getCurrent();wid=w.id;cid=isPanel?await api('context',{windowId:wid}):decodeURIComponent(location.hash.slice(1))||null;let pending=null;if(!isPanel&&cid?.startsWith('template-site:')){pending=await api('pendingTemplateSite',{token:cid.slice(14)});cid=null;page='templates';history.replaceState(null,'',location.pathname)}await refresh();await readStorageStatus();if(!isPanel){try{if(folderState==='ready')await syncClientFolders()}catch(e){console.warn('Clientora folder access:',e.message)}}render();if(pending)templatePicker('sites',pending);scheduleBackup();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.data){refresh().catch(err);scheduleBackup()}if(area==='local'&&changes.clientoraGoogleCalendar)refresh().catch(err);if(isPanel&&area==='session'&&changes.windows)api('context',{windowId:wid}).then(x=>{cid=x;render()}).catch(err)});window.addEventListener('hashchange',()=>{if(!isPanel){cid=decodeURIComponent(location.hash.slice(1))||null;section='general';render()}});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>refresh().catch(err));document.addEventListener('visibilitychange',()=>{if(!document.hidden&&section==='files')render()})}init().catch(err);
+async function init(){installDialogDismiss();const w=await chrome.windows.getCurrent();wid=w.id;cid=isPanel?await api('context',{windowId:wid}):decodeURIComponent(location.hash.slice(1))||null;let pending=null;if(!isPanel&&cid?.startsWith('template-site:')){pending=await api('pendingTemplateSite',{token:cid.slice(14)});cid=null;page='templates';history.replaceState(null,'',location.pathname)}await refresh();await readEdgePermission();await readStorageStatus();if(!isPanel){try{if(folderState==='ready')await syncClientFolders()}catch(e){console.warn('Clientora folder access:',e.message)}}render();if(pending)templatePicker('sites',pending);scheduleBackup();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.data){refresh().catch(err);scheduleBackup()}if(area==='local'&&changes.clientoraGoogleCalendar)refresh().catch(err);if(isPanel&&area==='session'&&changes.windows)api('context',{windowId:wid}).then(x=>{cid=x;render()}).catch(err)});window.addEventListener('hashchange',()=>{if(!isPanel){cid=decodeURIComponent(location.hash.slice(1))||null;section='general';render()}});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>refresh().catch(err));document.addEventListener('visibilitychange',()=>{if(!document.hidden&&section==='files')render()})}init().catch(err);
 
 function customLabel(x){return t(x.label)}
 function fieldTypeChoices(){return ['text','textarea','date','number','email','tel','url'].map(x=>[x,t('type_'+x)])}
@@ -184,14 +184,20 @@ async function saveCurrentSite(c){
  if(!isPanel||await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');
  const [tab]=await chrome.tabs.query({active:true,windowId:wid});if(!tab?.url||!/^https?:\/\//i.test(tab.url)){toast(t('siteNotSupported'));return}
  const u=new URL(tab.url);u.username='';u.password='';u.search='';u.hash='';
- form(t('saveCurrentSite'),[field('title','text',tab.title||u.hostname),field('origin','url',u.href),small(t('saveSitePrivacy'))],async v=>{
- const result=await api('workspaceSaveSite',{windowId:wid,cid:c.id,title:v.title,url:v.origin});section='sites';await refresh();toast(t(result.duplicate?'siteAlreadySaved':'saved'));
+ form(t('saveCurrentSite'),[field('title','text',tab.title||u.hostname),field('origin','url',u.href),small(t('saveSitePrivacy')),small(t('libraryAutoHint'))],async v=>{
+ const result=await api('workspaceSaveSite',{windowId:wid,cid:c.id,title:v.title,url:v.origin});section='sites';await refresh();toast(t(result.duplicate?'siteAlreadySaved':'saved')+(result.libraryAdded?' · '+t('libraryAutoSaved'):''));
  });
 }
 const EDGE_ORIGINS=['https://*/*','http://*/*'];
+let edgePermissionGranted=false;
+async function readEdgePermission(){try{edgePermissionGranted=await chrome.permissions.contains({origins:EDGE_ORIGINS})}catch{edgePermissionGranted=false}return edgePermissionGranted}
+chrome.permissions.onAdded?.addListener(()=>readEdgePermission());
+chrome.permissions.onRemoved?.addListener(()=>readEdgePermission());
 async function enableEdgePanel(){
- // Called directly from a real button/checkbox gesture; no blocking confirm or prior await.
- const granted=await chrome.permissions.request({origins:EDGE_ORIGINS});
+ // Invoke the browser permission request directly on a real click when needed.
+ // Existing grants are reused and do not trigger another permission prompt.
+ const granted=edgePermissionGranted||await chrome.permissions.request({origins:EDGE_ORIGINS});
+ edgePermissionGranted=!!granted;
  if(!granted){toast(t('edgePermissionDenied'));return false}
  await mutate('settings',{patch:{panelEdge:true}});return true;
 }
@@ -206,10 +212,11 @@ function edgePermissionDialog(c){
  if(!dialog.open)dialog.showModal();
 }
 async function hideClientPanel(c){
- if(!data.settings.panelEdge){edgePermissionDialog(c);return}
+ const hasPermission=await readEdgePermission();
+ if(!data.settings.panelEdge){if(hasPermission){await api('settings',{patch:{panelEdge:true}});await refresh()}else{edgePermissionDialog(c);return}}
  const result=await api('panelHidden',{windowId:wid,cid:c.id});
  if(!result?.ok){
-  if(result?.reason==='edgePermissionDenied'){edgePermissionDialog(c);return}
+  if(result?.reason==='edgePermissionDenied'){if(!await readEdgePermission()){edgePermissionDialog(c);return}toast(t('edgeRestricted'));return}
   toast(t(result?.reason||'edgeUnavailable'));return
  }
  if(typeof chrome.sidePanel.close==='function'){try{await chrome.sidePanel.close({windowId:wid});return}catch(e){console.warn('Clientora panel close:',e.message)}}
@@ -234,7 +241,7 @@ function siteLibrarySaveForm(item){
 }
 function siteLibraryView(){
  const term=query.trim().toLowerCase(),groups=data.siteGroups||[];
- return [row(h(t('siteLibrary'),'h1'),sp(),b('+ '+t('libraryNewGroup'),()=>siteGroupForm(),'primary')),small(t('libraryHint')),
+ return [row(h(t('siteLibrary'),'h1'),sp(),b('+ '+t('libraryNewGroup'),()=>siteGroupForm(),'primary')),small(t('libraryHint')),small(t('libraryAutoHint')),
  ...groups.filter(g=>!term||g.name.toLowerCase().includes(term)||g.sites.some(x=>(x.title+' '+x.url).toLowerCase().includes(term))).map(g=>{
  const visible=!term||g.name.toLowerCase().includes(term)?g.sites:g.sites.filter(x=>(x.title+' '+x.url).toLowerCase().includes(term));
  return card(row(h(g.name),small(g.sites.length+' '+t('sites')),sp(),b(t('edit'),()=>siteGroupForm(g)),b('×',()=>{if(confirm(t('libraryDeleteGroupConfirm')))return mutate('siteGroupDelete',{gid:g.id})},'danger')),

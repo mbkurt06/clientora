@@ -117,7 +117,7 @@ case 'archiveClient':case 'deleteClient':{if(!c.archived){c.archived=true;c.arch
 case 'reactivateClient':{if(c.archived){c.archived=false;c.reactivatedAt=Date.now();if(c.status==='done')c.status='active';log(s,c.id,'Kunde reaktiviert');}break}
 case 'fieldValues':{if(!Array.isArray(q.values))throw Error('Invalid field values');for(const x of q.values){const field=c.fields.find(y=>y.id===x.id);if(!field)throw Error('Field not found');field.value=String(x.value??'').slice(0,20000)}log(s,c.id,'Kundenfelder aktualisiert');break}
 case 'restoreTrash':{const t=s.trash[q.index];if(!t)break;if(t.kind==='client'){if(!s.clients.some(x=>x.id===t.item.id))s.clients.push(t.item)}else{const target=client(s,t.cid);target[t.kind].push(t.item)}s.trash.splice(q.index,1);break}
-case 'add':case 'update':case 'remove':{if(!allowed.includes(q.kind))throw Error('Invalid collection');const a=c[q.kind];if(q.type==='add'){const item={...q.item,id:id(),created:Date.now()};if(q.kind==='sites'&&!urlOK(item.url))throw Error('Invalid URL');a.unshift(item);result=item}else{const i=a.findIndex(x=>x.id===q.itemId);if(i<0)throw Error('Item not found');if(q.type==='remove'){const [item]=a.splice(i,1);s.trash.push({kind:q.kind,cid:c.id,item,at:Date.now()})}else{const item={...a[i],...q.item,id:a[i].id};if(q.kind==='sites'&&!urlOK(item.url))throw Error('Invalid URL');a[i]=item}}log(s,c.id,({tasks:'Aufgaben',notes:'Notizen',events:'Termine',reminders:'Erinnerungen',sites:'Webseiten',credentials:'Zugangsdaten',documents:'Unterlagen'}[q.kind]||q.kind)+' – '+({add:'hinzugefügt',update:'geändert',remove:'entfernt'}[q.type]||q.type));break}
+case 'add':case 'update':case 'remove':{if(!allowed.includes(q.kind))throw Error('Invalid collection');const a=c[q.kind];if(q.type==='add'){const item={...q.item,id:id(),created:Date.now()};if(q.kind==='sites'){item.url=cleanWorkspaceURL(item.url);const previous=a.find(x=>{try{return cleanWorkspaceURL(x.url)===item.url}catch{return false}});if(previous){collectClientWebsite(s,previous);result=previous;break}}a.unshift(item);if(q.kind==='sites')collectClientWebsite(s,item);result=item}else{const i=a.findIndex(x=>x.id===q.itemId);if(i<0)throw Error('Item not found');if(q.type==='remove'){const [item]=a.splice(i,1);s.trash.push({kind:q.kind,cid:c.id,item,at:Date.now()})}else{const item={...a[i],...q.item,id:a[i].id};if(q.kind==='sites'&&!urlOK(item.url))throw Error('Invalid URL');a[i]=item}}log(s,c.id,({tasks:'Aufgaben',notes:'Notizen',events:'Termine',reminders:'Erinnerungen',sites:'Webseiten',credentials:'Zugangsdaten',documents:'Unterlagen'}[q.kind]||q.kind)+' – '+({add:'hinzugefügt',update:'geändert',remove:'entfernt'}[q.type]||q.type));break}
 case 'completeReminder':{const r=c.reminders.find(x=>x.id===q.itemId);if(!r)break;const next=nextDate(r);if(next){r.due=next;r.fired=false}else r.done=true;break}
 case 'snooze':{const r=c.reminders.find(x=>x.id===q.itemId);if(r){r.due=Date.now()+q.minutes*60000;r.before=0;r.fired=false}break}
 case 'settings':for(const k of Object.keys(BASE.settings))if(Object.hasOwn(q.patch,k))s.settings[k]=q.patch[k];if(Object.hasOwn(q.patch,'lang')&&chrome.contextMenus.removeAll)updateMenus(s.settings.lang);break;
@@ -179,9 +179,9 @@ async function workspaceSaveSite(wid,cid,url,title){
  const s=await state(),c=s.clients.find(x=>x.id===cid&&!x.archived);
  if(!c)throw Error('Workspace mismatch');
  const canonical=cleanWorkspaceURL(url),same=c.sites.find(x=>{try{return cleanWorkspaceURL(x.url)===canonical}catch{return false}});
- if(same)return {duplicate:true};
+ if(same){const libraryAdded=collectClientWebsite(s,same);if(libraryAdded)await save(s);return {duplicate:true,libraryAdded}}
  const item={id:id(),title:String(title||new URL(canonical).hostname).trim().slice(0,250)||new URL(canonical).hostname,url:canonical,description:'',created:Date.now()};
- c.sites.unshift(item);log(s,c.id,'Webseiten – hinzugefügt');await save(s);return {duplicate:false,item};
+ c.sites.unshift(item);const libraryAdded=collectClientWebsite(s,item);log(s,c.id,'Webseiten – hinzugefügt');await save(s);return {duplicate:false,item,libraryAdded};
 }
 // Native side panel cannot be resized into a strip. Only a tiny button on allowed webpages is injected.
 function setClientoraEdge(show,label){
@@ -281,4 +281,19 @@ function siteLibraryOperation(s,q){
   return {added,skipped:sites.length-added};
  }
  throw Error('Unknown operation');
+}
+
+function collectClientWebsite(s,item){
+ // Only deliberately saved websites, never browsing history. Keep the reusable
+ // address separate from client-specific titles, notes and URL parameters.
+ let url;try{url=libraryURL(item.url)}catch{return false}
+ if(s.siteGroups.some(g=>g.sites.some(x=>{try{return libraryURL(x.url)===url}catch{return false}})))return false;
+ let g=s.siteGroups.find(x=>x.autoCollected===true);
+ if(!g){
+  const existing=s.siteGroups.find(x=>norm(x.name)===norm('Gesammelte Webseiten'));
+  if(existing){g=existing;g.autoCollected=true}
+  else {g={id:id(),name:'Gesammelte Webseiten',autoCollected:true,sites:[]};s.siteGroups.push(g)}
+ }
+ g.sites.push({id:id(),title:new URL(url).hostname.replace(/^www\./i,''),url});
+ return true;
 }
