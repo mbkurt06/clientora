@@ -12,3 +12,5 @@ CLIENTORA – TESTINSTALLATION
 
 Keine Go- oder Python-Installation nötig. Keine erzwungene Erweiterungsinstallation.
 Die Testpakete sind nicht öffentlich signiert/notarisiert. Sicherheitswarnungen nicht umgehen. Vor produktivem Einsatz mit fiktiven Daten testen. Der Chrome Web Store wird später eingebunden.
+
+Firefox-Testversion (ab 0.1.35): Gemeinsames Setup starten und Firefox wählen. Separaten Clientora-Firefox-Datenordner bestätigen. In Firefox about:debugging#/runtime/this-firefox → Temporäres Add-on laden → Firefox-Erweiterung/manifest.json wählen. In Clientora Einstellungen den Ordnerzugriff aktivieren. Temporäres Add-on nach Firefox-Neustart erneut laden; signierte AMO-Version noch nicht verfügbar. Chrome bleibt separat. Für beide Browser das gemeinsame Setup jeweils einmal mit passender Browser-Auswahl ausführen. Nur Testdaten verwenden.

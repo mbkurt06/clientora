@@ -1,4 +1,4 @@
-# Clientora v0.1.34 – Lokale Kundenverwaltung
+# Clientora v0.1.35 – Lokale Kundenverwaltung
 
 Clientora ist eine experimentelle Chrome-Erweiterung für Kundenverwaltung, Aufgaben, Termine, Erinnerungen, Dokumente und Browser-Arbeitsbereiche. Vor dem Einsatz mit echten Kundendaten bitte mit fiktiven Daten testen.
 
@@ -11,6 +11,12 @@ Sobald der Build erfolgreich veröffentlicht ist: [GitHub Releases](https://gith
 1. Repository herunterladen oder mit `git pull origin main` aktualisieren.
 2. `chrome://extensions` öffnen, Entwicklermodus aktivieren, den Ordner mit manifest.json als entpackte Erweiterung laden bzw. die bestehende Erweiterung aktualisieren. Nicht deinstallieren, da lokale Metadaten verloren gehen können.
 3. Clientora öffnen, einen lokalen Speicherordner auswählen und bei Bedarf eine verschlüsselte Sicherung einrichten.
+
+## Version 0.1.35 – Firefox-Testversion
+
+- Chrome bleibt im Repository-Hauptordner; Firefox-Erweiterung wird bei jedem Build aus denselben gemeinsamen JS-/HTML-/CSS-Dateien plus Firefox-Adaptern erzeugt und nach erfolgreichem Build in `Firefox-Erweiterung/` eingecheckt. Gemeinsames Setup unter `Setup/` registriert je nach Auswahl Chrome oder Firefox; für beide Browser Setup zweimal ausführen. Firefox nutzt feste Add-on-ID `clientora@clientora.local`.
+- Firefox: je Kunde dauerhafter Container, gespeicherte Webseiten, vorhandenes Fenster fokussieren, zentrale Kundenansicht und Passworttresor, Firefox-Seitenleiste über Symbol/Shortcut. Neue Tabs müssen im jeweiligen Container geöffnet werden. Normale Firefox-Passwort-/Adressvorschläge sind nicht getrennt; manuell deaktivieren. Keine automatische Kopie oder gemeinsame Live-Datenbank zwischen Chrome und Firefox; getrennte Testdaten und `Clientora-Firefox`-Dokumentenordner.
+- Gemeinsamer nativer Helper: Firefox-Dateibrücke für Kundenordner, Dokumente, Vorlagen und Word-/verschlüsselte Sicherungen, maximal 64 MB pro Datei; rekursives Ordnerlöschen/Verschieben im Firefox-Adapter nicht freigegeben. Google Calendar OAuth, automatische Download-Zuordnung und Chrome-Randpfeil noch nicht für Firefox umgesetzt. Firefox-Tests zunächst mit fiktiven Daten; temporäres Add-on über `about:debugging#/runtime/this-firefox` → Temporäres Add-on laden → `Firefox-Erweiterung/manifest.json`; nach Neustart erneut laden, bis eine signierte Version verfügbar ist. Browser-/OS-Integration noch nicht live bestätigt.
 
 ## Version 0.1.34 – Profil-Verbindung (Vorschau)
 

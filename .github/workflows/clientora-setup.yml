@@ -2,7 +2,7 @@ name: Clientora complete distribution
 on:
   push:
     branches: [main]
-    paths: ['native/**', '.github/workflows/clientora-setup.yml', 'manifest.json', '*.js', '*.html', '*.css', 'icon.png', 'README.md', 'Setup/**']
+    paths: ['native/**', '.github/workflows/clientora-setup.yml', 'manifest.json', '*.js', '*.html', '*.css', 'icon.png', 'README.md', 'Setup/**', 'firefox/**', 'scripts/**', 'tests/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
       - name: Checkout pinned native helper source
         uses: actions/checkout@v4
         with:
-          ref: 7e5094034dabe00815b0e234bb2885a476c195c1
+          ref: 6981e98057bfaebfc261de9fca497719235636f8
           path: native-source
           sparse-checkout: native
           persist-credentials: false
@@ -96,7 +96,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist
+          node scripts/build-firefox.cjs
+          node tests/firefox.cjs
+          mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist
+          cp Firefox-Erweiterung/* bundle/Clientora/Firefox-Erweiterung/
           cp manifest.json app.js worker.js files.js google-calendar.js i18n.js vault.js index.html panel.html style.css icon.png bundle/Clientora/Chrome-Erweiterung/
           cp Setup/INSTALLATION-DE.txt bundle/Clientora/
           cp packages/Clientora-windows/Clientora-Setup-Windows-x64.exe bundle/Clientora/Setup/Windows/
@@ -104,7 +107,7 @@ jobs:
           cp packages/Clientora-linux/Clientora-Setup-Linux-amd64.deb bundle/Clientora/Setup/Linux/
           (cd bundle && zip -qr ../dist/Clientora-Komplett.zip Clientora)
           for platform in Windows macOS Linux; do
-            (cd bundle && zip -qr "../dist/Clientora-$platform.zip" Clientora/Chrome-Erweiterung Clientora/INSTALLATION-DE.txt "Clientora/Setup/$platform")
+            (cd bundle && zip -qr "../dist/Clientora-$platform.zip" Clientora/Chrome-Erweiterung Clientora/Firefox-Erweiterung Clientora/INSTALLATION-DE.txt "Clientora/Setup/$platform")
           done
           (cd dist && sha256sum *.zip > SHA256SUMS.txt)
           unzip -t dist/Clientora-Komplett.zip
@@ -137,7 +140,7 @@ jobs:
           printf '%s\n' "$VERSION" > Setup/BUILD-VERSION.txt
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- Setup/Windows/Clientora-Setup-Windows-x64.exe Setup/macOS/Clientora-Setup-macOS.dmg Setup/Linux/Clientora-Setup-Linux-amd64.deb Setup/BUILD-VERSION.txt Setup/SHA256SUMS.txt
+          git add -- Firefox-Erweiterung Setup/Windows/Clientora-Setup-Windows-x64.exe Setup/macOS/Clientora-Setup-macOS.dmg Setup/Linux/Clientora-Setup-Linux-amd64.deb Setup/BUILD-VERSION.txt Setup/SHA256SUMS.txt
           if ! git diff --cached --quiet; then
             git commit -m "build: include Clientora $VERSION setup packages"
             git push origin HEAD:main
@@ -160,4 +163,4 @@ jobs:
             echo "Tag $TAG already exists; refusing to reuse it."
             exit 1
           fi
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --prerelease --title "Clientora $VERSION – Testinstallation" --notes "Clientora-Komplett.zip enthält die Chrome-Erweiterung und Setup für Windows, macOS und Debian/Ubuntu. Keine Go- oder Python-Installation nötig. Chrome-Erweiterung vorerst manuell im Entwicklermodus laden. Testpakete sind nicht mit öffentlichem Herstellerzertifikat signiert/notarisiert. Reale Betriebssystem- und Chrome-Tests stehen aus."
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --prerelease --title "Clientora $VERSION – Testinstallation" --notes "Clientora-Komplett.zip enthält Chrome- und Firefox-Erweiterungen und gemeinsames Setup für Windows, macOS und Debian/Ubuntu. Keine Go- oder Python-Installation nötig. Chrome-Erweiterung vorerst manuell im Entwicklermodus laden. Testpakete sind nicht mit öffentlichem Herstellerzertifikat signiert/notarisiert. Reale Betriebssystem- und Chrome-Tests stehen aus."
