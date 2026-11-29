@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist
-          cp manifest.json app.js worker.js files.js i18n.js vault.js index.html panel.html style.css icon.png bundle/Clientora/Chrome-Erweiterung/
+          cp manifest.json app.js worker.js files.js google-calendar.js i18n.js vault.js index.html panel.html style.css icon.png bundle/Clientora/Chrome-Erweiterung/
           cp Setup/INSTALLATION-DE.txt bundle/Clientora/
           cp packages/Clientora-windows/Clientora-Setup-Windows-x64.exe bundle/Clientora/Setup/Windows/
           cp packages/Clientora-darwin/Clientora-Setup-macOS.dmg bundle/Clientora/Setup/macOS/

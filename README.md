@@ -1,4 +1,4 @@
-# Clientora v0.1.16 – Lokale Kundenverwaltung
+# Clientora v0.1.17 – Lokale Kundenverwaltung
 
 Clientora ist eine experimentelle Chrome-Erweiterung für Kundenverwaltung, Aufgaben, Termine, Erinnerungen, Dokumente und Browser-Arbeitsbereiche. Vor dem Einsatz mit echten Kundendaten bitte mit fiktiven Daten testen.
 
@@ -11,6 +11,10 @@ Sobald der Build erfolgreich veröffentlicht ist: [GitHub Releases](https://gith
 1. Repository herunterladen oder mit `git pull origin main` aktualisieren.
 2. `chrome://extensions` öffnen, Entwicklermodus aktivieren, den Ordner mit manifest.json als entpackte Erweiterung laden bzw. die bestehende Erweiterung aktualisieren. Nicht deinstallieren, da lokale Metadaten verloren gehen können.
 3. Clientora öffnen, einen lokalen Speicherordner auswählen und bei Bedarf eine verschlüsselte Sicherung einrichten.
+
+## Version 0.1.17
+
+- Google-Kalender-Grundlage: eigener Kalender, explizites Übertragen ausgewählter Kundentermine, manuelles bidirektionales Abgleichen verknüpfter Termine und Zuordnen einfacher Google-Termine zu Kunden. Keine Demo-Daten, keine Dokumente oder Beschreibungen, keine automatischen Löschungen. Titel und Zeit werden übertragen; Konflikte werden nicht überschrieben. OAuth-Client-ID noch nicht konfiguriert; siehe GOOGLE-CALENDAR.md. Live-Tests mit Google stehen aus.
 
 ## Version 0.1.16
 
