@@ -35,6 +35,18 @@ Firefox öncelikli geliştirme; Chrome desteği korunur. Yeni özelliklerden ön
 - [ ] Tarayıcı kapandığında kaçırılan hatırlatmaları kontrol et.
 - [ ] Gerçek müşteri verilerine geçmeden önce güvenlik testlerini tamamla.
 
+## 5. Firefox özel dağıtım ve otomatik güncellemeler
+
+- [ ] Mozilla AMO geliştirici hesabı ve Unlisted (mağazada görünmeyen) özel dağıtım ile ücretsiz imzalama kur.
+- [ ] Mevcut sabit Firefox eklenti ID'sini koru; AMO API anahtarlarını GitHub Actions Secrets içinde sakla.
+- [ ] GitHub Actions ile yalnız onaylanmış, test edilmiş yeni sürümleri otomatik imzala; her sürümün numarasını artır ve imzalı XPI üret.
+- [ ] İmzalı XPI dosyasını Helper kurulum paketine ekle; yalnız belirlenen kişilere dağıt.
+- [ ] HTTPS üzerinden Firefox update_url ve JSON güncelleme manifestini yayınla; imzalama veya doğrulama başarısızsa yeni sürümü yayımlama.
+- [ ] Firefox'un güncelleme kontrolünü ve kullanıcı tercihlerine göre otomatik güncellemeyi test et.
+- [ ] Clientora ana ekranı ve yan panelde yeni sürüm bildirimi göster; mevcut/yeni sürüm, değişiklik notları, Şimdi güncelle ve Daha sonra seçenekleri (DE/TR/EN).
+- [ ] Güncelleme hazır olduğunda Firefox runtime.onUpdateAvailable ile bildir; açık form, parola taslağı veya dosya işlemi varken yeniden yüklemeyi ertele. Güvenli durumda runtime.reload ile uygula.
+- [ ] Güncelleme sonrası başarı bildirimi, müşteri verileri/izinler/konteynerler korunumu ve gerektiğinde Helper sürüm uyumluluğunu test et.
+
 ## Mevcut durum
 
 Yeni boş sekmeler için konteyner seçimi ve panelden müşteri sekmesi açma, panel gezinme düzeltmesi, izin yönetimi ve Firefox bildirim metinleri kaynak koda işlendi. Kullanıcının ilk geri bildirimi olumlu; kapsamlı gerçek tarayıcı ve kurulum testleri henüz tamamlanmadı. Bu listedeki testler doğrulama sonrasında işaretlenir.
