@@ -55,18 +55,30 @@ function vaultView(c){
  }catch(e){if(content.isConnected)content.replaceChildren(small(e.message))}})();
  return card(row(h(t('credentials')),sp(),Vault.mode==='master'?b(t('lock'),()=>Vault.lock()):null),small(c.name+' · '+t(Vault.mode==='master'?'vaultMasterOn':'vaultLocalOn')),small(t('sessionWarning')),row(b('+ '+t('add'),()=>newCredential(c),'primary')),content);
 }
+function credentialIcon(name){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'17',height:'17',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
+ const path=d=>{const p=document.createElementNS(ns,'path');p.setAttribute('d',d);svg.append(p)};
+ if(name==='copy'){path('M8 8h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 1-2Z');path('M16 8V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3')}
+ else{path('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z');const circle=document.createElementNS(ns,'circle');for(const [k,v] of Object.entries({cx:'12',cy:'12',r:'3'}))circle.setAttribute(k,v);svg.append(circle);if(name==='eyeOff')path('M3 3l18 18')}
+ return svg;
+}
+function credentialIconButton(name,label,fn){
+ return el('button',{type:'button',class:'credential-icon',title:label,'aria-label':label,onclick:()=>Promise.resolve().then(fn).catch(err)},credentialIcon(name));
+}
 function credentialCard(c,x,secret,revision,epoch){
  const ensure=()=>{if(!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id||section!=='credentials')throw Error('vaultChanged');Vault.touch()};
- const copy=async value=>{ensure();await navigator.clipboard.writeText(String(value));toast(t('saved'))};
+ const copy=async value=>{ensure();await navigator.clipboard.writeText(String(value));toast(t('clipboardCopied'))};
  const masked='••••••••••••',value=el('span',{class:'credential-password'},masked);
  let shown=false,timer;
- const hide=()=>{shown=false;value.textContent=masked;toggle.textContent=t('vaultShow');toggle.setAttribute('aria-pressed','false');clearTimeout(timer)};
- const toggle=el('button',{type:'button',class:'compact',title:t('vaultShow'),'aria-pressed':'false',onclick:()=>{try{ensure();if(shown){hide();return}shown=true;value.textContent=secret.password;toggle.textContent=t('vaultHide');toggle.setAttribute('aria-pressed','true');timer=setTimeout(hide,20000)}catch(e){hide();err(e)}}},t('vaultShow'));
+ const setToggle=()=>{const label=t(shown?'vaultHide':'vaultShow');toggle.replaceChildren(credentialIcon(shown?'eyeOff':'eye'));toggle.title=label;toggle.setAttribute('aria-label',label);toggle.setAttribute('aria-pressed',String(shown))};
+ const hide=()=>{shown=false;value.textContent=masked;setToggle();clearTimeout(timer)};
+ const toggle=credentialIconButton('eye',t('vaultShow'),()=>{try{ensure();if(shown){hide();return}shown=true;value.textContent=secret.password;setToggle();timer=setTimeout(hide,20000)}catch(e){hide();err(e)}});toggle.setAttribute('aria-pressed','false');
  const actions=[b(t('edit'),()=>{ensure();credentialForm(c,x,secret)}),b('×',()=>{ensure();if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:'credentials',itemId:x.id})},'danger')];
- return div('credential-entry',row(div('spacer',el('strong',{},secret.title)),isPanel?panelMenu(actions):actions),small(secret.origin),
- div('credential-field',small(t('user')),row(div('spacer',secret.user||'—'),b(t('copy'),()=>copy(secret.user),'compact'))),
- div('credential-field',small(t('password')),row(div('spacer',value),toggle,b(t('copy'),()=>copy(secret.password),'compact'))),
- isPanel?b(t('fill'),()=>{ensure();return fillCredential(c,secret)},'compact'):null);
+ return div('credential-entry',div('credential-heading',div('credential-site',el('strong',{},secret.title),small(secret.origin)),panelMenu(actions)),
+ div('credential-field',small(t('user')),div('credential-line',div('credential-value',secret.user||'—'),credentialIconButton('copy',t('clipboardCopy'),()=>copy(secret.user)))),
+ div('credential-field',small(t('password')),div('credential-line',div('credential-value',value),toggle,credentialIconButton('copy',t('clipboardCopy'),()=>copy(secret.password)))),
+ isPanel?b(t('fill'),()=>{ensure();return fillCredential(c,secret)},'compact credential-fill'):null);
 }
 async function newCredential(c){
  let secret={};
@@ -76,7 +88,7 @@ async function newCredential(c){
 function credentialForm(c,x,secret={}){
  const pass=field('password','password',secret.password||''),input=pass.querySelector('input');
  const generate=el('button',{type:'button',class:'compact',onclick:()=>{input.value=generateClientPassword(20);input.type='text'}},t('vaultGenerate'));
- const reveal=el('button',{type:'button',class:'compact',onclick:()=>{input.type=input.type==='password'?'text':'password'}},t('vaultShowHide'));
+ const reveal=credentialIconButton('eye',t('vaultShowHide'),()=>{input.type=input.type==='password'?'text':'password';reveal.replaceChildren(credentialIcon(input.type==='password'?'eye':'eyeOff'))});
  form(t('credentials'),[field('title','text',secret.title||''),field('origin','url',secret.origin||''),field('user','text',secret.user||''),pass,row(generate,reveal),small(t('vaultManualHint'))],async v=>{
   const url=new URL(v.origin);if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS required for credentials');if(!v.password)throw Error('Password required');
   const vaultRevision=Vault.revision,record=await Vault.encrypt({title:v.title||url.hostname,origin:url.origin,user:v.user,password:v.password},c.id);
@@ -389,12 +401,12 @@ async function currentWorkspaceTab(c){
 function matchingCredentials(entries,origin){return entries.filter(({secret})=>secret.origin===origin&&origin.startsWith('https://'))}
 function clientFormData(c){
  const host=div('panel-login-data'),dataRows=[['name',c.name],['email',c.email],['phone',c.phone],['street',c.street],['postalCode',c.postalCode],['city',c.city],['country',c.country]].filter(([,v])=>v);
- const details=el('details',{class:'panel-form-details'},el('summary',{},t('formContact')), ...dataRows.map(([key,value])=>div('panel-data-row',div('spacer',small(t(key)),el('div',{},value)),b(t('copy'),async()=>{if(await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');await navigator.clipboard.writeText(String(value));toast(t('saved'))},'compact'))));
+ const details=el('details',{class:'panel-form-details'},el('summary',{},t('formContact')), ...dataRows.map(([key,value])=>div('panel-data-row',div('spacer',small(t(key)),el('div',{},value)),credentialIconButton('copy',t('clipboardCopy'),async()=>{if(await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');await navigator.clipboard.writeText(String(value));toast(t('saved'))},'compact'))));
  if(c.archived)return card(h(t('formData')),small(t('archiveNotice')));
  (async()=>{
  try{
   const tab=await currentWorkspaceTab(c);
-  const email=c.email?div('panel-data-row',div('spacer',small(t('email')),el('div',{},c.email)),b(t('copy'),async()=>{await currentWorkspaceTab(c);await navigator.clipboard.writeText(c.email);toast(t('saved'))},'compact'),formFillButton(c,tab,'email',c.email)):null;
+  const email=c.email?div('panel-data-row',div('spacer',small(t('email')),el('div',{},c.email)),credentialIconButton('copy',t('clipboardCopy'),async()=>{await currentWorkspaceTab(c);await navigator.clipboard.writeText(c.email);toast(t('saved'))},'compact'),formFillButton(c,tab,'email',c.email)):null;
   if(!host.isConnected)return;
   host.replaceChildren(small(tab.origin),...(email?[email]:[]));
   if(!Vault.key){host.append(small(t('formVaultLocked')),b(t('unlock'),()=>{section='credentials';render()},'compact'));return}
