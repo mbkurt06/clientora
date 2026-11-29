@@ -24,7 +24,7 @@ jobs:
       - name: Checkout pinned native helper source
         uses: actions/checkout@v4
         with:
-          ref: bd36193da360eb0af4f50143863253128dcb7149
+          ref: 7e5094034dabe00815b0e234bb2885a476c195c1
           path: native-source
           sparse-checkout: native
           persist-credentials: false
