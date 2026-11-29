@@ -4,7 +4,7 @@ let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
 async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
 async function maps(){return (await chrome.storage.session.get('windows')).windows||{}}
-async function save(s){await chrome.storage.local.set({data:s})}
+async function save(s){await chrome.storage.local.set({data:s});try{await publishBoundViews(s)}catch(e){console.warn('Clientora Hub:',e.message)}}
 const id=()=>crypto.randomUUID();
 function log(s,cid,text){s.history.unshift({id:id(),cid,text,at:Date.now()});s.history=s.history.slice(0,3000)}
 const clean=s=>String(s).normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu,'_').replace(/^_+|_+$/g,'').slice(0,70)||'Client';
@@ -107,7 +107,7 @@ function seedDemo(s){
 }
 
 function nextDate(r){const d=new Date(r.due), orig=d.getDate();if(r.repeat==='daily')d.setDate(d.getDate()+1);else if(r.repeat==='weekly')d.setDate(d.getDate()+7);else if(r.repeat==='monthly'){d.setDate(1);d.setMonth(d.getMonth()+1);d.setDate(Math.min(orig,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}else if(r.repeat==='yearly')d.setFullYear(d.getFullYear()+1);else return null;return d.getTime()}
-async function notifyDue(){if(await chrome.notifications.getPermissionLevel()!=='granted')return;const s=await state();let dirty=false;for(const c of s.clients){if(c.archived)continue;for(const r of c.reminders){if(r.done||r.fired||!Number.isFinite(r.due)||r.due-(r.before||0)*60000>Date.now())continue;try{await chrome.notifications.create('rem:'+c.id+':'+r.id,{type:'basic',iconUrl:chrome.runtime.getURL('icon.png'),title:'Clientora · '+c.name,message:r.title,buttons:[{title:uiText(s.settings.lang,'Open','Öffnen','Aç')},{title:uiText(s.settings.lang,'Snooze 1h','1 Stunde später','1 saat ertele')}]});r.fired=true;dirty=true}catch(e){console.warn(e)}}}if(dirty)await save(s)}
+async function notifyDue(){if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)return;if(await chrome.notifications.getPermissionLevel()!=='granted')return;const s=await state();let dirty=false;for(const c of s.clients){if(c.archived)continue;for(const r of c.reminders){if(r.done||r.fired||!Number.isFinite(r.due)||r.due-(r.before||0)*60000>Date.now())continue;try{await chrome.notifications.create('rem:'+c.id+':'+r.id,{type:'basic',iconUrl:chrome.runtime.getURL('icon.png'),title:'Clientora · '+c.name,message:r.title,buttons:[{title:uiText(s.settings.lang,'Open','Öffnen','Aç')},{title:uiText(s.settings.lang,'Snooze 1h','1 Stunde später','1 saat ertele')}]});r.fired=true;dirty=true}catch(e){console.warn(e)}}}if(dirty)await save(s)}
 async function openDashboard(cid=''){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+(cid?'#'+encodeURIComponent(cid):'')})}
 // Workspace deduplication is independent of credential-origin security checks.
 // Only explicitly saved websites are opened. Previous browsing sessions are ignored.
@@ -135,7 +135,7 @@ async function openWorkspace(c,s){
  m[w.id]=c.id;await chrome.storage.session.set({windows:m});await markPanel(w.id,true);
  await chrome.action.setBadgeText({text:String(c.number),tabId:w.tabs?.[0]?.id}).catch(()=>{});return w.id;
 }
-async function dispatch(q){if(q.type==='get')return state();if(q.type==='reminderStatus')return reminderStatus();if(q.type==='reminderTest')return reminderTest();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='context'){const m=await maps();return m[q.windowId]||null}if(q.type==='pendingTemplateSite'){const key='template-site:'+q.token;const x=(await chrome.storage.session.get(key))[key];await chrome.storage.session.remove(key);return x||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
+async function dispatch(q){if(q.type==='hubConnect'){await startHubWatch();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),snapshot=hubProjection(s,q.cid);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='reminderStatus')return reminderStatus();if(q.type==='reminderTest')return reminderTest();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='context'){const m=await maps();return m[q.windowId]||null}if(q.type==='pendingTemplateSite'){const key='template-site:'+q.token;const x=(await chrome.storage.session.get(key))[key];await chrome.storage.session.remove(key);return x||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
 switch(q.type){case 'demo':{if(!s.clients.some(c=>c.demo)&&!s.trash.some(t=>t.kind==='client'&&t.item.demo))seedDemo(s);break}
 case 'create':{const name=String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],events:[],reminders:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};normalizeClient(c);for(const x of s.defaultFields)appendField(c.fields,x,true);for(const t of templateTargets(s,q.tids,q.template,true))applyTemplate(c,t,'all',q.baseDate);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':for(const k of ['name','email','phone','street','postalCode','city','country','status','tags','info','favorite','archived','panel','restore','color'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
@@ -172,9 +172,9 @@ await save(s);return result??true}
 chrome.runtime.onMessage.addListener((q,sender,respond)=>{if(sender.id!==chrome.runtime.id)return;if(q?.type==='clientoraEdgeOpen'&&sender.frameId===0&&sender.tab?.id!=null&&urlOK(sender.url)){chrome.sidePanel.open({windowId:sender.tab.windowId}).then(()=>{run(()=>markPanel(sender.tab.windowId,false)).catch(console.error);respond({ok:true})},()=>respond({ok:false}));return true}if(!sender.url?.startsWith(chrome.runtime.getURL('')))return;run(()=>dispatch(q)).then(value=>respond({ok:true,value}),e=>respond({ok:false,error:e.message}));return true});
 function updateMenus(lang){chrome.contextMenus.removeAll(()=>{chrome.contextMenus.create({id:'client-site',title:uiText(lang,'Clientora: Add page to this client','Clientora: Seite zum Kunden hinzufügen','Clientora: Sayfayı bu müşteriye ekle'),contexts:['page','link']});chrome.contextMenus.create({id:'client-download',title:uiText(lang,'Clientora: Save link for this client','Clientora: Link für diesen Kunden speichern','Clientora: Bağlantıyı bu müşteriye kaydet'),contexts:['link']});chrome.contextMenus.create({id:'template-page',title:uiText(lang,'Clientora: Add page to template','Clientora: Seite zur Vorlage hinzufügen','Clientora: Sayfayı şablona ekle'),contexts:['page','link']})})}
 chrome.runtime.onInstalled.addListener(()=>{run(async()=>{const s=await state();updateMenus(s.settings.lang);if(!s.isolatedProfilesMigration){await chrome.storage.session.set({windows:{},clientoraPanelHidden:{}});s.isolatedProfilesMigration=true;await save(s)}}).catch(console.error);chrome.alarms.create('tick',{periodInMinutes:1})});
-chrome.runtime.onStartup.addListener(()=>{chrome.alarms.create('tick',{periodInMinutes:1});run(async()=>{await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
-chrome.alarms.onAlarm.addListener(a=>{if(a.name==='tick')run(async()=>{await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
-chrome.action.onClicked.addListener(async tab=>{const m=await maps();if(m[tab.windowId]){try{await chrome.sidePanel.open({windowId:tab.windowId});run(()=>markPanel(tab.windowId,false)).catch(console.error);return}catch{}}await openDashboard()});chrome.commands.onCommand.addListener((command,tab)=>{if(command==='open-client-panel'&&tab?.windowId!=null){chrome.sidePanel.open({windowId:tab.windowId}).then(()=>run(()=>markPanel(tab.windowId,false))).catch(()=>openDashboard());return}openDashboard()});
+chrome.runtime.onStartup.addListener(()=>{startHubWatch().catch(console.warn);chrome.alarms.create('tick',{periodInMinutes:1});run(async()=>{await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
+chrome.alarms.onAlarm.addListener(a=>{if(a.name==='tick')run(async()=>{if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion){await startHubWatch();return}await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
+chrome.action.onClicked.addListener(async tab=>{if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion){try{await chrome.sidePanel.open({windowId:tab.windowId})}catch{await chrome.tabs.create({url:chrome.runtime.getURL('index.html')})}return}const m=await maps();if(m[tab.windowId]){try{await chrome.sidePanel.open({windowId:tab.windowId});run(()=>markPanel(tab.windowId,false)).catch(console.error);return}catch{}}await openDashboard()});chrome.commands.onCommand.addListener((command,tab)=>{if(command==='open-client-panel'&&tab?.windowId!=null){chrome.sidePanel.open({windowId:tab.windowId}).then(()=>run(()=>markPanel(tab.windowId,false))).catch(()=>openDashboard());return}openDashboard()});
 chrome.windows.onRemoved.addListener(wid=>run(async()=>{const m=await maps();delete m[wid];await chrome.storage.session.set({windows:m});const flags=(await chrome.storage.session.get('clientoraPanelHidden')).clientoraPanelHidden||{};delete flags[wid];await chrome.storage.session.set({clientoraPanelHidden:flags})}));
 chrome.tabs.onUpdated.addListener((tid,change,tab)=>{if(change.status==='complete'||change.url)run(()=>refreshEdgeTab(tid)).catch(console.error)});
 chrome.notifications.onClicked.addListener(n=>{if(n.startsWith('rem:'))openDashboard(n.split(':')[1])});chrome.notifications.onButtonClicked.addListener((n,b)=>{if(!n.startsWith('rem:'))return;const [,cid,itemId]=n.split(':');if(b===0)openDashboard(cid);else run(()=>dispatch({type:'snooze',cid,itemId,minutes:60}));chrome.notifications.clear(n)});
@@ -353,3 +353,70 @@ async function openSavedSite(c,s,itemId){
  // A new workspace already opens every saved URL; do not open this site again.
  return openWorkspace(c,s);
 }
+
+
+// Central data stays in the original extension. The local Helper holds only
+// explicit, read-only, per-customer projections; never the central vault/key.
+function hubProjection(s,cid){
+ const c=s.clients.find(x=>x.id===cid);
+ if(!c||c.archived)return {cid,archived:true,lang:s.settings.lang};
+ const clip=(v,n=1500)=>String(v??'').slice(0,n);
+ const safeURL=raw=>{try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol))return '';u.username='';u.password='';u.search='';u.hash='';return u.href}catch{return ''}};
+ const select=(items,keys)=> (items||[]).slice(0,120).map(x=>Object.fromEntries(keys.map(k=>[k,typeof x[k]==='string'?clip(x[k]):x[k]??null])));
+ const snapshot={cid,name:clip(c.name,250),number:c.number,lang:s.settings.lang,theme:s.settings.theme,status:c.status,email:clip(c.email,300),phone:clip(c.phone,100),address:clip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),
+ tasks:select(c.tasks,['id','title','description','status','due','priority']),
+ notes:select(c.notes,['id','title','description','created']),
+ documents:select(c.documents,['id','title','description','status']),
+ events:select(c.events,['id','title','description','due']),
+ reminders:select(c.reminders,['id','title','description','due','done']),
+ sites:(c.sites||[]).slice(0,120).map(x=>({title:clip(x.title,250),url:safeURL(x.url)})).filter(x=>x.url),
+ partial:['tasks','notes','documents','events','reminders','sites'].some(k=>(c[k]||[]).length>120||c[k]?.some(x=>String(x.description||'').length>1500))};
+ const size=()=>new TextEncoder().encode(JSON.stringify(snapshot)).length;
+ while(size()>50000){const key=['notes','tasks','documents','events','reminders','sites'].sort((a,b)=>snapshot[b].length-snapshot[a].length)[0];if(!snapshot[key].length)throw Error('Customer view too large');snapshot[key].pop();snapshot.partial=true}
+ return snapshot;
+}
+async function publishBoundViews(s){
+ const local=await chrome.storage.local.get(['clientoraCompanion','clientoraHubBindings']);
+ if(local.clientoraCompanion||!local.clientoraHubBindings)return;
+ for(const [cid,binding] of Object.entries(local.clientoraHubBindings)){
+  try{
+   const snapshot=hubProjection(s,cid),encoded=JSON.stringify(snapshot);
+   if(hubPublished.get(cid)===encoded)continue;
+   const r=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'hubPublish',clientId:cid,marker:binding.marker,parts:binding.parts,snapshot});
+   if(!r?.ok)throw Error(r?.error||'Hub unavailable');
+   hubPublished.set(cid,encoded);
+  }catch(e){console.warn('Clientora customer view:',e.message)}
+ }
+}
+const hubPublished=new Map();
+let hubPort=null,hubConnecting=false;
+async function focusCompanionWindow(message){
+ const urls=(message.focus||[]).filter(urlOK);
+ const windows=await chrome.windows.getAll({windowTypes:['normal']});
+ if(windows.length){
+  let target=windows.find(w=>w.focused);
+  if(!target){const last=await chrome.windows.getLastFocused({windowTypes:['normal']}).catch(()=>null);target=windows.find(w=>w.id===last?.id)||windows[0]}
+  await chrome.windows.update(target.id,{focused:true,...(target.state==='minimized'?{state:'normal'}:{})});
+  if(message.openSite&&urls.length===1){
+   const tabs=await chrome.tabs.query({windowId:target.id});const url=new URL(urls[0]).href;
+   const old=tabs.find(t=>t.url===url||t.pendingUrl===url);
+   if(old)await chrome.tabs.update(old.id,{active:true});else await chrome.tabs.create({windowId:target.id,url});
+  }
+  return;
+ }
+ await chrome.windows.create({type:'normal',focused:true,url:urls.length?urls:['about:blank']});
+}
+async function startHubWatch(){
+ if(hubPort||hubConnecting)return;
+ hubConnecting=true;
+ try{
+  const {clientoraCompanion:binding}=await chrome.storage.local.get('clientoraCompanion');
+  if(!binding?.token||!await chrome.permissions.contains({permissions:['nativeMessaging']}))return;
+  const p=chrome.runtime.connectNative('com.clientora.filemanager');hubPort=p;
+  p.onDisconnect.addListener(()=>{if(hubPort===p)hubPort=null;void chrome.runtime.lastError});
+  p.onMessage.addListener(message=>{if(!message?.ok){p.disconnect();return}if(message.focusId)focusCompanionWindow(message).catch(console.warn)});
+  p.postMessage({action:'hubWatch',token:binding.token});
+  await chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true}).catch(()=>{});
+ }finally{hubConnecting=false}
+}
+startHubWatch().catch(console.warn);

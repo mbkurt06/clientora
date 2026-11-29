@@ -1,4 +1,4 @@
-# Clientora v0.1.33 – Lokale Kundenverwaltung
+# Clientora v0.1.34 – Lokale Kundenverwaltung
 
 Clientora ist eine experimentelle Chrome-Erweiterung für Kundenverwaltung, Aufgaben, Termine, Erinnerungen, Dokumente und Browser-Arbeitsbereiche. Vor dem Einsatz mit echten Kundendaten bitte mit fiktiven Daten testen.
 
@@ -11,6 +11,12 @@ Sobald der Build erfolgreich veröffentlicht ist: [GitHub Releases](https://gith
 1. Repository herunterladen oder mit `git pull origin main` aktualisieren.
 2. `chrome://extensions` öffnen, Entwicklermodus aktivieren, den Ordner mit manifest.json als entpackte Erweiterung laden bzw. die bestehende Erweiterung aktualisieren. Nicht deinstallieren, da lokale Metadaten verloren gehen können.
 3. Clientora öffnen, einen lokalen Speicherordner auswählen und bei Bedarf eine verschlüsselte Sicherung einrichten.
+
+## Version 0.1.34 – Profil-Verbindung (Vorschau)
+
+- Native Hub-Verbindung für getrennte Chrome-Profile. Im zentralen Kundenblatt Profil-Verbindungscode erzeugen. Im getrennten Chrome-Profil Clientora einmal manuell installieren und in Einstellungen oder Seitenleiste verbinden. Der zufällige Code erlaubt nur Zugriff auf die lokale, begrenzte, lesbare Ansicht des jeweiligen Kunden; neuer Code widerruft alten. Die Ansicht enthält Kundendaten, Aufgaben, Notizen, Checkliste, Termine, Erinnerungen und bereinigte Webseiten. Keine Tresorschlüssel oder Zugangsdaten werden übertragen. Vertrauliche Ansichten liegen lokal im Hub-Ordner, nicht verschlüsselt. Zentrale Änderungen aktualisieren diese Ansicht bei erfolgreicher Helper-Verbindung; Bearbeiten erfolgt weiterhin zentral.
+- Verbundene laufende Kundenprofile erhalten über Native Messaging eine Aktivierungsanfrage und fokussieren ein vorhandenes Fenster. Bei keinem offenen Fenster wird ein Fenster mit den gespeicherten Adressen erzeugt. Ohne aktive Erweiterungsverbindung wird Chrome mit dem persistenten Profil gestartet; dabei sind zusätzliche Fenster möglich. Kein Rückfall auf das private gemeinsame Profil. Neue Helper-Pakete erforderlich.
+- Diese Vorschau ersetzt nicht den vollständigen zentralen Datenmanager: Schreiben aus dem Kundenprofil, Passworttresor, Dateizugriff, Download-Zuordnung und vollständig automatische Erweiterungsinstallation sind noch nicht umgesetzt.
 
 ## Version 0.1.33 – getrennte Kundenprofile, Phase 1
 
