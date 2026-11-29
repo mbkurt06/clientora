@@ -109,7 +109,7 @@ function nextDate(r){const d=new Date(r.due), orig=d.getDate();if(r.repeat==='da
 async function notifyDue(){const s=await state();let dirty=false;for(const c of s.clients){if(c.archived)continue;for(const r of c.reminders){if(r.done||r.fired||!Number.isFinite(r.due)||r.due-(r.before||0)*60000>Date.now())continue;try{await chrome.notifications.create('rem:'+c.id+':'+r.id,{type:'basic',iconUrl:'icon.png',title:'Clientora · '+c.name,message:r.title,buttons:[{title:uiText(s.settings.lang,'Open','Öffnen','Aç')},{title:uiText(s.settings.lang,'Snooze 1h','1 Stunde später','1 saat ertele')}],priority:2});r.fired=true;dirty=true}catch(e){console.warn(e)}}}if(dirty)await save(s)}
 async function openDashboard(cid=''){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+(cid?'#'+encodeURIComponent(cid):'')})}
 async function openWorkspace(c,s){const m=await maps();for(const [wid,cid] of Object.entries(m)){if(cid===c.id){try{await chrome.windows.update(Number(wid),{focused:true});return Number(wid)}catch{delete m[wid]}}}const urls=((c.restore??s.settings.restore)&&c.lastTabs?.length?c.lastTabs:c.sites.map(x=>x.url)).filter(urlOK);const w=await chrome.windows.create({url:urls.length?urls:chrome.runtime.getURL('index.html')+'#'+c.id,type:'normal',focused:true});m[w.id]=c.id;await chrome.storage.session.set({windows:m});await markPanel(w.id,true);await chrome.action.setBadgeText({text:String(c.number),tabId:w.tabs?.[0]?.id}).catch(()=>{});return w.id}
-async function dispatch(q){if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');await markPanel(q.windowId,true);return true}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='context'){const m=await maps();return m[q.windowId]||null}if(q.type==='pendingTemplateSite'){const key='template-site:'+q.token;const x=(await chrome.storage.session.get(key))[key];await chrome.storage.session.remove(key);return x||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
+async function dispatch(q){if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='context'){const m=await maps();return m[q.windowId]||null}if(q.type==='pendingTemplateSite'){const key='template-site:'+q.token;const x=(await chrome.storage.session.get(key))[key];await chrome.storage.session.remove(key);return x||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
 switch(q.type){case 'demo':{if(!s.clients.some(c=>c.demo)&&!s.trash.some(t=>t.kind==='client'&&t.item.demo))seedDemo(s);break}
 case 'create':{const name=String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],events:[],reminders:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};normalizeClient(c);for(const x of s.defaultFields)appendField(c.fields,x,true);const t=s.templates.find(x=>x.id===q.template);if(t)applyTemplate(c,t,'all',q.baseDate);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':for(const k of ['name','email','phone','street','postalCode','city','country','status','tags','info','favorite','archived','panel','restore','color'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
@@ -186,32 +186,39 @@ async function workspaceSaveSite(wid,cid,url,title){
 // Native side panel cannot be resized into a strip. Only a tiny button on allowed webpages is injected.
 function setClientoraEdge(show,label){
  const key='__clientoraEdgeHandleV1';let host=globalThis[key];
- if(!show){if(host)host.remove();delete globalThis[key];return}
- if(host?.isConnected)return;
+ if(!show){if(host)host.remove();delete globalThis[key];return true}
+ if(host?.isConnected)return true;
  host=document.createElement('div');globalThis[key]=host;
  host.style.cssText='all:initial!important;position:fixed!important;right:0!important;top:48%!important;z-index:2147483647!important;width:32px!important;height:48px!important;display:block!important;pointer-events:auto!important;';
  const shadow=host.attachShadow({mode:'closed'}),button=document.createElement('button');
  button.type='button';button.textContent='‹';button.title=label;button.setAttribute('aria-label',label);
  button.style.cssText='all:initial;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:32px;height:48px;background:#4f46e5;color:#fff;border:1px solid #4338ca;border-right:0;border-radius:9px 0 0 9px;box-shadow:0 2px 8px #0003;cursor:pointer;font:26px/1 system-ui,sans-serif;';
  button.addEventListener('click',e=>{if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();chrome.runtime.sendMessage({type:'clientoraEdgeOpen'}).then(r=>{if(r?.ok){host.remove();delete globalThis[key]}}).catch(()=>{})});
- shadow.append(button);(document.documentElement||document.body).append(host);
+ shadow.append(button);(document.documentElement||document.body).append(host);return host.isConnected;
 }
 async function refreshEdgeTab(tabId){
  try{
- const tab=await chrome.tabs.get(tabId);if(!urlOK(tab.url))return;
+ const tab=await chrome.tabs.get(tabId);if(!urlOK(tab.url))return {ok:false,reason:'edgeRestricted'};
  const m=await maps(),flags=(await chrome.storage.session.get('clientoraPanelHidden')).clientoraPanelHidden||{},s=await state();
  const c=s.clients.find(x=>x.id===m[tab.windowId]&&!x.archived),show=!!(s.settings.panelEdge&&c&&flags[tab.windowId]);
- const origin=new URL(tab.url).origin+'/*';if(!await chrome.permissions.contains({origins:[origin]}))return;
- // Re-check the current tab and assignment before injection, especially on moves.
- const current=await chrome.tabs.get(tabId),now=await maps();if(current.windowId!==tab.windowId||current.url!==tab.url||now[current.windowId]!==m[tab.windowId])return;
- await chrome.scripting.executeScript({target:{tabId},func:setClientoraEdge,args:[show,uiText(s.settings.lang,'Open Clientora panel','Clientora-Seitenleiste öffnen','Clientora panelini aç')]});
- }catch{/* Browser internal/restricted pages or missing host permission: toolbar fallback. */}
+ const origin=new URL(tab.url).origin+'/*';if(!await chrome.permissions.contains({origins:[origin]}))return {ok:false,reason:'edgePermissionDenied'};
+ const current=await chrome.tabs.get(tabId),now=await maps();if(current.windowId!==tab.windowId||current.url!==tab.url||now[current.windowId]!==m[tab.windowId])return {ok:false,reason:'edgeTabChanged'};
+ const result=await chrome.scripting.executeScript({target:{tabId},func:setClientoraEdge,args:[show,uiText(s.settings.lang,'Open Clientora panel','Clientora-Seitenleiste öffnen','Clientora panelini aç')]});
+ return {ok:!!result?.[0]?.result&&show,reason:'edgeUnavailable'};
+ }catch(e){console.warn('Clientora edge:',e?.message);return {ok:false,reason:'edgeRestricted'}}
 }
-async function refreshEdgeWindow(wid){try{for(const tab of await chrome.tabs.query({windowId:wid}))if(tab.id!=null)await refreshEdgeTab(tab.id)}catch{}}
+async function refreshEdgeWindow(wid){
+ try{
+ const tabs=await chrome.tabs.query({windowId:wid}),active=tabs.find(t=>t.active);
+ const result=active?.id!=null?await refreshEdgeTab(active.id):{ok:false,reason:'edgeUnavailable'};
+ for(const tab of tabs)if(tab.id!=null&&tab.id!==active?.id)await refreshEdgeTab(tab.id);
+ return result;
+ }catch{return {ok:false,reason:'edgeUnavailable'}}
+}
 async function markPanel(wid,hidden){
- const m=await maps();if(!m[wid])return;
+ const m=await maps();if(!m[wid])return {ok:false,reason:'edgeUnavailable'};
  const flags=(await chrome.storage.session.get('clientoraPanelHidden')).clientoraPanelHidden||{};
- flags[wid]=hidden;await chrome.storage.session.set({clientoraPanelHidden:flags});await refreshEdgeWindow(wid);
+ flags[wid]=hidden;await chrome.storage.session.set({clientoraPanelHidden:flags});return refreshEdgeWindow(wid);
 }
 chrome.sidePanel.onClosed?.addListener(info=>run(()=>markPanel(info.windowId,true)).catch(console.error));
 chrome.sidePanel.onOpened?.addListener(info=>run(()=>markPanel(info.windowId,false)).catch(console.error));

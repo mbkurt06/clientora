@@ -190,17 +190,29 @@ async function saveCurrentSite(c){
 }
 const EDGE_ORIGINS=['https://*/*','http://*/*'];
 async function enableEdgePanel(){
- if(!confirm(t('edgePermissionHint')))return false;
- const granted=await chrome.permissions.request({origins:EDGE_ORIGINS});if(!granted)return false;
+ // Called directly from a real button/checkbox gesture; no blocking confirm or prior await.
+ const granted=await chrome.permissions.request({origins:EDGE_ORIGINS});
+ if(!granted){toast(t('edgePermissionDenied'));return false}
  await mutate('settings',{patch:{panelEdge:true}});return true;
 }
 function edgePanelSetting(){
- return div('',row(el('input',{type:'checkbox',checked:!!data.settings.panelEdge,onchange:async e=>{try{if(e.target.checked){if(!await enableEdgePanel())e.target.checked=false}else await mutate('settings',{patch:{panelEdge:false}})}catch(error){e.target.checked=!!data.settings.panelEdge;err(error)}}}),el('span',{},t('edgePanel'))),small(t('edgeHelp')));
+ return div('',row(el('input',{type:'checkbox',checked:!!data.settings.panelEdge,onchange:async e=>{try{if(e.target.checked){if(!await enableEdgePanel())e.target.checked=false}else await mutate('settings',{patch:{panelEdge:false}})}catch(error){e.target.checked=!!data.settings.panelEdge;err(error)}}}),el('span',{},t('edgePanel'))),small(t('edgePermissionHint')));
+}
+function edgePermissionDialog(c){
+ const allow=el('button',{type:'button',class:'primary',onclick:async()=>{
+ allow.disabled=true;try{if(await enableEdgePanel()){if(dialog.open)dialog.close();await hideClientPanel(c)}else allow.disabled=false}catch(e){allow.disabled=false;err(e)}
+ }},t('edgeAllow'));
+ dialog.replaceChildren(h(t('edgePanel')),small(t('edgePermissionHint')),row(sp(),b(t('cancel'),()=>dialog.close()),allow));
+ if(!dialog.open)dialog.showModal();
 }
 async function hideClientPanel(c){
- if(!data.settings.panelEdge){try{await enableEdgePanel()}catch(e){console.warn(e)}}
- await api('panelHidden',{windowId:wid,cid:c.id});
- if(typeof chrome.sidePanel.close==='function'){try{await chrome.sidePanel.close({windowId:wid});return}catch{}}
+ if(!data.settings.panelEdge){edgePermissionDialog(c);return}
+ const result=await api('panelHidden',{windowId:wid,cid:c.id});
+ if(!result?.ok){
+  if(result?.reason==='edgePermissionDenied'){edgePermissionDialog(c);return}
+  toast(t(result?.reason||'edgeUnavailable'));return
+ }
+ if(typeof chrome.sidePanel.close==='function'){try{await chrome.sidePanel.close({windowId:wid});return}catch(e){console.warn('Clientora panel close:',e.message)}}
  toast(t('panelManualClose'));
 }
 
