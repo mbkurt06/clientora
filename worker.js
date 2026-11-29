@@ -107,7 +107,7 @@ function seedDemo(s){
 }
 
 function nextDate(r){const d=new Date(r.due), orig=d.getDate();if(r.repeat==='daily')d.setDate(d.getDate()+1);else if(r.repeat==='weekly')d.setDate(d.getDate()+7);else if(r.repeat==='monthly'){d.setDate(1);d.setMonth(d.getMonth()+1);d.setDate(Math.min(orig,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}else if(r.repeat==='yearly')d.setFullYear(d.getFullYear()+1);else return null;return d.getTime()}
-async function notifyDue(){if(await chrome.notifications.getPermissionLevel()!=='granted')return;const s=await state();let dirty=false;for(const c of s.clients){if(c.archived)continue;for(const r of c.reminders){if(r.done||r.fired||!Number.isFinite(r.due)||r.due-(r.before||0)*60000>Date.now())continue;try{await chrome.notifications.create('rem:'+c.id+':'+r.id,{type:'basic',iconUrl:'icon.png',title:'Clientora · '+c.name,message:r.title,buttons:[{title:uiText(s.settings.lang,'Open','Öffnen','Aç')},{title:uiText(s.settings.lang,'Snooze 1h','1 Stunde später','1 saat ertele')}],priority:2});r.fired=true;dirty=true}catch(e){console.warn(e)}}}if(dirty)await save(s)}
+async function notifyDue(){if(await chrome.notifications.getPermissionLevel()!=='granted')return;const s=await state();let dirty=false;for(const c of s.clients){if(c.archived)continue;for(const r of c.reminders){if(r.done||r.fired||!Number.isFinite(r.due)||r.due-(r.before||0)*60000>Date.now())continue;try{await chrome.notifications.create('rem:'+c.id+':'+r.id,{type:'basic',iconUrl:chrome.runtime.getURL('icon.png'),title:'Clientora · '+c.name,message:r.title,buttons:[{title:uiText(s.settings.lang,'Open','Öffnen','Aç')},{title:uiText(s.settings.lang,'Snooze 1h','1 Stunde später','1 saat ertele')}]});r.fired=true;dirty=true}catch(e){console.warn(e)}}}if(dirty)await save(s)}
 async function openDashboard(cid=''){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+(cid?'#'+encodeURIComponent(cid):'')})}
 // Workspace deduplication is independent of credential-origin security checks.
 // Only explicitly saved websites are opened. Previous browsing sessions are ignored.
@@ -162,8 +162,8 @@ case 'fieldDefault':{const field=c.fields.find(x=>x.id===q.fieldId);if(!field)th
 case 'fieldDefaultAdd':appendField(s.defaultFields,q.item);break;
 case 'fieldDefaultRemove':{if(q.label!==undefined)s.defaultFields=s.defaultFields.filter(x=>norm(x.label)!==norm(q.label));else s.defaultFields=s.defaultFields.filter(x=>x.id!==q.fieldId);break}
 case 'fieldRemove':c.fields=c.fields.filter(x=>x.id!==q.fieldId);break;
-case 'open':return openWorkspace(c,s);
-case 'openSavedSite':return openSavedSite(c,s,q.itemId);
+case 'open':throw Error('isolatedHelperRequired');
+case 'openSavedSite':throw Error('isolatedHelperRequired');
 case 'snapshot':return true; // Legacy request; session history is no longer recorded.
 case 'history':log(s,c.id,String(q.text).slice(0,500));break;
 case 'import':{const d=q.data;if(!d||!Array.isArray(d.clients)||!Number.isInteger(d.next)||!d.clients.every(x=>typeof x.id==='string'&&typeof x.name==='string'&&typeof x.folder==='string'&&/^[\p{L}\p{N}_-]+$/u.test(x.folder)&&allowed.filter(k=>k!=='documents').every(k=>Array.isArray(x[k]))))throw Error('Invalid backup');const restored=upgradeSchema({...BASE,...d,settings:{...BASE.settings,...d.settings}});if(!restored.germanContentMigrated){if(!d.settings?.lang||d.settings.lang==='auto')restored.settings.lang='de';migrateGermanContent(restored);restored.germanContentMigrated=true}await save(restored);await chrome.storage.session.remove('windows');return true}
@@ -171,7 +171,7 @@ default:throw Error('Unknown operation')}
 await save(s);return result??true}
 chrome.runtime.onMessage.addListener((q,sender,respond)=>{if(sender.id!==chrome.runtime.id)return;if(q?.type==='clientoraEdgeOpen'&&sender.frameId===0&&sender.tab?.id!=null&&urlOK(sender.url)){chrome.sidePanel.open({windowId:sender.tab.windowId}).then(()=>{run(()=>markPanel(sender.tab.windowId,false)).catch(console.error);respond({ok:true})},()=>respond({ok:false}));return true}if(!sender.url?.startsWith(chrome.runtime.getURL('')))return;run(()=>dispatch(q)).then(value=>respond({ok:true,value}),e=>respond({ok:false,error:e.message}));return true});
 function updateMenus(lang){chrome.contextMenus.removeAll(()=>{chrome.contextMenus.create({id:'client-site',title:uiText(lang,'Clientora: Add page to this client','Clientora: Seite zum Kunden hinzufügen','Clientora: Sayfayı bu müşteriye ekle'),contexts:['page','link']});chrome.contextMenus.create({id:'client-download',title:uiText(lang,'Clientora: Save link for this client','Clientora: Link für diesen Kunden speichern','Clientora: Bağlantıyı bu müşteriye kaydet'),contexts:['link']});chrome.contextMenus.create({id:'template-page',title:uiText(lang,'Clientora: Add page to template','Clientora: Seite zur Vorlage hinzufügen','Clientora: Sayfayı şablona ekle'),contexts:['page','link']})})}
-chrome.runtime.onInstalled.addListener(()=>{run(async()=>{const s=await state();updateMenus(s.settings.lang)}).catch(console.error);chrome.alarms.create('tick',{periodInMinutes:1})});
+chrome.runtime.onInstalled.addListener(()=>{run(async()=>{const s=await state();updateMenus(s.settings.lang);if(!s.isolatedProfilesMigration){await chrome.storage.session.set({windows:{},clientoraPanelHidden:{}});s.isolatedProfilesMigration=true;await save(s)}}).catch(console.error);chrome.alarms.create('tick',{periodInMinutes:1})});
 chrome.runtime.onStartup.addListener(()=>{chrome.alarms.create('tick',{periodInMinutes:1});run(async()=>{await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
 chrome.alarms.onAlarm.addListener(a=>{if(a.name==='tick')run(async()=>{await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
 chrome.action.onClicked.addListener(async tab=>{const m=await maps();if(m[tab.windowId]){try{await chrome.sidePanel.open({windowId:tab.windowId});run(()=>markPanel(tab.windowId,false)).catch(console.error);return}catch{}}await openDashboard()});chrome.commands.onCommand.addListener((command,tab)=>{if(command==='open-client-panel'&&tab?.windowId!=null){chrome.sidePanel.open({windowId:tab.windowId}).then(()=>run(()=>markPanel(tab.windowId,false))).catch(()=>openDashboard());return}openDashboard()});
@@ -335,8 +335,8 @@ async function reminderStatus(){
 async function reminderTest(){
  const status=await reminderStatus();if(status.permission!=='granted')throw Error('reminderPermissionDenied');
  const s=await state();
- await chrome.notifications.create('clientora-test',{type:'basic',iconUrl:'icon.png',title:'Clientora',message:uiText(s.settings.lang,'Test reminder — notifications are enabled.','Test-Erinnerung – Benachrichtigungstest.','Test hatırlatması – bildirim denemesi.'),priority:2});
- return true;
+ const id='clientora-test:'+Date.now();await chrome.notifications.create(id,{type:'basic',iconUrl:chrome.runtime.getURL('icon.png'),title:'Clientora',message:uiText(s.settings.lang,'Test reminder — notifications are enabled.','Test-Erinnerung – Benachrichtigungstest.','Test hatırlatması – bildirim denemesi.')});
+ const all=await chrome.notifications.getAll();return {accepted:true,listed:Object.hasOwn(all,id)};
 }
 
 async function openSavedSite(c,s,itemId){

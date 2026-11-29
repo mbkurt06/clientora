@@ -1,4 +1,4 @@
-# Clientora v0.1.32 – Lokale Kundenverwaltung
+# Clientora v0.1.33 – Lokale Kundenverwaltung
 
 Clientora ist eine experimentelle Chrome-Erweiterung für Kundenverwaltung, Aufgaben, Termine, Erinnerungen, Dokumente und Browser-Arbeitsbereiche. Vor dem Einsatz mit echten Kundendaten bitte mit fiktiven Daten testen.
 
@@ -11,6 +11,12 @@ Sobald der Build erfolgreich veröffentlicht ist: [GitHub Releases](https://gith
 1. Repository herunterladen oder mit `git pull origin main` aktualisieren.
 2. `chrome://extensions` öffnen, Entwicklermodus aktivieren, den Ordner mit manifest.json als entpackte Erweiterung laden bzw. die bestehende Erweiterung aktualisieren. Nicht deinstallieren, da lokale Metadaten verloren gehen können.
 3. Clientora öffnen, einen lokalen Speicherordner auswählen und bei Bedarf eine verschlüsselte Sicherung einrichten.
+
+## Version 0.1.33 – getrennte Kundenprofile, Phase 1
+
+- Neuer nativer Start mit eigenem dauerhaftem Chrome-User-Data-Verzeichnis je Datenordner-ID und Kunden-ID. Keine Übernahme privater Cookies oder Browserdaten; kein Rückfall auf gemeinsame Fenster. Profile liegen lokal außerhalb des Dokumentenordners. Alte gemeinsame Fenster selbst schließen. Neue Helper-Version erforderlich, erst nach erfolgreichem Paketbuild installieren.
+- Derzeit bleiben Verwaltung, Passworttresor, Dokumente und Erinnerungen im zentralen Clientora-Dashboard. Die Seitenleiste, Ausfüllung und Download-Zuordnung im getrennten Browser sind noch NICHT angebunden. Chrome erlaubt seit Version 137 kein automatisches Laden entpackter Erweiterungen per Kommandozeilenflag; eine sichere Profil-Anbindung und Installation sind separat erforderlich. Keine Browser-Sicherheitseinstellungen werden abgeschaltet. Nicht dasselbe synchronisierte Google-Konto in allen Profilen anmelden. Bei erneutem Start eines bereits laufenden Profils kann Chrome weitere Fenster/Tab-Kopien öffnen; vorhandenes Kundenfenster weiterverwenden.
+- Erinnerungsdiagnose: eindeutige Test-ID, vollständige Icon-URL, Ergebnis der Chrome-Anfrage und getAll-Abfrage sichtbar. Keine Garantie für die Anzeige durch das Betriebssystem. Fällige Erinnerungen erscheinen zusätzlich im zentralen Dashboard, bis sie erledigt/verschoben werden.
 
 ## Version 0.1.32
 
