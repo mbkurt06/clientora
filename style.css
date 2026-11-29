@@ -21,3 +21,5 @@ button.compact{padding:5px 10px}
 @media(max-width:600px){.customer-info-row,.customer-field-row{grid-template-columns:minmax(0,1fr) 34px;gap:4px}.customer-info-row .customer-field-label,.customer-field-row .customer-field-label{grid-column:1/-1}.customer-info-row .customer-info-value{grid-column:1/-1}.customer-field-row input,.customer-field-row textarea{grid-column:1}.customer-field-row .field-more{grid-column:2}}
 
 .panel .panel-hide{font-size:24px;line-height:1;padding:4px 10px;min-width:32px}.panel header .brand{font-size:18px}
+
+.library-selection{max-height:42vh;overflow:auto;border:1px solid var(--line);padding:10px;border-radius:8px}.library-selection .row{flex-wrap:nowrap}.library-selection .spacer{min-width:0;overflow-wrap:anywhere}.library-selection input[type=checkbox]{flex-shrink:0}

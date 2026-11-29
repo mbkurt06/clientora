@@ -1,8 +1,8 @@
 if(typeof importScripts==='function')importScripts('files.js','google-calendar.js');
-const BASE={clients:[],next:1,settings:{lang:'de',theme:'auto',detail:'same',panel:true,panelEdge:false,restore:true,downloads:'auto',relative:false,dashboardView:'today'},templates:[],vault:null,history:[],trash:[]};
+const BASE={clients:[],next:1,settings:{lang:'de',theme:'auto',detail:'same',panel:true,panelEdge:false,restore:true,downloads:'auto',relative:false,dashboardView:'today'},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
 let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
-async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
+async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
 async function maps(){return (await chrome.storage.session.get('windows')).windows||{}}
 async function save(s){await chrome.storage.local.set({data:s})}
 const id=()=>crypto.randomUUID();
@@ -30,6 +30,7 @@ make('preset-home',T('Housing search','Wohnungssuche','Ev arama'),[[T('Household
 make('preset-residence',T('Residence permit','Aufenthaltstitel','Oturum izni'),[[T('Permit expiry','Ablaufdatum','Geçerlilik sonu'),'date'],[T('Reference number','Aktenzeichen','Dosya numarası'),'text']],[T('Passport','Reisepass','Pasaport'),T('Current permit','Aktueller Aufenthaltstitel','Mevcut oturum kartı'),T('Appointment confirmation','Terminbestätigung','Randevu onayı')],[['BAMF','https://www.bamf.de/'],['Service-BW','https://www.service-bw.de/']],[T('Check authority requirements','Anforderungen der Behörde prüfen','Kurumun şartlarını kontrol et'),T('Prepare appointment','Termin vorbereiten','Randevuyu hazırla')],[])
 ]}
 function upgradeSchema(s){
+ initSiteLibrary(s);
  s.defaultFields=Array.isArray(s.defaultFields)?s.defaultFields:[];
  if(!s.defaultFieldsMigrated){for(const [label,type] of standardFields)appendField(s.defaultFields,{label,type});for(const c of [...s.clients,...(s.trash||[]).filter(x=>x.kind==='client').map(x=>x.item)]){normalizeClient(c);for(const [label,type] of standardFields)appendField(c.fields,{label,type},true)}s.defaultFieldsMigrated=true}
  s.templates=(s.templates||[]).map(normalizeTemplate);
@@ -121,6 +122,7 @@ case 'completeReminder':{const r=c.reminders.find(x=>x.id===q.itemId);if(!r)brea
 case 'snooze':{const r=c.reminders.find(x=>x.id===q.itemId);if(r){r.due=Date.now()+q.minutes*60000;r.before=0;r.fired=false}break}
 case 'settings':for(const k of Object.keys(BASE.settings))if(Object.hasOwn(q.patch,k))s.settings[k]=q.patch[k];if(Object.hasOwn(q.patch,'lang')&&chrome.contextMenus.removeAll)updateMenus(s.settings.lang);break;
 case 'vault':if(s.vault)throw Error('Vault already exists');s.vault=q.vault;break;
+case 'siteGroupCreate':case 'siteGroupRename':case 'siteGroupDelete':case 'siteLibraryAdd':case 'siteLibraryEdit':case 'siteLibraryRemove':case 'siteLibraryAssign':{result=siteLibraryOperation(s,q);break}
 case 'template':{const t=normalizeTemplate({id:id(),name:requiredText(q.item.name,100)});for(const kind of ['fields','tasks','documents','sites','folders','notes','events','reminders'])for(const x of q.item[kind]||[])addTemplateEntry(t,kind,kind==='folders'?{name:x}:kind==='tasks'||kind==='documents'?(typeof x==='string'?{title:x}:x):kind==='sites'?(typeof x==='string'?{url:x,title:x}:x):x);s.templates.push(t);result=t;break}
 case 'templateApply':{const t=getTemplate(s,q.tid);applyTemplate(c,t,q.scope||'all',q.baseDate);log(s,c.id,'Vorlage angewendet: '+t.name+(q.scope&&q.scope!=='all'?' – '+({fields:'Kundeninformationen',tasks:'Aufgaben',documents:'Unterlagen-Checkliste',sites:'Webseiten',files:'Dokumente',notes:'Notizen',events:'Termine',reminders:'Erinnerungen'}[q.scope]||q.scope):''));result=c;break}
 case 'templateEntry':{const t=getTemplate(s,q.tid);addTemplateEntry(t,q.kind,q.item);break}
@@ -219,3 +221,57 @@ chrome.storage.onChanged?.addListener((changes,area)=>{
  if(area==='local'&&changes.data&&changes.data.oldValue?.settings?.panelEdge!==changes.data.newValue?.settings?.panelEdge)
  run(async()=>{const m=await maps();for(const wid of Object.keys(m))await refreshEdgeWindow(Number(wid))}).catch(console.error);
 });
+
+function libraryURL(raw){
+ if(typeof raw!=='string'||raw.length>2000||!urlOK(raw))throw Error('Invalid URL');
+ return cleanWorkspaceURL(raw,true);
+}
+function initSiteLibrary(s){
+ s.siteGroups=Array.isArray(s.siteGroups)?s.siteGroups:[];
+ if(s.siteLibraryInitialized)return;
+ s.siteLibraryInitialized=true;
+ const examples=[
+ ['Wohnungssuche',[['ImmobilienScout24','https://www.immobilienscout24.de/'],['Immowelt','https://www.immowelt.de/'],['Kleinanzeigen','https://www.kleinanzeigen.de/'],['WG-Gesucht','https://www.wg-gesucht.de/']]],
+ ['Arbeitssuche',[['Jobsuche – Bundesagentur für Arbeit','https://www.arbeitsagentur.de/jobsuche/'],['Indeed','https://de.indeed.com/'],['Stepstone','https://www.stepstone.de/'],['LinkedIn Jobs','https://www.linkedin.com/jobs/']]],
+ ['Jobcenter und Behörden',[['Jobcenter digital','https://www.jobcenter.digital/'],['BundID','https://id.bund.de/'],['Bundesportal','https://verwaltung.bund.de/']]]
+ ];
+ for(const [name,sites] of examples)if(!s.siteGroups.some(g=>norm(g.name)===norm(name)))s.siteGroups.push({id:id(),name,sites:sites.map(([title,url])=>({id:id(),title,url:libraryURL(url)}))});
+}
+function siteLibraryOperation(s,q){
+ const groups=s.siteGroups;
+ if(q.type==='siteGroupCreate'){
+  const name=requiredText(q.name,100);
+  if(groups.some(g=>norm(g.name)===norm(name)))throw Error('siteGroupDuplicate');
+  const g={id:id(),name,sites:[]};groups.push(g);return g;
+ }
+ const g=groups.find(x=>x.id===q.gid);
+ if(!g)throw Error('siteGroupMissing');
+ if(q.type==='siteGroupRename'){
+  const name=requiredText(q.name,100);
+  if(groups.some(x=>x.id!==g.id&&norm(x.name)===norm(name)))throw Error('siteGroupDuplicate');g.name=name;return true;
+ }
+ if(q.type==='siteGroupDelete'){s.siteGroups=groups.filter(x=>x.id!==g.id);return true}
+ if(q.type==='siteLibraryAdd'||q.type==='siteLibraryEdit'){
+  const url=libraryURL(q.item?.url),title=requiredText(q.item?.title||new URL(url).hostname,250);
+  const target=q.type==='siteLibraryEdit'?g.sites.find(x=>x.id===q.siteId):null;
+  if(q.type==='siteLibraryEdit'&&!target)throw Error('siteLibraryMissing');
+  if(g.sites.some(x=>x.id!==target?.id&&libraryURL(x.url)===url))return {duplicate:true};
+  if(target){target.title=title;target.url=url}else g.sites.push({id:id(),title,url});
+  return {duplicate:false};
+ }
+ if(q.type==='siteLibraryRemove'){g.sites=g.sites.filter(x=>x.id!==q.siteId);return true}
+ if(q.type==='siteLibraryAssign'){
+  const c=client(s,q.cid);if(c.archived)throw Error('siteLibraryArchived');
+  if(!Array.isArray(q.siteIds)||!q.siteIds.length||q.siteIds.length>1000)throw Error('siteLibrarySelect');
+  const ids=new Set(q.siteIds),selected=g.sites.filter(x=>ids.has(x.id));
+  if(selected.length!==ids.size)throw Error('siteLibraryMissing');
+  // Validate the entire selection before changing client state.
+  const sites=selected.map(x=>({title:requiredText(x.title,250),url:libraryURL(x.url)}));
+  const existing=new Set(c.sites.map(x=>{try{return cleanWorkspaceURL(x.url)}catch{return ''}}));
+  let added=0;
+  for(const x of sites){if(existing.has(x.url))continue;c.sites.push({id:id(),title:x.title,url:x.url,description:'',created:Date.now()});existing.add(x.url);added++}
+  if(added)log(s,c.id,'Webseiten aus Bibliothek hinzugefügt: '+added);
+  return {added,skipped:sites.length-added};
+ }
+ throw Error('Unknown operation');
+}
