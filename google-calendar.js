@@ -58,8 +58,8 @@ async function gcSyncOne(s,cid,itemId){
  if(!link){
   // Deterministic IDs prevent repeated creation after a network interruption.
   const rid=gcEventId(item);remote=await gcRequest(path+'/'+encodeURIComponent(rid),{token,allowMissing:true});
-  if(remote){if(remote.extendedProperties?.private?.clientoraLink!==key||!gcSame(gcRemote(remote),local))throw Error('googleConflict')}
-  else remote=await gcRequest(path,{method:'POST',token,body:{id:rid,...gcPayload(local),extendedProperties:{private:{clientoraLink:key}}}});
+  if(remote){if(remote.extendedProperties?.private?.clientoraLink!==item.id||!gcSame(gcRemote(remote),local))throw Error('googleConflict')}
+  else remote=await gcRequest(path,{method:'POST',token,body:{id:rid,...gcPayload(local),extendedProperties:{private:{clientoraLink:item.id}}}});
   if(!gcSame(gcRemote(remote),local))throw Error('googleConflict');
   updated={remoteId:remote.id,base:local};
  }else{
@@ -86,7 +86,7 @@ async function gcList(){
  for(let i=0;i<4;i++){
   const params=new URLSearchParams({singleEvents:'true',orderBy:'startTime',timeMin:start,timeMax:end,maxResults:'250',showDeleted:'false'});
   if(cursor)params.set('pageToken',cursor);const result=await gcRequest(path+'?'+params,{token});
-  for(const r of result.items||[]){const value=gcRemote(r);items.push({id:r.id,title:r.summary||'—',start:r.start?.dateTime||r.start?.date||'',importable:!!value&&!Object.values(cfg.links).some(x=>x.remoteId===r.id)})}
+  for(const r of result.items||[]){const value=gcRemote(r);items.push({id:r.id,title:r.summary||'—',start:r.start?.dateTime||r.start?.date||'',importable:!!value&&!r.extendedProperties?.private?.clientoraLink&&!Object.values(cfg.links).some(x=>x.remoteId===r.id)})}
   cursor=result.nextPageToken;if(!cursor)break;
  }
  return {items,truncated:!!cursor};
