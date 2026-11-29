@@ -78,17 +78,17 @@ function credentialCard(c,x,secret,revision,epoch){
  const hide=()=>{shown=false;value.textContent=masked;setToggle();clearTimeout(timer)};
  const toggle=credentialIconButton('eye',t('vaultShow'),()=>{try{ensure();if(shown){hide();return}shown=true;value.textContent=secret.password;setToggle();timer=setTimeout(hide,20000)}catch(e){hide();err(e)}});toggle.setAttribute('aria-pressed','false');
  const draft=activeCredentialDraft(c,x,revision,epoch);if(draft)return credentialInlineEditor(c,x,draft,ensure);
- const edit=credentialIconButton('edit',t('edit'),()=>{ensure();hide();credentialDraft={cid:c.id,id:x.id,revision,epoch,expectedCipher:x.cipher,values:{title:secret.title||'',origin:secret.origin||'',user:secret.user||'',password:secret.password||''},saving:false};render()});
+ const edit=credentialIconButton('edit',t('edit'),()=>{ensure();hide();credentialDraft={cid:c.id,id:x.id,revision,epoch,expectedCipher:x.cipher,original:{password:secret.password,passwordHistory:credentialPasswordHistory(secret,secret.password)},values:{title:secret.title||'',origin:secret.origin||'',user:secret.user||'',password:secret.password||''},saving:false};render()});
  const actions=[b('×',()=>{ensure();if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:'credentials',itemId:x.id})},'danger')];
- return div('credential-entry',div('credential-heading',div('credential-site',el('strong',{},secret.title),small(secret.origin)),div('credential-heading-actions',edit,panelMenu(actions))),
+ return div('credential-entry',div('credential-heading',div('credential-site',el('strong',{title:secret.title||secret.origin},secret.title||secret.origin),el('small',{title:secret.origin},secret.origin)),div('credential-heading-actions',edit,panelMenu(actions))),
  div('credential-field',small(t('user')),div('credential-line',div('credential-value',secret.user||'—'),credentialIconButton('copy',t('clipboardCopy'),()=>copy(secret.user)))),
  div('credential-field',small(t('password')),div('credential-line',div('credential-value',value),toggle,credentialIconButton('copy',t('clipboardCopy'),()=>copy(secret.password)))),
  isPanel?b(t('fill'),()=>{ensure();return fillCredential(c,secret)},'compact credential-fill'):null);
 }
-function normalizeCredentialInput(v){
+function normalizeCredentialInput(v,previous=null){
  const url=new URL(String(v.origin||'').trim());if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS required for credentials');
  if(!v.password)throw Error('Password required');
- return {title:String(v.title||'').trim()||url.hostname,origin:url.origin,user:String(v.user||''),password:v.password};
+ return {title:String(v.title||'').trim()||url.hostname,origin:url.origin,user:String(v.user||''),password:v.password,passwordHistory:credentialPasswordHistory(previous,v.password)};
 }
 function credentialInlineEditor(c,x,draft,ensure){
  const conflict=x.cipher!==draft.expectedCipher;
@@ -98,18 +98,24 @@ function credentialInlineEditor(c,x,draft,ensure){
  };
  const title=inputFor('title'),origin=inputFor('origin','url'),user=inputFor('user'),password=inputFor('password','password');
  const eye=credentialIconButton('eye',t('vaultShowHide'),()=>{ensure();password.input.type=password.input.type==='password'?'text':'password';eye.replaceChildren(credentialIcon(password.input.type==='password'?'eye':'eyeOff'))});
+  const generate=el('button',{type:'button',class:'compact',disabled:draft.saving||conflict,onclick:()=>{try{ensure();if(credentialDraft!==draft||draft.saving||conflict)return;const next=generateClientPassword(20);draft.values.password=next;password.input.value=next;password.input.type='text';eye.replaceChildren(credentialIcon('eyeOff'));Vault.touch()}catch(e){err(e)}}},t('vaultGenerate'));
+ const history=draft.original.passwordHistory;
+ const historySelect=el('select',{'aria-label':t('credentialHistory'),disabled:draft.saving||conflict},el('option',{value:''},t('credentialHistorySelect')),...history.map((entry,i)=>el('option',{value:String(i)},t('credentialPreviousPassword')+' '+(i+1)+(entry.changedAt?' · '+fmt(entry.changedAt):''))));
+ const restore=el('button',{type:'button',class:'compact',disabled:true,onclick:()=>{try{ensure();if(draft.saving||conflict||credentialDraft!==draft)return;const old=history[Number(historySelect.value)];if(historySelect.value===''||!old)return;draft.values.password=old.password;password.input.value=old.password;password.input.type='password';eye.replaceChildren(credentialIcon('eye'));Vault.touch();toast(t('credentialHistoryDraft'))}catch(e){err(e)}}},t('restore'));
+ historySelect.addEventListener('change',()=>{restore.disabled=draft.saving||conflict||historySelect.value===''});
+ const historyBox=el('details',{class:'credential-history'},el('summary',{},t('credentialHistory')+' ('+history.length+'/5)'),history.length?div('credential-history-controls',historySelect,restore):small(t('credentialHistoryEmpty')),small(t('credentialHistoryHint')));
  const cancel=el('button',{type:'button',disabled:draft.saving,onclick:()=>{if(credentialDraft===draft)credentialDraft=null;render()}},t('cancel'));
  const save=el('button',{type:'button',class:'primary',disabled:draft.saving||conflict,onclick:async()=>{
   try{
    ensure();if(credentialDraft!==draft||draft.saving||conflict)throw Error('vaultChanged');
-   const value=normalizeCredentialInput(draft.values);
-   draft.saving=true;save.disabled=true;cancel.disabled=true;for(const f of [title,origin,user,password])f.input.disabled=true;
+   const value=normalizeCredentialInput(draft.values,draft.original);
+   draft.saving=true;save.disabled=true;cancel.disabled=true;generate.disabled=true;historySelect.disabled=true;restore.disabled=true;for(const f of [title,origin,user,password])f.input.disabled=true;
    const item=await Vault.encrypt(value,c.id);ensure();
    await api('update',{cid:c.id,kind:'credentials',itemId:x.id,item,vaultRevision:draft.revision,expectedCipher:draft.expectedCipher});
    if(credentialDraft===draft)credentialDraft=null;await refresh();toast(t('saved'));
   }catch(e){draft.saving=false;if(credentialDraft===draft)render();err(e)}
  }},t('save'));
- return div('credential-entry credential-editing',el('strong',{},t('edit')),conflict?small(t('credentialEditConflict')):null,title.label,origin.label,user.label,div('credential-edit-field',small(t('password')),div('credential-line',password.input,eye)),row(cancel,save));
+ return div('credential-entry credential-editing',el('strong',{},t('edit')),conflict?small(t('credentialEditConflict')):null,title.label,origin.label,user.label,div('credential-edit-field',small(t('password')),div('credential-line',password.input,eye)),generate,historyBox,row(cancel,save));
 }
 async function newCredential(c){
  let secret={};
@@ -128,10 +134,12 @@ function credentialForm(c,x,secret={}){
 async function fillCredential(c,secret){
  if(!Vault.key)throw Error('Vault locked');
  const revision=Vault.revision,epoch=Vault.epoch,tab=await currentWorkspaceTab(c);
- if(tab.origin!==secret.origin){toast(t('fillOriginMismatch')+' '+tab.origin+' · '+t('fillSavedOrigin')+' '+secret.origin);return}
+ const differentOrigin=tab.origin!==secret.origin;
  const ensure=()=>{if(!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id)throw Error('vaultChanged')};
  ensure();
- const submit=el('button',{type:'button',class:'primary',onclick:async()=>{
+ const consent=el('input',{type:'checkbox',checked:false,'aria-label':t('fillOtherOriginConfirm')});
+ const submit=el('button',{type:'button',class:'primary',disabled:differentOrigin,onclick:async()=>{
+  if(differentOrigin&&!consent.checked)return;
   submit.disabled=true;
   try{
    ensure();
@@ -145,9 +153,10 @@ async function fillCredential(c,secret){
    if(!outcome?.user&&!outcome?.password)throw Error(t(outcome?.reason==='ambiguous'?'fillAmbiguous':'formFieldMissing'));
    Vault.touch();if(dialog.open)dialog.close();
    toast(t(outcome.user&&outcome.password?'fillBothDone':outcome.user?'fillUserDone':'fillPasswordDone'));
-  }catch(e){submit.disabled=false;err(e)}
+  }catch(e){submit.disabled=differentOrigin&&!consent.checked;err(e)}
  }},t('fill'));
- dialog.replaceChildren(h(t('fill')),small(c.name),small(tab.origin),small(secret.user||'—'),small(t('fillStepHint')),row(sp(),b(t('cancel'),()=>dialog.close()),submit));
+ consent.addEventListener('change',()=>{submit.disabled=differentOrigin&&!consent.checked});
+ dialog.replaceChildren(h(t('fill')),small(c.name),div('credential-target',small(t('fillTargetOrigin')),el('strong',{},tab.origin)),small(secret.user||'—'),differentOrigin?div('credential-origin-warning',small(t('fillSavedOrigin')+' '+secret.origin),small(t('fillOtherOriginWarning')),el('label',{class:'credential-origin-consent'},consent,el('span',{},t('fillOtherOriginConfirm')))):null,small(t('fillStepHint')),row(sp(),b(t('cancel'),()=>dialog.close()),submit));
  if(!dialog.open)dialog.showModal();
 }
 function fillLoginFields(origin,user,password,mode='both'){
@@ -475,7 +484,7 @@ function panelDetail(c){
 }
 function panelOverview(c){
  const go=k=>{section=k;filter='all';if(k==='files')path=['Dokumente'];render()};
- return [clientFormData(c),div('panel-metrics',...['tasks','notes','documents','events','reminders','sites'].map(k=>el('button',{type:'button',onclick:()=>go(k)},el('strong',{},k==='tasks'||k==='reminders'?openItems(c,k).length:k==='documents'?c.documents.filter(x=>!['received','verified'].includes(x.status)).length:c[k].length),small(t(k==='documents'?'panelChecklist':k==='sites'?'panelSites':k))))),collection(c,'tasks'),collection(c,'notes')];
+ return [b(t('openClientVault')+' · '+c.credentials.length,()=>go('credentials'),'primary panel-vault-shortcut'),div('panel-metrics',...['tasks','notes','documents','events','reminders','sites'].map(k=>el('button',{type:'button',onclick:()=>go(k)},el('strong',{},k==='tasks'||k==='reminders'?openItems(c,k).length:k==='documents'?c.documents.filter(x=>!['received','verified'].includes(x.status)).length:c[k].length),small(t(k==='documents'?'panelChecklist':k==='sites'?'panelSites':k))))),collection(c,'tasks'),collection(c,'notes')];
 }
 async function currentWorkspaceTab(c){
  if(!isPanel||c.archived||await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');

@@ -70,3 +70,16 @@ function generateClientPassword(length=20){
  for(let i=out.length-1;i>0;i--){const j=pick(i+1);[out[i],out[j]]=[out[j],out[i]]}
  return out.join('');
 }
+
+// The password history is inside the same AES-GCM encrypted record, never separate plaintext storage.
+function credentialPasswordHistory(previous,nextPassword,now=Date.now()){
+ const history=Array.isArray(previous?.passwordHistory)?previous.passwordHistory:[];
+ const prior=typeof previous?.password==='string'&&previous.password&&previous.password!==nextPassword?[{password:previous.password,changedAt:now},...history]:history;
+ const seen=new Set([nextPassword]),out=[];
+ for(const entry of prior){
+  if(!entry||typeof entry.password!=='string'||!entry.password||seen.has(entry.password))continue;
+  seen.add(entry.password);out.push({password:entry.password,changedAt:Number.isFinite(entry.changedAt)?entry.changedAt:0});
+  if(out.length===5)break;
+ }
+ return out;
+}
