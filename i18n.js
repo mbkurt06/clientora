@@ -1,4 +1,12 @@
 const words={
+notificationSettings:["Notifications","Benachrichtigungen","Bildirimler"],
+notificationsEnabled:["Enable automatic notifications","Automatische Benachrichtigungen aktivieren","Otomatik bildirimleri etkinleştir"],
+notifyAppointments:["Appointment reminders","Terminerinnerungen","Randevu hatırlatmaları"],
+notifyTasks:["Task reminders","Aufgabenerinnerungen","Görev hatırlatmaları"],
+notifyStandalone:["Other reminders","Weitere Erinnerungen","Diğer hatırlatmalar"],
+notificationMasterHint:["Disabling stops automatic browser notifications. Reminders remain in Clientora. A manual test can still be sent.","Deaktivieren stoppt automatische Browser-Benachrichtigungen. Erinnerungen bleiben in Clientora. Ein manueller Test bleibt möglich.","Kapatınca otomatik tarayıcı bildirimleri durur. Hatırlatmalar Clientora'da kalır. Elle test bildirimi gönderebilirsiniz."],
+notificationBrowserOnly:["Currently the browser must be running. Background Helper notifications are not yet available.","Der Browser muss derzeit laufen. Hintergrund-Benachrichtigungen über den Helper sind noch nicht verfügbar.","Şimdilik tarayıcı açık olmalıdır. Helper arka plan bildirimleri henüz kullanılamıyor."],
+
 reminderActivate:["Enable notifications","Benachrichtigungen aktivieren","Bildirimleri etkinleştir"],
 reminderOSUnknown:["System notification permission: not verifiable from the extension.","System-Benachrichtigungsberechtigung: von der Erweiterung nicht überprüfbar.","Sistem bildirim izni: eklenti tarafından doğrulanamıyor."],
 reminderSetupExplain:["Enable notifications for this browser in your operating system, then return to Clientora and send a test. The extension cannot grant operating system permission itself.","Mitteilungen für diesen Browser im Betriebssystem erlauben. Danach in Clientora eine Test-Benachrichtigung senden. Die Erweiterung kann die Systemberechtigung nicht selbst erteilen.","İşletim sisteminden bu tarayıcıya bildirim izni verin ve Clientora'ya dönüp test bildirimi gönderin. Eklenti sistem iznini kendisi veremez."],
