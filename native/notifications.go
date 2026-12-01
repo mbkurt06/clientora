@@ -10,6 +10,7 @@ import (
  "sync"
  "path/filepath"
  "regexp"
+ "runtime"
  "sort"
  "strconv"
  "strings"
@@ -165,6 +166,17 @@ func handleNoticeRequest(origin,action string,raw json.RawMessage)(json.RawMessa
  var q noticeRequest;if len(raw)==0||json.Unmarshal(raw,&q)!=nil{return nil,errors.New("Invalid notification request")}
  if !markerRE.MatchString(q.Owner){return nil,errors.New("Invalid notification owner")}
  if len(q.Items)>maxNotificationItems||len(q.Ack)>maxNotificationActions{return nil,errors.New("Too many notifications")}
+ if action=="notificationReset"{
+  if !confirmStep("Clientora – Benachrichtigungen","Den lokalen Hintergrund-Zeitplan dieses Browsers zurücksetzen? Die Erinnerungen in Clientora und der andere Browser bleiben unverändert."){return nil,errCancel}
+  e:=withNoticeLock(func()error{
+   s:=noticeState{Owner:q.Owner,Lang:"de",Entries:map[string]noticeEntry{},Actions:[]noticeAction{}}
+   if e:=writeNoticeState(b,s);e!=nil{return e}
+   other:="chrome";if b=="chrome"{other="firefox"}
+   if o,err:=readNoticeState(other);err==nil&&!o.Enabled{_ = removeNotificationSchedule()}
+   return nil
+  })
+  if e!=nil{return nil,e};return json.Marshal(noticeReply{})
+ }
  if action=="notificationAuthorize"{
   // Check ownership before starting a user-visible permission dialog.
   if e:=withNoticeLock(func()error{s,e:=readNoticeState(b);if e!=nil{return e};return checkNoticeOwner(s,q.Owner)});e!=nil{return nil,e}
@@ -240,7 +252,7 @@ func notificationTick()error{
  for _,b:=range []string{"firefox","chrome"}{
   for i:=0;i<8;i++{
    token,e:=claimNotice(b,time.Now().UnixMilli());if e!=nil{if first==nil{first=e};break};if token==""{break}
-   wg.Add(1);go func(browser,token string){defer wg.Done();_ = deliverNotice(browser,token)}(b,token)
+   if runtime.GOOS=="linux"{wg.Add(1);go func(browser,token string){defer wg.Done();_ = deliverNotice(browser,token)}(b,token)}else{_ = deliverNotice(b,token)}
   }
  }
  wg.Wait();return first
