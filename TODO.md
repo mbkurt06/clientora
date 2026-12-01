@@ -11,7 +11,8 @@ Firefox öncelikli geliştirme; Chrome desteği korunur. Yeni özelliklerden ön
 - [x] Parola oluştururken girilen bilgiler kaybolmaz (kullanıcı testi, 01.12.2026).
 - [ ] Parola doldururken Clientora'nın tekrar onay istemesini düzelt (01.12.2026: sorun devam ediyor); müşteri ve tam HTTPS origin kontrollerini koru.
 - [x] Firefox'un daha önce verilen site iznini tekrar istememesi (Gmail üzerinde, müşteri Firefox penceresi kapatılıp açıldıktan sonra kullanıcı testi, 01.12.2026).
-- [ ] Firefox bildirim ve hatırlatma testlerini tamamla.
+- [ ] Firefox bildirim ve hatırlatma testlerini tamamla (01.12.2026: Firefox test bildirimi kabul etti fakat macOS ekranında görünmedi; işletim sistemi izni kontrol edilecek).
+- [ ] Bildirimleri etkinleştirme yönlendirmesini ve sistem izinlerini macOS/Windows/Linux üzerinde test et; Helper ile sistem ayarlarını doğrudan açma seçeneğini ayrıca değerlendir.
 - [ ] Paneli gizledikten sonra kolayca yeniden açma yöntemini geliştir (Firefox API sınırları içinde).
 - [ ] Firefox'un kendi parola önerileriyle çakışmayı gider (01.12.2026: sorun devam ediyor); profil genelindeki değişiklikler isteğe bağlı olmalı.
 
