@@ -44,3 +44,11 @@ func TestNoticeBerlinDST(t *testing.T){
  }
  for _,c:=range cases{start,err:=time.Parse(time.RFC3339,c.from);if err!=nil{t.Fatal(err)};want,err:=time.Parse(time.RFC3339,c.want);if err!=nil{t.Fatal(err)};i.Due=start.UnixMilli();if nextNoticeDue(i)!=want.UnixMilli(){t.Fatalf("%s: wrong Berlin recurrence",c.from)}}
 }
+
+func TestNoticeComputerClock(t *testing.T){
+ old:=time.Local;time.Local=time.FixedZone("TestLocal",9*3600);defer func(){time.Local=old}()
+ i:=testNotice();i.Repeat="daily";i.ClockMode="local";i.Due=time.Date(2026,3,28,8,0,0,0,time.UTC).UnixMilli()
+ if nextNoticeDue(i)!=i.Due+86400000{t.Fatal("computer time mode ignored")}
+ i.ClockMode="berlin";if nextNoticeDue(i)!=i.Due+23*3600000{t.Fatal("Berlin clock mode ignored")}
+ i.ClockMode="invalid";if validNotificationItem(i){t.Fatal("invalid clock mode accepted")}
+}

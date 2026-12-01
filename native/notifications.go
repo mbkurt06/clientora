@@ -30,6 +30,7 @@ type noticeItem struct {
  Due int64 `json:"due"`
  FireAt int64 `json:"fireAt"`
  Repeat string `json:"repeat"`
+ ClockMode string `json:"clockMode,omitempty"`
  Fired bool `json:"fired"`
 }
 type noticeEntry struct {
@@ -84,6 +85,7 @@ func validNotificationBrowser(b string)bool{return b=="firefox"||b=="chrome"}
 func notificationKey(i noticeItem)string{return i.CID+"/"+i.RID+"/"+strconv.FormatInt(i.Due,10)}
 func validNotificationItem(i noticeItem)bool{
  if !noticeID.MatchString(i.CID)||!noticeID.MatchString(i.RID)||i.Due<=0||i.Due>4102444800000||i.FireAt<0||i.FireAt>i.Due||i.Due-i.FireAt>366*24*60*60*1000{return false}
+ if i.ClockMode!=""&&i.ClockMode!="berlin"&&i.ClockMode!="local"{return false}
  switch i.Repeat{case "none","daily","weekly","monthly","yearly":return true}
  return false
 }
@@ -154,24 +156,25 @@ var noticeBerlin = func()*time.Location {
 }()
 // Choose the earlier instant for repeated wall times and move forward through
 // nonexistent spring-forward wall times (same policy as the extension).
-func noticeBerlinWall(wall time.Time)time.Time{
+func noticeCivilWall(wall time.Time,loc *time.Location)time.Time{
  offsets:=map[int]bool{}
- for _,h:=range []int{-36,0,36}{_,offset:=wall.Add(time.Duration(h)*time.Hour).In(noticeBerlin).Zone();offsets[offset]=true}
+ for _,h:=range []int{-36,0,36}{_,offset:=wall.Add(time.Duration(h)*time.Hour).In(loc).Zone();offsets[offset]=true}
  var best,forward time.Time
  var forwardDelta time.Duration
  for offset:=range offsets{
   candidate:=wall.Add(-time.Duration(offset)*time.Second)
-  d:=candidate.In(noticeBerlin)
+  d:=candidate.In(loc)
   actual:=time.Date(d.Year(),d.Month(),d.Day(),d.Hour(),d.Minute(),d.Second(),d.Nanosecond(),time.UTC)
   delta:=actual.Sub(wall)
   if delta==0&&(best.IsZero()||candidate.Before(best)){best=candidate}
   if delta>0&&(forward.IsZero()||delta<forwardDelta){forward=candidate;forwardDelta=delta}
  }
  if !best.IsZero(){return best};if !forward.IsZero(){return forward}
- return time.Date(wall.Year(),wall.Month(),wall.Day(),wall.Hour(),wall.Minute(),wall.Second(),wall.Nanosecond(),noticeBerlin)
+ return time.Date(wall.Year(),wall.Month(),wall.Day(),wall.Hour(),wall.Minute(),wall.Second(),wall.Nanosecond(),loc)
 }
 func nextNoticeDue(i noticeItem)int64{
- d:=time.UnixMilli(i.Due).In(noticeBerlin)
+ loc:=noticeBerlin;if i.ClockMode=="local"{loc=time.Local}
+ d:=time.UnixMilli(i.Due).In(loc)
  wall:=time.Date(d.Year(),d.Month(),d.Day(),d.Hour(),d.Minute(),d.Second(),d.Nanosecond(),time.UTC)
  switch i.Repeat{
  case "daily":wall=wall.AddDate(0,0,1)
@@ -183,7 +186,7 @@ func nextNoticeDue(i noticeItem)int64{
  case "yearly":wall=wall.AddDate(1,0,0)
  default:return 0
  }
- return noticeBerlinWall(wall).UnixMilli()
+ return noticeCivilWall(wall,loc).UnixMilli()
 }
 
 func handleNoticeRequest(origin,action string,raw json.RawMessage)(json.RawMessage,error){
