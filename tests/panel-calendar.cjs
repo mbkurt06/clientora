@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+const code=src.slice(src.indexOf('/* Compact panel calendar:'),src.indexOf('/* End compact panel calendar. */'));
+const p=new Function(code+'\nreturn {pcDayKey,pcDays,pcStep,pcEntries,panelCalendar}')();
+const date=(y,m,d,h=0)=>new Date(y,m-1,d,h);
+const d=date(2026,12,1),month=p.pcDays(d,'month'),week=p.pcDays(d,'week');
+assert.equal(month.length,35);assert.equal(p.pcDayKey(month[0]),'2026-11-30');assert.equal(p.pcDayKey(month.at(-1)),'2027-01-03');assert.equal(week.length,7);assert.equal(p.pcDayKey(week[0]),'2026-11-30');
+assert.equal(p.pcDayKey(p.pcStep(date(2024,1,31),'month',1)),'2024-02-29');assert.equal(p.pcDayKey(p.pcStep(date(2026,12,31),'day',1)),'2027-01-01');
+const c={id:'a',name:'A',events:[{id:'e',title:'Long appointment name',due:+date(2026,12,1,16)}],reminders:[{id:'r',title:'Reminder',due:+date(2026,12,1,9)},{id:'r2',done:true,due:+date(2026,12,1,10)}],tasks:[{id:'t',title:'Task',due:+date(2026,12,1,11)},{id:'t2',status:'done',due:+date(2026,12,1,12)}]};
+assert.equal(p.pcEntries([c]).get('2026-12-01').map(e=>e.x.id).join(','),'r,t,e');
+function el(tag,props,...children){return {tag,props,children:children.flat(Infinity).filter(x=>x!=null),append(x){this.children.push(x)}}}
+const div=(cls,...children)=>el('div',{class:cls},...children),b=(label,fn)=>el('button',{onclick:fn},label),small=x=>el('small',{},x);
+const render=()=>{},detail=()=>{},sectionTemplateButton=()=>null,cpLocale=()=> 'de-DE';
+const f=new Function('el','div','b','small','t','cpLocale','render','detail','sectionTemplateButton','calendarDate','calendarMode','cid','lang',code+'\nreturn panelCalendar') (el,div,b,small,x=>x,cpLocale,render,detail,sectionTemplateButton,d,'month','a','de');
+const tree=f(c);
+const walk=(n,arr=[])=>{if(n&&typeof n==='object'){arr.push(n);for(const x of n.children||[])walk(x,arr)}return arr};
+const nodes=walk(tree),grid=nodes.find(x=>x.props.class==='pc-grid'),agenda=nodes.find(x=>x.props.class==='pc-agenda');
+assert.equal(grid.children.filter(x=>x.tag==='button').length,35);
+assert(!JSON.stringify(grid).includes('Long appointment name'));assert(JSON.stringify(agenda).includes('Long appointment name'));
+assert.equal(walk(agenda).filter(x=>x.props.class?.startsWith('pc-entry pc-')).length,3);
+assert(src.includes('if(isPanel)return panelCalendar(c)'));
+console.log('PASS: compact panel calendar, date navigation, sorted agenda, completed filtering and no appointment text in narrow grid');

@@ -69,6 +69,7 @@ jobs:
           swiftc -O -target x86_64-apple-macos11.0 native-source/native/notification_bridge.swift -o build/notification-amd64
           lipo -create build/notification-arm64 build/notification-amd64 -output "$BRIDGE/Contents/MacOS/clientora-notifications"
           lipo "$BRIDGE/Contents/MacOS/clientora-notifications" -verify_arch arm64 x86_64
+          lipo -archs "$BRIDGE/Contents/MacOS/clientora-notifications"
           cat > "$BRIDGE/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -115,6 +116,7 @@ jobs:
           node tests/smoke.cjs
           node tests/notifications.cjs
           node tests/datetime.cjs
+          node tests/panel-calendar.cjs
           node scripts/build-firefox.cjs
           node tests/firefox.cjs
           mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist
