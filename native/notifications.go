@@ -7,7 +7,7 @@ import (
  "errors"
  "fmt"
  "os"
- "os/exec"
+ "sync"
  "path/filepath"
  "regexp"
  "sort"
@@ -221,8 +221,11 @@ func claimNotice(b string,now int64)(string,error){
  var token string
  e:=withNoticeLock(func()error{
   s,e:=readNoticeState(b);if e!=nil{return e};if !s.Enabled||!s.Automatic{return nil}
+  // A crash between reserving and submitting a notification is ambiguous.
+  // Never resend an ambiguous claim; the due item remains in the dashboard.
+  for _,item:=range s.Entries{if item.Claimed&&!item.Accepted&&item.ClaimedAt>0&&item.ClaimedAt<now-10*60*1000{s.Error="Notification delivery could not be confirmed";break}}
   keys:=[]string{};for k,i:=range s.Entries{if !i.Fired&&!i.Claimed&&i.FireAt<=now&&i.RetryAt<=now{keys=append(keys,k)}}
-  if len(keys)==0{return nil}
+  if len(keys)==0{if s.Error!=""{return writeNoticeState(b,s)};return nil}
   sort.Slice(keys,func(i,j int)bool{return s.Entries[keys[i]].FireAt<s.Entries[keys[j]].FireAt})
   item:=s.Entries[keys[0]];token,e=randomNotificationToken();if e!=nil{return e}
   item.Claimed=true;item.Token=token;item.ClaimedAt=now;s.Entries[keys[0]]=item
@@ -231,14 +234,16 @@ func claimNotice(b string,now int64)(string,error){
 }
 func notificationTick()error{
  var first error
+ var wg sync.WaitGroup
+ // Keep the scheduled process alive until notification submissions complete:
+ // systemd/launchd may terminate detached children when their service exits.
  for _,b:=range []string{"firefox","chrome"}{
   for i:=0;i<8;i++{
    token,e:=claimNotice(b,time.Now().UnixMilli());if e!=nil{if first==nil{first=e};break};if token==""{break}
-   cmd:=exec.Command(filepath.Join(appDir(),helperName()),"--notification-deliver",b,token)
-   if e=cmd.Start();e!=nil{_ = finishNotice(b,token,e);if first==nil{first=e};break}
-   _=cmd.Process.Release()
+   wg.Add(1);go func(browser,token string){defer wg.Done();_ = deliverNotice(browser,token)}(b,token)
   }
- };return first
+ }
+ wg.Wait();return first
 }
 func finishNotice(b,token string,sendError error)error{
  return withNoticeLock(func()error{
@@ -291,7 +296,6 @@ func notificationURI(uri string)error{
 }
 func notificationCLI(args []string)(bool,error){
  if len(args)==1&&args[0]=="--notification-tick"{return true,notificationTick()}
- if len(args)==3&&args[0]=="--notification-deliver"{return true,deliverNotice(args[1],args[2])}
  if len(args)==4&&args[0]=="--notification-action"{return true,notificationActivate(args[1],args[2],args[3])}
  if len(args)==2&&args[0]=="--notification-uri"{return true,notificationURI(args[1])}
  if len(args)>0&&strings.HasPrefix(args[0],"--notification-"){return true,fmt.Errorf("Invalid notification arguments")}
