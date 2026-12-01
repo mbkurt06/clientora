@@ -22,8 +22,8 @@ func TestNoticeMergeDeliveryAndActions(t *testing.T){
  if len(mergeNoticeItems(old,nil))!=0{t.Fatal("deleted reminder resurrected")}
 }
 func TestNoticeRepeat(t *testing.T){
- d:=time.Date(2026,1,31,9,0,0,0,time.Local);i:=testNotice();i.Due=d.UnixMilli();i.Repeat="monthly"
- want:=time.Date(2026,2,28,9,0,0,0,time.Local).UnixMilli()
+ d:=time.Date(2026,1,31,9,0,0,0,noticeBerlin);i:=testNotice();i.Due=d.UnixMilli();i.Repeat="monthly"
+ want:=time.Date(2026,2,28,9,0,0,0,noticeBerlin).UnixMilli()
  if nextNoticeDue(i)!=want{t.Fatal("monthly end of month incorrect")}
  i.Repeat="none";if nextNoticeDue(i)!=0{t.Fatal("non-recurring reminder repeated")}
 }
@@ -32,4 +32,15 @@ func TestNoticeOwner(t *testing.T){
  s:=noticeState{Owner:a,Enabled:true}
  if checkNoticeOwner(s,b)==nil||checkNoticeOwner(s,a)!=nil{t.Fatal("profile owner guard failed")}
  s.Enabled=false;if checkNoticeOwner(s,b)!=nil{t.Fatal("disabled empty state cannot be re-bound")}
+}
+
+func TestNoticeBerlinDST(t *testing.T){
+ i:=testNotice();i.Repeat="daily"
+ cases:=[]struct{from,want string}{
+ {"2026-03-28T08:00:00Z","2026-03-29T07:00:00Z"},
+ {"2026-10-24T07:00:00Z","2026-10-25T08:00:00Z"},
+ {"2026-03-28T01:30:00Z","2026-03-29T01:30:00Z"},
+ {"2026-10-24T00:30:00Z","2026-10-25T00:30:00Z"},
+ }
+ for _,c:=range cases{start,err:=time.Parse(time.RFC3339,c.from);if err!=nil{t.Fatal(err)};want,err:=time.Parse(time.RFC3339,c.want);if err!=nil{t.Fatal(err)};i.Due=start.UnixMilli();if nextNoticeDue(i)!=want.UnixMilli(){t.Fatalf("%s: wrong Berlin recurrence",c.from)}}
 }

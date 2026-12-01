@@ -13,7 +13,7 @@ import (
  "strings"
 )
 const hostName = "com.clientora.filemanager"
-const helperVersion = "0.1.38"
+const helperVersion = "0.1.46"
 const firefoxID = "clientora@clientora.local"
 // Set at release build time only after the official Web Store listing exists.
 var storeID string

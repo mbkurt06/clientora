@@ -15,6 +15,7 @@ import (
  "strconv"
  "strings"
  "time"
+ _ "time/tzdata"
 )
 
 // No customer names, titles, URLs, credentials or vault data leave the extension.
@@ -147,19 +148,42 @@ func mergeNoticeItems(old noticeState,items []noticeItem)map[string]noticeEntry{
  }
  return result
 }
+// Embed IANA rules so Windows/Linux/macOS use the same Berlin civil clock.
+var noticeBerlin = func()*time.Location {
+ loc,err:=time.LoadLocation("Europe/Berlin");if err!=nil{panic(err)};return loc
+}()
+// Choose the earlier instant for repeated wall times and move forward through
+// nonexistent spring-forward wall times (same policy as the extension).
+func noticeBerlinWall(wall time.Time)time.Time{
+ offsets:=map[int]bool{}
+ for _,h:=range []int{-36,0,36}{_,offset:=wall.Add(time.Duration(h)*time.Hour).In(noticeBerlin).Zone();offsets[offset]=true}
+ var best,forward time.Time
+ var forwardDelta time.Duration
+ for offset:=range offsets{
+  candidate:=wall.Add(-time.Duration(offset)*time.Second)
+  d:=candidate.In(noticeBerlin)
+  actual:=time.Date(d.Year(),d.Month(),d.Day(),d.Hour(),d.Minute(),d.Second(),d.Nanosecond(),time.UTC)
+  delta:=actual.Sub(wall)
+  if delta==0&&(best.IsZero()||candidate.Before(best)){best=candidate}
+  if delta>0&&(forward.IsZero()||delta<forwardDelta){forward=candidate;forwardDelta=delta}
+ }
+ if !best.IsZero(){return best};if !forward.IsZero(){return forward}
+ return time.Date(wall.Year(),wall.Month(),wall.Day(),wall.Hour(),wall.Minute(),wall.Second(),wall.Nanosecond(),noticeBerlin)
+}
 func nextNoticeDue(i noticeItem)int64{
- d:=time.UnixMilli(i.Due).In(time.Local)
+ d:=time.UnixMilli(i.Due).In(noticeBerlin)
+ wall:=time.Date(d.Year(),d.Month(),d.Day(),d.Hour(),d.Minute(),d.Second(),d.Nanosecond(),time.UTC)
  switch i.Repeat{
- case "daily":d=d.AddDate(0,0,1)
- case "weekly":d=d.AddDate(0,0,7)
+ case "daily":wall=wall.AddDate(0,0,1)
+ case "weekly":wall=wall.AddDate(0,0,7)
  case "monthly":
-  y,m,day:=d.Date()
-  first:=time.Date(y,m+1,1,d.Hour(),d.Minute(),d.Second(),d.Nanosecond(),d.Location())
-  last:=first.AddDate(0,1,-1).Day();if day>last{day=last};d=first.AddDate(0,0,day-1)
- case "yearly":d=d.AddDate(1,0,0)
+  y,m,day:=wall.Date()
+  first:=time.Date(y,m+1,1,wall.Hour(),wall.Minute(),wall.Second(),wall.Nanosecond(),time.UTC)
+  last:=first.AddDate(0,1,-1).Day();if day>last{day=last};wall=first.AddDate(0,0,day-1)
+ case "yearly":wall=wall.AddDate(1,0,0)
  default:return 0
  }
- return d.UnixMilli()
+ return noticeBerlinWall(wall).UnixMilli()
 }
 
 func handleNoticeRequest(origin,action string,raw json.RawMessage)(json.RawMessage,error){
