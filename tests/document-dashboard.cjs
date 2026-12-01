@@ -13,3 +13,12 @@ const clicks=[];const el=(tag,props,...children)=>({tag,props,children}),div=(cl
 const buttons=new Function('el','div','small','t',code+'\nreturn documentMetricButtons')(el,div,small,x=>x)([c1,c2],k=>clicks.push(k));assert.equal(buttons.length,2);buttons[0].props.onclick();buttons[1].props.onclick();assert.equal(clicks.join(','),'outstanding,review');
 assert(a.includes("documentMetricButtons(cs,openDocumentDashboard)"));assert(a.includes("documentMetricButtons([c],()=>openCustomerDocuments(c))"));assert(a.includes("documentMetricButtons([c],()=>go('documents'))"));assert(a.includes("documentMetricButtons([s],()=>{selected='documents';refresh()})"));assert(a.includes("else if(page==='documentStatus')content=documentDashboard()"));
 console.log('PASS: document status buckets, customer aggregation, live counts and overview drill-down wiring');
+
+const overview=a.slice(a.indexOf('function clientOverview(c){'),a.indexOf('function detailView(c){'));
+assert(overview.includes("div('dashboard-metrics unified-overview-metrics'"));
+assert(overview.includes("return [metrics,customerReportsCard(c)"));
+assert(!overview.includes("div('document-dashboard-metrics"));
+const dash=a.slice(a.indexOf('function dashboard(){'),a.indexOf('function clientOverview(c){'));
+assert(dash.includes("div('dashboard-metrics unified-overview-metrics'"));
+assert(dash.includes("return [h(t('dashboard'),'h1'),metrics,schedule,clientsList()]"));
+console.log('PASS: document and existing overview metrics grouped before details');
