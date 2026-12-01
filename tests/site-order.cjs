@@ -12,3 +12,19 @@ assert.equal(moveClientSite(c,'three',1),true);assert.equal(c.sites.map(x=>x.id)
 assert.throws(()=>moveClientSite(c,'other',-1),/Item not found/);assert.throws(()=>moveClientSite(c,'one',0),/Invalid item/);assert.throws(()=>moveClientSite({...c,archived:true},'one',1),/Workspace mismatch/);
 assert.equal(other.sites[0].id,'other');assert(a.includes("k==='sites'?siteOrderControls(c,x):null"));assert(a.includes("mutate('siteMove'"));assert(w.includes("case 'siteMove':"));assert(w.includes("await ffContext(q.windowId)"));
 console.log('PASS: site order, boundaries, startup sequence, preserved preferences and customer isolation');
+
+// Both add paths must append without reordering or resetting saved preferences.
+const addCode=w.slice(w.indexOf("case 'add':case 'update':case 'remove':"),w.indexOf("case 'add':case 'update':case 'remove':")+w.slice(w.indexOf("case 'add':case 'update':case 'remove':")).indexOf('\n'));
+const add=new Function('c','q','s','allowed','id','cleanWorkspaceURL','collectClientWebsite','log','let result;switch(q.type){'+addCode+'}return result');
+const newSite={title:'New site',url:'https://new.example/'};
+add(c,{type:'add',kind:'sites',item:newSite},{},['sites'],()=> 'four',x=>x,()=>{},()=>{});
+assert.equal(c.sites.map(x=>x.id).join(','),'one,three,two,four');
+assert.equal(c.sites[3].openOnStartup,true);
+add(c,{type:'add',kind:'sites',item:newSite},{},['sites'],()=> 'duplicate',x=>x,()=>{},()=>{});
+assert.equal(c.sites.length,4);
+const notes={id:'a',notes:[{id:'old'}]};
+add(notes,{type:'add',kind:'notes',item:{title:'New note'}},{},['notes'],()=> 'new',x=>x,()=>{},()=>{});
+assert.equal(notes.notes[0].id,'new');
+assert(w.includes('c.sites.push(item);const libraryAdded'));
+assert(!w.includes('c.sites.unshift(item)'));
+console.log('PASS: new sites append, duplicates preserve order, other collections unchanged');
