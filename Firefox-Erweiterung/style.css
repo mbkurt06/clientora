@@ -53,3 +53,6 @@ button.compact{padding:5px 10px}
 
 /* Compact site ordering controls for both customer views. */
 .site-order-controls{display:flex;align-items:center;gap:4px;margin-top:6px;flex-wrap:wrap}.site-order-number{font-variant-numeric:tabular-nums;font-weight:600;color:var(--muted);font-size:11px;min-width:16px;text-align:center}.site-order-arrow,.panel .site-order-arrow{width:28px;height:26px;padding:1px 5px;font-size:15px;line-height:1;border:1px solid var(--line);border-radius:5px;color:var(--accent);font-weight:700;flex:0 0 auto}.site-order-arrow:hover:not(:disabled){background:var(--soft);border-color:var(--accent)}.site-order-arrow:disabled{opacity:.3}.site-order-arrow:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* Customer identity accent and accessible palette selector. */
+.client-color-title{position:relative;padding-left:10px;border-left:5px solid var(--client-color);color:var(--text);min-width:0;overflow-wrap:anywhere}.panel .client-color-title{border-left-width:4px;padding-left:7px}.client-color-select{display:flex;align-items:center;gap:8px;min-width:0}.client-color-swatch{flex:0 0 23px;width:23px;height:23px;border:1px solid var(--line);border-radius:50%}.client-color-select select{flex:1;min-width:0}

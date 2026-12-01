@@ -12,13 +12,28 @@ async function ffContext(wid,tabId){
 async function ffWindowContexts(){
  const out={};for(const w of await browser.windows.getAll({windowTypes:['normal']})){const cid=await ffContext(w.id);if(cid)out[w.id]=cid}return out;
 }
+function ffContainerAppearance(c){
+ const valid=['blue','orange','turquoise','purple','green','red','pink','yellow'];
+ return {name:c.name.slice(0,60)+' · '+String(c.number).padStart(6,'0'),color:valid.includes(c.containerColor)?c.containerColor:'blue'};
+}
+async function ffUpdateAppearance(c,identity){
+ const appearance=ffContainerAppearance(c),actual=identity.color==='cyan'?'turquoise':identity.color;
+ if((identity.name!==appearance.name||actual!==appearance.color)&&browser.contextualIdentities.update)await browser.contextualIdentities.update(identity.cookieStoreId,appearance);
+}
+async function ffSyncClientContainers(clients){
+ const bindings=await ffBindings();
+ for(const c of clients){
+  const store=bindings[c.id];if(!store||Object.values(bindings).filter(v=>v===store).length!==1)continue;
+  try{const identity=await browser.contextualIdentities.get(store);if(identity?.cookieStoreId===store)await ffUpdateAppearance(c,identity)}catch(e){console.warn('Clientora container appearance:',e.message)}
+ }
+}
 async function ffContainer(c){
  const bindings=await ffBindings();let store=bindings[c.id];
- const name=c.name.slice(0,60)+' · '+String(c.number).padStart(6,'0');
+ const appearance=ffContainerAppearance(c);
  if(store&&Object.values(bindings).filter(v=>v===store).length===1){
-  try{const identity=await browser.contextualIdentities.get(store);if(identity?.cookieStoreId===store){if(identity.name!==name&&browser.contextualIdentities.update)try{await browser.contextualIdentities.update(store,{name})}catch(e){console.warn('Clientora container label:',e.message)}return store}}catch{}
+  try{const identity=await browser.contextualIdentities.get(store);if(identity?.cookieStoreId===store){try{await ffUpdateAppearance(c,identity)}catch(e){console.warn('Clientora container appearance:',e.message)}return store}}catch{}
  }
- const identity=await browser.contextualIdentities.create({name,color:'blue',icon:'briefcase'});
+ const identity=await browser.contextualIdentities.create({...appearance,icon:'briefcase'});
  store=identity?.cookieStoreId;if(!store||!store.startsWith('firefox-container-'))throw Error('Container creation failed');
  await browser.storage.local.set({clientoraFirefoxContainers:{...bindings,[c.id]:store}});return store;
 }
