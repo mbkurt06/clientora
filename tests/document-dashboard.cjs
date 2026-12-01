@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const a=fs.readFileSync(path.resolve(__dirname,'../app.js'),'utf8');
+const code=a.slice(a.indexOf('/* Document checklist dashboard metrics. */'),a.indexOf('/* End document checklist dashboard metrics. */'));
+const p=new Function(code+'\nreturn {documentCounts,documentGroups,documentBucket}')();
+const c1={id:'a',name:'A',documents:[{title:'WBS',status:'missing'},{title:'Requested',status:'requested'},{title:'Bank statements',status:'received'},{title:'Checked',status:'verified'}]},c2={id:'b',name:'B',documents:[{title:'ID',status:'received'}]},c3={id:'c',name:'C',documents:[]};
+assert.equal(JSON.stringify(p.documentCounts([c1,c2,c3])),JSON.stringify({outstanding:2,review:2,verified:1,total:5}));
+assert.equal(p.documentGroups([c1,c2,c3],'all').length,3);
+assert.equal(p.documentGroups([c1,c2,c3],'outstanding').length,1);
+assert.equal(p.documentGroups([c1,c2,c3],'review').length,2);
+assert.equal(p.documentGroups([c1,c2,c3],'verified')[0].items[0].title,'Checked');
+c1.documents[0].status='received';assert.equal(p.documentCounts([c1]).outstanding,1);assert.equal(p.documentCounts([c1]).review,2);
+const clicks=[];const el=(tag,props,...children)=>({tag,props,children}),div=(cls,...children)=>el('div',{class:cls},...children),small=x=>el('small',{},x);
+const buttons=new Function('el','div','small','t',code+'\nreturn documentMetricButtons')(el,div,small,x=>x)([c1,c2],k=>clicks.push(k));assert.equal(buttons.length,2);buttons[0].props.onclick();buttons[1].props.onclick();assert.equal(clicks.join(','),'outstanding,review');
+assert(a.includes("documentMetricButtons(cs,openDocumentDashboard)"));assert(a.includes("documentMetricButtons([c],()=>openCustomerDocuments(c))"));assert(a.includes("documentMetricButtons([c],()=>go('documents'))"));assert(a.includes("documentMetricButtons([s],()=>{selected='documents';refresh()})"));assert(a.includes("else if(page==='documentStatus')content=documentDashboard()"));
+console.log('PASS: document status buckets, customer aggregation, live counts and overview drill-down wiring');
