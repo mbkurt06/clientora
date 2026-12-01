@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const a=fs.readFileSync(path.resolve(__dirname,'../app.js'),'utf8');
+const form=a.slice(a.indexOf('function clientFormData('),a.indexOf('function formFillButton('));
+assert(!form.includes("ffAutofillHint"));assert(!form.includes("profileAutofillWarning"));
+assert(form.includes("formNoLogin"));assert(form.includes("formVaultLocked"));assert(form.includes("formHttps"));
+assert(a.includes("optionalHelp('ffAutofillHint','ffPasswordScope','ffPasswordManual')"));
+assert(a.includes("optionalHelp('profileAutofillWarning','profileSeparate')"));
+assert(a.includes("small(t('vaultLocalWarning'))"));assert(a.includes("confirm(t('blankFileWarning'))"));
+assert(a.includes("small(t('fillTrustOnceWarning'))"));assert(a.includes("small(t('folderWarning'))"));
+for(const k of ['singleFolderHint','inlineFieldHint','siteOrderHint','templateHelp','documentHint','clientColorHint','templateCreateHint'])assert(!a.includes("small(t('"+k+"'))"));
+console.log('PASS: compact daily screens, optional settings help, essential warnings retained');

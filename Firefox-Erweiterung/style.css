@@ -56,3 +56,6 @@ button.compact{padding:5px 10px}
 
 /* Customer identity accent and accessible palette selector. */
 .client-color-title{position:relative;padding-left:10px;border-left:5px solid var(--client-color);color:var(--text);min-width:0;overflow-wrap:anywhere}.panel .client-color-title{border-left-width:4px;padding-left:7px}.client-color-select{display:flex;align-items:center;gap:8px;min-width:0}.client-color-swatch{flex:0 0 23px;width:23px;height:23px;border:1px solid var(--line);border-radius:50%}.client-color-select select{flex:1;min-width:0}
+
+/* Secondary explanations remain available without occupying working space. */
+.optional-help{margin:4px 0;color:var(--muted);font-size:11px}.optional-help summary{cursor:pointer;width:fit-content;color:var(--muted);font-weight:500}.optional-help[open] summary{margin-bottom:5px}.optional-help small{display:block;line-height:1.45;margin:4px 0}
