@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.resolve(__dirname,'..'),w=fs.readFileSync(path.join(root,'worker.js'),'utf8'),a=fs.readFileSync(path.join(root,'app.js'),'utf8'),ff=fs.readFileSync(path.join(root,'firefox/firefox-workspace.js'),'utf8');
+const workspaceURLs=new Function(w.slice(w.indexOf('function workspaceURLs('),w.indexOf('async function openWorkspace('))+'\nreturn workspaceURLs')();
+const c={id:'a',sites:[{id:'one',url:'https://a.example/'},{id:'two',url:'https://b.example/',openOnStartup:false},{id:'three',url:'https://c.example/',openOnStartup:true},{url:'javascript:alert(1)'},{url:'https://u:p@a.example/'},{url:'https://a.example/'}]};
+assert.equal(workspaceURLs(c,true).join(','),'https://a.example/,https://c.example/');assert.equal(workspaceURLs({sites:[c.sites[1]]})[0],'https://b.example/');
+const startup=a.slice(a.indexOf('async function openIsolatedWorkspace('),a.indexOf('function overdueReminderBanner('));
+assert(startup.includes('filter(x=>x.openOnStartup!==false)'));assert(ff.includes('urls=workspaceURLs(c,true)'));
+const code=ff.slice(ff.indexOf('async function ffOpenPanelSite('),ff.indexOf('async function ffNewClientTab('));
+(async()=>{let owner='a',tabId=0,tabs=[],updates=[],removed=[],store='firefox-container-1';const browser={tabs:{create:async o=>{const t={...o,id:++tabId,cookieStoreId:store};tabs.push(t);return t},update:async(id,o)=>{updates.push({id,...o});return o},remove:async id=>removed.push(id)}};
+const open=new Function('browser','ffContext','ffBindings',code+'\nreturn ffOpenPanelSite')(browser,async()=>owner,async()=>({a:'firefox-container-1',b:'firefox-container-2'}));
+await open(c,4,'https://b.example/');await open(c,4,'https://b.example/');assert.equal(tabs.length,2);assert.equal(tabs[0].cookieStoreId,'firefox-container-1');assert.equal(tabs[0].url,'about:blank');assert.equal(updates[0].url,'https://b.example/');
+owner='b';await assert.rejects(()=>open(c,4,'https://b.example/'),/Workspace mismatch/);assert.equal(tabs.length,2);
+owner='a';store='firefox-default';await assert.rejects(()=>open(c,4,'https://b.example/'),/Workspace mismatch/);assert.equal(removed.length,1);assert.equal(updates.length,2);
+assert(a.includes('historyBox,isPanel?loginFillButton'));assert(a.includes('()=>copy(entry.password)'));assert(!a.includes("b('+ '+t('ffNewClientTab')"));assert(a.includes("class:'panel-section-select'"));
+console.log('PASS: startup filtering, legacy defaults, manual opening in new isolated tabs, wrong customer rejection and shared credential history');})().catch(e=>{console.error(e);process.exitCode=1});

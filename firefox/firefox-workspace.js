@@ -24,7 +24,7 @@ async function ffContainer(c){
 }
 async function ffOpenWorkspace(c,s,itemId=null){
  if(c.archived)throw Error('Client archived');
- const store=await ffContainer(c),urls=workspaceURLs(c);
+ const store=await ffContainer(c),urls=workspaceURLs(c,true);
  const item=itemId!=null?c.sites.find(x=>x.id===itemId):null;
  const selected=item?workspaceURLs({sites:[item]})[0]:null;
  if(itemId!=null&&!selected)throw Error('Invalid website');
@@ -62,6 +62,12 @@ async function ffTabCustomer(wid,excludeId){
  if(matches.length!==1)return null;
  const {data}=await browser.storage.local.get('data');
  return data?.clients?.some(c=>c.id===matches[0]&&!c.archived)?{cid:matches[0],store}:null;
+}
+async function ffOpenPanelSite(c,wid,url){
+ if(c.archived||await ffContext(wid)!==c.id)throw Error('Workspace mismatch');
+ const bindings=await ffBindings(),store=bindings[c.id];if(!store?.startsWith('firefox-container-')||Object.values(bindings).filter(v=>v===store).length!==1)throw Error('Workspace mismatch');
+ const tab=await browser.tabs.create({windowId:wid,cookieStoreId:store,url:'about:blank',active:false});
+ try{if(tab.cookieStoreId!==store||tab.windowId!==wid||await ffContext(wid)!==c.id)throw Error('Workspace mismatch');await browser.tabs.update(tab.id,{url,active:true});return tab.id}catch(e){await browser.tabs.remove(tab.id).catch(()=>{});throw e}
 }
 async function ffNewClientTab(wid,cid){
  if(await ffContext(wid)!==cid)throw Error('Workspace mismatch');
