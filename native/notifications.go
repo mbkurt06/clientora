@@ -50,6 +50,7 @@ type noticeAction struct {
 }
 type noticeState struct {
  Owner string `json:"owner"`
+ Stopped bool `json:"stopped,omitempty"`
  Enabled bool `json:"enabled"`
  Automatic bool `json:"automatic"`
  Lang string `json:"lang"`
@@ -184,6 +185,7 @@ func handleNoticeRequest(origin,action string,raw json.RawMessage)(json.RawMessa
   // Check ownership before starting a user-visible permission dialog.
   if e:=withNoticeLock(func()error{s,e:=readNoticeState(b);if e!=nil{return e};return checkNoticeOwner(s,q.Owner)});e!=nil{return nil,e}
   if e:=authorizeNotificationPlatform();e!=nil{return nil,e}
+  if e:=withNoticeLock(func()error{s,e:=readNoticeState(b);if e!=nil{return e};if e=checkNoticeOwner(s,q.Owner);e!=nil{return e};s.Stopped=false;return writeNoticeState(b,s)});e!=nil{return nil,e}
   return json.Marshal(noticeReply{})
  }
  if action=="notificationTest"{
@@ -202,6 +204,7 @@ func handleNoticeRequest(origin,action string,raw json.RawMessage)(json.RawMessa
    ack:=map[string]bool{};for _,id:=range q.Ack{if !noticeToken.MatchString(id){return errors.New("Invalid action acknowledgement")};ack[id]=true}
    remaining:=[]noticeAction{};for _,a:=range s.Actions{if !ack[a.ID]{remaining=append(remaining,a)}};s.Actions=remaining
   case "notificationSync":
+   if q.Enabled&&s.Stopped{return errors.New("Notification agent stopped locally; disable background mode and explicitly enable again")}
    seen:=map[string]bool{}
    for _,i:=range q.Items{if !validNotificationItem(i)||seen[notificationKey(i)]{return errors.New("Invalid or duplicate reminder")};seen[notificationKey(i)]=true}
    before:=noticeReceipt(s,!q.Enabled||!q.Automatic)
@@ -309,7 +312,19 @@ func notificationURI(uri string)error{
  if len(p)!=3{return errors.New("Invalid notification URI")}
  return notificationActivate(p[0],p[1],p[2])
 }
+func stopNoticeBrowser(b string)error{
+ if !validNotificationBrowser(b){return errors.New("Invalid notification browser")}
+ return withNoticeLock(func()error{
+  s,e:=readNoticeState(b);if e!=nil{return e}
+  s.Enabled=false;s.Automatic=false;s.Stopped=true;s.Entries=map[string]noticeEntry{};s.Actions=[]noticeAction{};s.Error=""
+  if e=writeNoticeState(b,s);e!=nil{return e}
+  other:="chrome";if b=="chrome"{other="firefox"}
+  if o,err:=readNoticeState(other);err==nil&&!o.Enabled{return removeNotificationSchedule()}
+  return nil
+ })
+}
 func notificationCLI(args []string)(bool,error){
+ if len(args)==2&&args[0]=="--notification-stop"{return true,stopNoticeBrowser(args[1])}
  if len(args)==1&&args[0]=="--notification-tick"{return true,notificationTick()}
  if len(args)==4&&args[0]=="--notification-action"{return true,notificationActivate(args[1],args[2],args[3])}
  if len(args)==2&&args[0]=="--notification-uri"{return true,notificationURI(args[1])}
