@@ -655,12 +655,18 @@ function templateMultiPicker(candidates,initial=[],scope=null){
  return {node,ids(required=false){const ids=checks.filter(x=>x.box.checked).map(x=>x.id);if(required&&!ids.length)throw Error(t('templateSelectRequired'));return ids},onChange(fn){listeners.push(fn)}};
 }
 
+async function notificationSetup(){
+ let platform='unknown';try{platform=(await chrome.runtime.getPlatformInfo()).os}catch{}
+ const platformKey={mac:'reminderSetupMac',win:'reminderSetupWindows',linux:'reminderSetupLinux'}[platform]||'reminderSetupOther';
+ dialog.replaceChildren(h(t('reminderActivate')),div('',small(t('reminderSetupExplain'))),div('',el('strong',{},browserBrand()),div('',t(platformKey))),div('',small(t('reminderSetupFocus'))),row(sp(),b(t('reminderSetupDone'),()=>dialog.close(),'primary')));
+ if(!dialog.open)dialog.showModal();
+}
 function reminderSettingsCard(){
  const status=small(t('reminderChecking'));
  async function update(){try{const s=await api('reminderStatus');status.textContent=t(s.permission==='granted'?'reminderPermissionGranted':'reminderPermissionDenied')+' · '+t(s.scheduled?'reminderScheduleOn':'reminderScheduleOff')}catch(e){status.textContent=t('reminderStatusUnknown')}}
  const diagnostic=div('reminder-test-result');const test=b(t('reminderTest'),async()=>{diagnostic.replaceChildren(small(t('reminderChecking')));try{const result=await api('reminderTest');diagnostic.replaceChildren(el('strong',{},t('reminderTestAccepted')),small(t(result.listed===null?'reminderTestUnknown':result.listed?'reminderTestListed':'reminderTestUnlisted')),small(t('reminderTestOSHint')))}catch(e){diagnostic.replaceChildren(el('strong',{},t('reminderTestFailed')),small(e.message==='reminderPermissionDenied'?t(e.message):localError(String(e.message||e))))}await update()},'primary');
  update();
- return card(h(t('reminders')),status,small(t('reminderSystemHint')),row(test,b(t('refresh'),update)),diagnostic);
+ return card(h(t('reminders')),div('',status),div('',small(t('reminderOSUnknown'))),div('',small(t('reminderSystemHint'))),row(b(t('reminderActivate'),notificationSetup,'primary')),row(test,b(t('refresh'),update)),diagnostic);
 }
 
 async function openIsolatedWorkspace(c,item=null){
