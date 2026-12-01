@@ -1,4 +1,7 @@
 const words={
+notificationOpenSystem:["Open system notification settings","System-Benachrichtigungen öffnen","Sistem bildirim ayarlarını aç"],
+notificationSettingsOpened:["System settings opening requested. Check the browser notification permission.","Systemeinstellungen angefordert. Bitte Browser-Benachrichtigungen prüfen.","Sistem ayarlarını açma isteği gönderildi. Tarayıcı bildirim iznini kontrol edin."],
+notificationSettingsFallback:["Could not open settings. Use the instructions above or update the Helper.","Einstellungen konnten nicht geöffnet werden. Anleitung oben verwenden oder Helper aktualisieren.","Ayarlar açılamadı. Yukarıdaki adımları kullanın veya Helper'ı güncelleyin."],
 notificationSettings:["Notifications","Benachrichtigungen","Bildirimler"],
 notificationsEnabled:["Enable automatic notifications","Automatische Benachrichtigungen aktivieren","Otomatik bildirimleri etkinleştir"],
 notifyAppointments:["Appointment reminders","Terminerinnerungen","Randevu hatırlatmaları"],
