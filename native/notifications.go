@@ -167,7 +167,10 @@ func handleNoticeRequest(origin,action string,raw json.RawMessage)(json.RawMessa
  if !markerRE.MatchString(q.Owner){return nil,errors.New("Invalid notification owner")}
  if len(q.Items)>maxNotificationItems||len(q.Ack)>maxNotificationActions{return nil,errors.New("Too many notifications")}
  if action=="notificationReset"{
-  if !confirmStep("Clientora – Benachrichtigungen","Den lokalen Hintergrund-Zeitplan dieses Browsers zurücksetzen? Die Erinnerungen in Clientora und der andere Browser bleiben unverändert."){return nil,errCancel}
+  title,msg:="Clientora – Benachrichtigungen","Den lokalen Hintergrund-Zeitplan dieses Browsers zurücksetzen? Die Erinnerungen in Clientora und der andere Browser bleiben unverändert."
+  if q.Lang=="en"{title,msg="Clientora – Notifications","Reset this browser's local background schedule? Clientora reminders and the other browser remain unchanged."}
+  if q.Lang=="tr"{title,msg="Clientora – Bildirimler","Bu tarayıcının yerel arka plan zamanlayıcısı sıfırlansın mı? Clientora hatırlatmaları ve diğer tarayıcı değişmez."}
+  if !confirmStep(title,msg){return nil,errCancel}
   e:=withNoticeLock(func()error{
    s:=noticeState{Owner:q.Owner,Lang:"de",Entries:map[string]noticeEntry{},Actions:[]noticeAction{}}
    if e:=writeNoticeState(b,s);e!=nil{return e}
