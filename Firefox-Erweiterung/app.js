@@ -7,7 +7,60 @@ function dashboardRoute(){const hash=decodeURIComponent(location.hash.slice(1));
 function navigate(p){page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id,newTab=false){if(newTab){chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#'+id});return}cid=id;section='general';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
 let refreshGeneration=0;
 async function refresh(){const generation=++refreshGeneration,next=await api('get');if(!next.vault)next.vault=await api('vaultLocal');if(generation!==refreshGeneration)return;await Vault.sync(next.vault);if(generation!==refreshGeneration)return;data=next;try{googleStatus=await api('googleStatus')}catch{googleStatus={configured:false,connected:false,links:[]}}setLang(data.settings.lang);document.documentElement.dataset.theme=data.settings.theme==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):data.settings.theme;render()}
-function field(key,type='text',value='',opts){let control;if(opts){control=el('select',{name:key});for(const [v,l] of opts.map(x=>Array.isArray(x)?x:[x,t(x)]))control.append(el('option',{value:v},l));control.value=value}else if(type==='textarea')control=el('textarea',{name:key},value||'');else control=el('input',{name:key,type,value:value??'',...(type==='password'?{autocomplete:'new-password'}:{})});return el('label',{},t(key),control)}
+/* Clientora date/time picker: shared by Chrome and Firefox, never uses a native date control. */
+function cpDate(y,m,d){const x=new Date(0);x.setUTCFullYear(y,m,d);x.setUTCHours(0,0,0,0);return x}
+const cpPad=n=>String(n).padStart(2,'0');
+function cpISO(d){return String(d.getUTCFullYear()).padStart(4,'0')+'-'+cpPad(d.getUTCMonth()+1)+'-'+cpPad(d.getUTCDate())}
+function cpParse(value,type){
+ const v=String(value??''),dateType=type!=='time',timeType=type!=='date';
+ const r=(type==='date'?/^(\d{4})-(\d{2})-(\d{2})$/:type==='time'?/^(\d{2}):(\d{2})$/:/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/).exec(v);
+ if(!r)return null;
+ let date=null,hour=0,minute=0;
+ if(dateType){date=cpDate(+r[1],+r[2]-1,+r[3]);if(+r[1]<1||cpISO(date)!==v.slice(0,10))return null}
+ if(timeType){hour=+r[dateType?4:1];minute=+r[dateType?5:2];if(hour>23||minute>59)return null}
+ return {date,hour,minute}
+}
+function cpValue(type,date,hour,minute){const tm=cpPad(hour)+':'+cpPad(minute);return type==='date'?cpISO(date):type==='time'?tm:cpISO(date)+'T'+tm}
+function cpMonthDays(y,m){const first=cpDate(y,m,1),offset=(first.getUTCDay()+6)%7;return Array.from({length:42},(_,i)=>cpDate(y,m,i-offset+1))}
+function cpLocale(l){return ({de:'de-DE',tr:'tr-TR',en:'en-GB'})[l]||'de-DE'}
+function cpDisplay(value,type,l){const p=cpParse(value,type);if(!p)return value||'';const date=p.date?new Intl.DateTimeFormat(cpLocale(l),{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}).format(p.date):'';const tm=cpPad(p.hour)+':'+cpPad(p.minute);return type==='date'?date:type==='time'?tm:date+'  '+tm}
+function cpWords(l){return ({de:{date:'Datum wählen',time:'Uhrzeit wählen',both:'Datum und Uhrzeit wählen',prev:'Vorheriger Monat',next:'Nächster Monat',month:'Monat',year:'Jahr',hour:'Stunde',minute:'Minute',today:'Heute',now:'Jetzt',clear:'Leeren',apply:'Übernehmen',cancel:'Abbrechen',invalid:'Diese lokale Uhrzeit existiert nicht.'},tr:{date:'Tarih seç',time:'Saat seç',both:'Tarih ve saat seç',prev:'Önceki ay',next:'Sonraki ay',month:'Ay',year:'Yıl',hour:'Saat',minute:'Dakika',today:'Bugün',now:'Şimdi',clear:'Temizle',apply:'Uygula',cancel:'Vazgeç',invalid:'Bu yerel saat geçerli değil.'},en:{date:'Choose date',time:'Choose time',both:'Choose date and time',prev:'Previous month',next:'Next month',month:'Month',year:'Year',hour:'Hour',minute:'Minute',today:'Today',now:'Now',clear:'Clear',apply:'Apply',cancel:'Cancel',invalid:'This local time does not exist.'}})[l]||cpWords('de')}
+function cpIsType(type){return ['date','time','datetime-local'].includes(type)}
+function cpPicker(type,attrs={}){
+ const l=lang,w=cpWords(l),locale=cpLocale(l),dateType=type!=='time',timeType=type!=='date',prompt=w[type==='date'?'date':type==='time'?'time':'both'];
+ const canonical=el('input',{...attrs,type:'hidden',value:attrs.value??''});
+ const root=div('cp-picker'),caption=el('span',{class:'cp-value'}),trigger=el('button',{type:'button',class:'cp-trigger','aria-label':attrs['aria-label']||prompt,'aria-expanded':'false'},caption,el('span',{'aria-hidden':'true'},dateType?'▦':'◷'));
+ const pop=div('cp-pop'),status=el('div',{class:'cp-error','aria-live':'polite'});pop.hidden=true;root.append(canonical,trigger,pop);
+ let selected,y,m,hour,minute;
+ const button=(label,fn,cls='',aria)=>el('button',{type:'button',class:cls,...(aria?{'aria-label':aria}:{}),onclick:fn},label);
+ function sync(){caption.textContent=cpDisplay(canonical.value,type,l)||prompt;trigger.classList.toggle('cp-empty',!canonical.value)}
+ function today(){const d=new Date();return cpDate(d.getFullYear(),d.getMonth(),d.getDate())}
+ function reset(){const p=cpParse(canonical.value,type),now=new Date();selected=p?.date||today();y=selected.getUTCFullYear();m=selected.getUTCMonth();hour=p?.hour??now.getHours();minute=p?.minute??now.getMinutes()}
+ function close(focus=true){pop.hidden=true;trigger.setAttribute('aria-expanded','false');if(focus)trigger.focus()}
+ function commit(v){canonical.value=v;sync();close();canonical.dispatchEvent(new Event('input',{bubbles:true}));canonical.dispatchEvent(new Event('change',{bubbles:true}))}
+ function chooseMonth(yy,mm){const next=cpDate(yy,mm,1);if(next.getUTCFullYear()<1||next.getUTCFullYear()>9999)return;y=next.getUTCFullYear();m=next.getUTCMonth();paint()}
+ function paint(){
+  const nodes=[];status.textContent='';
+  if(dateType){
+   const month=el('select',{'aria-label':w.month});for(let i=0;i<12;i++)month.append(el('option',{value:i},new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'}).format(cpDate(2024,i,1))));month.value=String(m);
+   month.addEventListener('change',()=>chooseMonth(y,+month.value));
+   const year=el('input',{type:'number',min:1,max:9999,step:1,value:y,'aria-label':w.year});year.addEventListener('change',()=>{if(Number.isInteger(+year.value)&&+year.value>=1&&+year.value<=9999)chooseMonth(+year.value,m);else year.value=y});year.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();year.blur()}});
+   const prev=button('‹',()=>chooseMonth(y,m-1),'cp-arrow',w.prev),next=button('›',()=>chooseMonth(y,m+1),'cp-arrow',w.next);prev.disabled=y===1&&m===0;next.disabled=y===9999&&m===11;
+   nodes.push(div('cp-nav',prev,month,year,next));
+   const grid=div('cp-days');for(let i=0;i<7;i++)grid.append(el('span',{class:'cp-weekday'},new Intl.DateTimeFormat(locale,{weekday:'short',timeZone:'UTC'}).format(cpDate(2024,0,i+1))));
+   const current=cpISO(today()),chosen=cpISO(selected);
+   for(const day of cpMonthDays(y,m)){const iso=cpISO(day),same=iso===chosen,other=day.getUTCMonth()!==m;const dayButton=button(String(day.getUTCDate()),()=>{selected=day;y=day.getUTCFullYear();m=day.getUTCMonth();paint();pop.querySelector('[aria-pressed="true"]')?.focus()},'cp-day'+(other?' cp-other':'')+(iso===current?' cp-today':'')+(same?' cp-selected':''),new Intl.DateTimeFormat(locale,{dateStyle:'full',timeZone:'UTC'}).format(day));dayButton.setAttribute('aria-pressed',String(same));dayButton.disabled=day.getUTCFullYear()<1||day.getUTCFullYear()>9999;grid.append(dayButton)}nodes.push(grid);
+  }
+  if(timeType){const select=(n,max,label,change)=>{const s=el('select',{'aria-label':label});for(let i=0;i<=max;i++)s.append(el('option',{value:i},cpPad(i)));s.value=String(n);s.addEventListener('change',()=>{change(+s.value);status.textContent=''});return s};nodes.push(div('cp-time',select(hour,23,w.hour,n=>hour=n),el('span',{},':'),select(minute,59,w.minute,n=>minute=n)))}
+  const actions=div('cp-actions',button(dateType?w.today:w.now,()=>{const now=new Date();selected=today();y=selected.getUTCFullYear();m=selected.getUTCMonth();if(timeType){hour=now.getHours();minute=now.getMinutes()}paint()}),button(w.clear,()=>commit('')),button(w.cancel,()=>close()),button(w.apply,()=>{const v=cpValue(type,selected,hour,minute);if(type==='datetime-local'){const dt=new Date(v);if(!Number.isFinite(+dt)||dt.getFullYear()!==selected.getUTCFullYear()||dt.getMonth()!==selected.getUTCMonth()||dt.getDate()!==selected.getUTCDate()||dt.getHours()!==hour||dt.getMinutes()!==minute){status.textContent=w.invalid;return}}commit(v)},'cp-confirm'));
+  pop.replaceChildren(...nodes,status,actions)
+ }
+ trigger.addEventListener('click',()=>{if(!pop.hidden){close();return}reset();paint();pop.hidden=false;trigger.setAttribute('aria-expanded','true')});
+ root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pop.hidden){e.preventDefault();e.stopPropagation();close()}});
+ sync();return root
+}
+/* End Clientora date/time picker. */
+function field(key,type='text',value='',opts){if(!opts&&cpIsType(type))return div('cp-field',el('span',{class:'cp-label'},t(key)),cpPicker(type,{name:key,value,'aria-label':t(key)}));let control;if(opts){control=el('select',{name:key});for(const [v,l] of opts.map(x=>Array.isArray(x)?x:[x,t(x)]))control.append(el('option',{value:v},l));control.value=value}else if(type==='textarea')control=el('textarea',{name:key},value||'');else control=el('input',{name:key,type,value:value??'',...(type==='password'?{autocomplete:'new-password'}:{})});return el('label',{},t(key),control)}
 function form(title,fields,submit,button='save'){dialog.replaceChildren(h(title),el('form',{},fields,row(sp(),b(t('cancel'),()=>dialog.close()),el('button',{class:'primary',type:'submit'},t(button)))));const f=dialog.querySelector('form');f.querySelectorAll('button').forEach(x=>{if(x.className!=='primary')x.type='button'});f.addEventListener('submit',async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(f));const btn=f.querySelector('[type=submit]');btn.disabled=true;try{await submit(values);dialog.close()}catch(e){err(e);btn.disabled=false}});if(!dialog.open)dialog.showModal()}
 function datetime(n){if(!n)return '';const d=new Date(n);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 async function createClient(){const picker=templateMultiPicker(data.templates);form(t('newClient'),[field('name'),field('email','email'),field('phone','tel'),field('street'),field('postalCode'),field('city'),field('country'),picker.node,field('templateStartDate','date',localDateInput()),small(t('templateCreateHint'))],async v=>{if(data.clients.some(c=>c.name.toLowerCase()===v.name.trim().toLowerCase())&&!confirm(t('duplicate')))return;const c=await mutate('create',{...v,tids:picker.ids(),baseDate:v.templateStartDate});try{if(await FS.get())await FS.client(c)}catch(e){toast(e.message)}detail(c.id)})}
@@ -239,7 +292,7 @@ async function init(){installDialogDismiss();document.title=browserBrand();if(!g
 
 function customLabel(x){return t(x.label)}
 function fieldTypeChoices(){return ['text','textarea','date','number','email','tel','url'].map(x=>[x,t('type_'+x)])}
-function fieldDefinitionForm(title,callback,withValue=false){form(title,[field('fieldName'),field('fieldType','text','text',fieldTypeChoices()),...(withValue?[field('fieldValue','textarea'),field('makeDefault','text','no',[['no',t('no')],['yes',t('yes')]])]:[])],v=>callback({label:v.fieldName,type:v.fieldType,value:v.fieldValue},v.makeDefault==='yes'))}
+function fieldDefinitionForm(title,callback,withValue=false){const type=field('fieldType','text','text',fieldTypeChoices()),value=div('cp-definition-value',field('fieldValue','textarea'));if(withValue)type.querySelector('select').addEventListener('change',e=>{const old=value.querySelector('[name=fieldValue]')?.value||'',kind=e.target.value;value.replaceChildren(field('fieldValue',cpIsType(kind)?kind:'textarea',old))});form(title,[field('fieldName'),type,...(withValue?[value,field('makeDefault','text','no',[['no',t('no')],['yes',t('yes')]])]:[])],v=>callback({label:v.fieldName,type:v.fieldType,value:v.fieldValue},v.makeDefault==='yes'))}
 function defaultFieldsCard(){return card(row(h(t('defaultFields')),sp(),b('+ '+t('newField'),()=>fieldDefinitionForm(t('newField'),item=>mutate('fieldDefaultAdd',{item})))),small(t('defaultFieldHint')),...data.defaultFields.map(x=>row(div('spacer',customLabel(x),' · ',small(t('type_'+x.type))),b('×',()=>{if(confirm(t('removeDefaultConfirm')))return mutate('fieldDefaultRemove',{fieldId:x.id})},'danger'))))}
 function documentsView(c){const statuses=['missing','requested','received','verified'];return card(row(h(t('documents')),sp(),sectionTemplateButton(c,'documents'),b('+ '+t('add'),()=>form(t('documents'),[field('title'),field('description','textarea')],v=>mutate('add',{cid:c.id,kind:'documents',item:{title:v.title,description:v.description,status:'missing'}})),'primary')),small(t('documentHint')),...c.documents.map(x=>row(div('spacer',el('strong',{},x.title),x.description?small(x.description):null),el('select',{'aria-label':t('status'),value:x.status,onchange:e=>mutate('update',{cid:c.id,kind:'documents',itemId:x.id,item:{status:e.target.value}}).catch(err)},...statuses.map(s=>el('option',{value:s,...(s===x.status?{selected:'selected'}:{})},t(s)))),b(t('edit'),()=>form(t('documents'),[field('title','text',x.title),field('description','textarea',x.description||'')],v=>mutate('update',{cid:c.id,kind:'documents',itemId:x.id,item:v}))),b(t('addToTemplate'),()=>templatePicker('documents',x)),b('×',()=>{if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:'documents',itemId:x.id})},'danger'))),!c.documents.length?empty():null)}
 function templateOptions(){return data.templates.map(x=>[x.id,x.name])}
@@ -328,7 +381,7 @@ function customerInfoView(c){
  const fields=c.fields.map(x=>{
   const value=drafts.has(x.id)?drafts.get(x.id):(x.value??'');
   const attrs={'aria-label':customLabel(x),placeholder:t('enterFieldValue'),oninput:e=>{const v=e.target.value;if(v===String(x.value??''))drafts.delete(x.id);else drafts.set(x.id,v);save.disabled=!drafts.size;pending.textContent=drafts.size?t('unsavedFields'):''}};
-  const control=x.type==='textarea'?el('textarea',attrs,value):el('input',{...attrs,type:x.type,value});
+  const control=cpIsType(x.type)?cpPicker(x.type,{...attrs,value}):x.type==='textarea'?el('textarea',attrs,value):el('input',{...attrs,type:x.type,value});
   const more=el('button',{type:'button',class:'field-more',title:t('fieldOptions'),'aria-label':t('fieldOptions')+': '+customLabel(x),onclick:()=>fieldOptions(c,x)},'⋯');
   return div('customer-field-row',el('span',{class:'customer-field-label'},customLabel(x)),control,more);
  });

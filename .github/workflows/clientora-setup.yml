@@ -114,6 +114,7 @@ jobs:
           set -euo pipefail
           node tests/smoke.cjs
           node tests/notifications.cjs
+          node tests/datetime.cjs
           node scripts/build-firefox.cjs
           node tests/firefox.cjs
           mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist
