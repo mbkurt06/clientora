@@ -655,10 +655,19 @@ function templateMultiPicker(candidates,initial=[],scope=null){
  return {node,ids(required=false){const ids=checks.filter(x=>x.box.checked).map(x=>x.id);if(required&&!ids.length)throw Error(t('templateSelectRequired'));return ids},onChange(fn){listeners.push(fn)}};
 }
 
+async function openNativeNotificationSettings(){
+ try{
+  // Permission request starts directly from this explicit user action.
+  if(!await chrome.permissions.request({permissions:['nativeMessaging']})){toast(t('nativePermissionDenied'));return}
+  const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'notificationSettings'});
+  if(!result?.ok)throw Error(result?.error||'Notification settings unavailable');
+  toast(t('notificationSettingsOpened'));
+ }catch(e){console.warn('Clientora notification settings:',e.message);toast(t('notificationSettingsFallback'))}
+}
 async function notificationSetup(){
  let platform='unknown';try{platform=(await chrome.runtime.getPlatformInfo()).os}catch{}
  const platformKey={mac:'reminderSetupMac',win:'reminderSetupWindows',linux:'reminderSetupLinux'}[platform]||'reminderSetupOther';
- dialog.replaceChildren(h(t('reminderActivate')),div('',small(t('reminderSetupExplain'))),div('',el('strong',{},browserBrand()),div('',t(platformKey))),div('',small(t('reminderSetupFocus'))),row(sp(),b(t('reminderSetupDone'),()=>dialog.close(),'primary')));
+ dialog.replaceChildren(h(t('reminderActivate')),div('',small(t('reminderSetupExplain'))),div('',el('strong',{},browserBrand()),div('',t(platformKey))),div('',small(t('reminderSetupFocus'))),row(b(t('notificationOpenSystem'),openNativeNotificationSettings,'primary'),sp(),b(t('reminderSetupDone'),()=>dialog.close())));
  if(!dialog.open)dialog.showModal();
 }
 function reminderSettingsCard(){
