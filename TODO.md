@@ -52,6 +52,19 @@ Firefox öncelikli geliştirme; Chrome desteği korunur. Yeni özelliklerden ön
 - [ ] Güncelleme hazır olduğunda Firefox runtime.onUpdateAvailable ile bildir; açık form, parola taslağı veya dosya işlemi varken yeniden yüklemeyi ertele. Güvenli durumda runtime.reload ile uygula.
 - [ ] Güncelleme sonrası başarı bildirimi, müşteri verileri/izinler/konteynerler korunumu ve gerektiğinde Helper sürüm uyumluluğunu test et.
 
+## 6. Merkezi bildirimler ve Helper arka plan servisi (Windows öncelikli, macOS ve Linux)
+
+- [x] Chrome ve Firefox ayarlarında otomatik bildirim ana anahtarı ve randevu/görev/diğer hatırlatma türü seçimi (kaynak kodu; gerçek tarayıcı testi bekliyor).
+- [ ] Ana anahtar kapalıyken otomatik bildirimin durduğunu; hatırlatmaların listede kaldığını ve manuel testin çalıştığını üç işletim sisteminde doğrula.
+- [ ] Helper'a isteğe bağlı başlangıç ve arka plan agent'ı ekle; kapatma ve kaldırma işlemlerini destekle.
+- [ ] Clientora ayarlarını ve yalnız gerekli hatırlatma verilerini kullanıcıya özel yerel depoda Helper'a aktar; kasa parolaları ve anahtarları aktarılmasın. Tarayıcı kapalıyken de aynı ayarlar geçerli olsun.
+- [ ] Windows native toast, macOS native bildirim ve Linux masaüstü bildirimlerini geliştir; kullanıcı izni ve sistem ayarlarına saygı göster. Bildirim görünürlüğünü gerçek sistemlerde test et.
+- [ ] Helper ve tarayıcı arasında tek bildirim sahibi ve kalıcı teslim kaydı ile çift bildirimleri önle; bağlantı kopması ve tekrar başlatma durumlarını test et.
+- [ ] Bildirime tıklanınca doğru tarayıcıyı aç ve ilgili müşterinin hatırlatmasına güvenli şekilde git; yanlış konteyner, farklı profil veya keyfi komut çalıştırma olmasın.
+- [ ] Ertele/Tamamlandı işlemlerini tarayıcı kapalıyken kaydet ve açıldığında uzlaştır.
+- [ ] Tarayıcı kapalıyken bildirim seçeneğini ve yeni sürüm bildirim anahtarını ilgili altyapı çalıştığında merkezi ekrana ekle.
+- [ ] Helper sürümü, kurulum paketleri ve pinned native-build commit'ini doğrulanmış build ile güncelle.
+
 ## Mevcut durum
 
 Yeni boş sekmeler için konteyner seçimi ve panelden müşteri sekmesi açma, panel gezinme düzeltmesi, izin yönetimi ve Firefox bildirim metinleri kaynak koda işlendi. Kullanıcının ilk geri bildirimi olumlu; kapsamlı gerçek tarayıcı ve kurulum testleri henüz tamamlanmadı. Bu listedeki testler doğrulama sonrasında işaretlenir.
