@@ -4,12 +4,16 @@ Firefox öncelikli geliştirme; Chrome desteği korunur. Yeni özelliklerden ön
 
 ## 1. Öncelikli düzeltmeler
 
-- [ ] Yeni sekmelerde otomatik müşteri konteynerini gerçek Firefox üzerinde test et (+, Cmd/Ctrl+T, karışık pencereler).
-- [ ] Panelde ileri, geri ve yenileme sırasında açık işlemlerin korunduğunu doğrula.
-- [ ] Parola doldurma ve tekrarlanan izinleri test et; müşteri ve tam HTTPS origin kontrollerini koru.
+- [x] + düğmesiyle yeni sekmede müşteri konteyneri ve ismi görünür (kullanıcı testi, 01.12.2026).
+- [x] Cmd/Ctrl+T ile müşteri konteynerinde sekme açılır (kullanıcı testi, 01.12.2026).
+- [ ] Karışık müşteri/normal pencerelerde otomatik konteyner seçimi güvenlik testini tamamla.
+- [x] Panelde ileri, geri ve yenileme sırasında açık işlem korunur (kullanıcı testi, 01.12.2026).
+- [x] Parola oluştururken girilen bilgiler kaybolmaz (kullanıcı testi, 01.12.2026).
+- [ ] Parola doldururken Clientora'nın tekrar onay istemesini düzelt (01.12.2026: sorun devam ediyor); müşteri ve tam HTTPS origin kontrollerini koru.
+- [ ] Firefox'un daha önce verilen site izinlerini tekrar istemediğini test et.
 - [ ] Firefox bildirim ve hatırlatma testlerini tamamla.
 - [ ] Paneli gizledikten sonra kolayca yeniden açma yöntemini geliştir (Firefox API sınırları içinde).
-- [ ] Firefox'un kendi parola önerileriyle çakışmayı gider; profil genelindeki değişiklikler isteğe bağlı olmalı.
+- [ ] Firefox'un kendi parola önerileriyle çakışmayı gider (01.12.2026: sorun devam ediyor); profil genelindeki değişiklikler isteğe bağlı olmalı.
 
 ## 2. Firefox geliştirmeleri
 
