@@ -1,3 +1,46 @@
+/* Shared civil clock: stored timestamps remain absolute. */
+let clientClockMode='berlin';
+function setClientClock(mode){clientClockMode=mode==='local'?'local':'berlin'}
+function clientTimeZone(){return clientClockMode==='local'?(new Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'):'Europe/Berlin'}
+const clockFormatters=new Map();
+function clockCivil(value=Date.now()){
+ const instant=new Date(value);if(!Number.isFinite(+instant))throw Error('Invalid date');
+ const zone=clientTimeZone();if(!clockFormatters.has(zone))clockFormatters.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}));
+ const parts=Object.fromEntries(clockFormatters.get(zone).formatToParts(instant).filter(p=>p.type!=='literal').map(p=>[p.type,+p.value]));
+ const d=new Date(0);d.setUTCFullYear(parts.year,parts.month-1,parts.day);d.setUTCHours(parts.hour,parts.minute,parts.second,instant.getUTCMilliseconds());return d;
+}
+function clockResolve(wall,allowGap=false){
+ const target=+wall;if(!Number.isFinite(target))throw Error('Invalid date');
+ const offsets=new Set([-36,0,36].map(h=>{const sample=target+h*3600000;return +clockCivil(sample)-sample}));
+ let best=Infinity,forward=Infinity,deltaMin=Infinity;
+ for(const offset of offsets){const candidate=target-offset,delta=+clockCivil(candidate)-target;if(delta===0)best=Math.min(best,candidate);else if(delta>0&&delta<deltaMin){forward=candidate;deltaMin=delta}}
+ if(Number.isFinite(best))return best;
+ if(allowGap&&Number.isFinite(forward))return forward;
+ throw Error('Invalid local time');
+}
+function clockInputString(value){return clockCivil(value).toISOString().slice(0,16)}
+function clockInput(value,previous){
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))throw Error('Invalid date');
+ const wall=new Date(value+':00.000Z');if(!Number.isFinite(+wall)||wall.toISOString().slice(0,16)!==value)throw Error('Invalid date');
+ if(Number.isFinite(previous)&&clockInputString(previous)===value)return previous;
+ return clockResolve(wall);
+}
+function clockDayKey(value=Date.now()){return clockCivil(value).toISOString().slice(0,10)}
+function clockDate(year,month,day,hour=0,minute=0){const wall=new Date(0);wall.setUTCFullYear(year,month,day);wall.setUTCHours(hour,minute,0,0);return new Date(clockResolve(wall,true))}
+function clockAddDays(value,n){const d=clockCivil(value);d.setUTCDate(d.getUTCDate()+n);return new Date(clockResolve(d,true))}
+function clockDayStart(value=Date.now()){const d=clockCivil(value);return clockDate(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())}
+function clockFormat(value,locale,options={}){return new Intl.DateTimeFormat(locale,{...options,timeZone:clientTimeZone()}).format(new Date(value))}
+function clockTime(value,locale){return clockFormat(value,locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}
+function clockRepeat(value,repeat){
+ const d=clockCivil(value),orig=d.getUTCDate();
+ if(repeat==='daily')d.setUTCDate(orig+1);
+ else if(repeat==='weekly')d.setUTCDate(orig+7);
+ else if(repeat==='monthly'){d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);const last=new Date(+d);last.setUTCMonth(last.getUTCMonth()+1,0);d.setUTCDate(Math.min(orig,last.getUTCDate()))}
+ else if(repeat==='yearly')d.setUTCFullYear(d.getUTCFullYear()+1);
+ else return null;
+ return clockResolve(d,true);
+}
+/* End shared civil clock. */
 if(typeof importScripts==='function')importScripts('files.js','google-calendar.js','vault.js');
 /* Clientora customer container colors: stable, shared palette. */
 const CLIENT_COLORS=Object.freeze({"blue":"#37adff","orange":"#ff9f00","turquoise":"#00c79a","purple":"#af51f5","green":"#51cd00","red":"#ff613d","pink":"#ff4bda","yellow":"#ffcb00"});
@@ -23,13 +66,13 @@ function ensureClientColors(clients){
  return changed;
 }
 /* End Clientora customer container colors. */
-const BASE={clients:[],next:1,settings:{lang:'de',theme:'auto',detail:'same',panel:true,panelEdge:false,customerReports:true,downloads:'auto',relative:false,dashboardView:'today',notificationsEnabled:true,notifyAppointments:true,notifyTasks:true,notifyStandalone:true,backgroundNotifications:false},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
+const BASE={clients:[],next:1,settings:{lang:'de',theme:'auto',clockMode:'berlin',detail:'same',panel:true,panelEdge:false,customerReports:true,downloads:'auto',relative:false,dashboardView:'today',notificationsEnabled:true,notifyAppointments:true,notifyTasks:true,notifyStandalone:true,backgroundNotifications:false},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
 let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
-async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
+async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
 async function maps(){if(globalThis.CLIENTORA_FIREFOX)return ffWindowContexts();return (await chrome.storage.session.get('windows')).windows||{}}
 async function save(s,syncOnly=false){
- ensureClientColors(s.clients);
+ setClientClock(s.settings.clockMode);ensureClientColors(s.clients);
  const previous=(await chrome.storage.local.get('data')).data;
  let reply=null;
  if(s.settings.backgroundNotifications===true||previous?.settings?.backgroundNotifications===true){
@@ -104,8 +147,8 @@ function applyTemplate(c,t,scope='all',baseDate){
  if(scope!=='all'&&!applicable(scope))throw Error('Empty template section');
  const scheduled=['events','reminders'].some(k=>use(k)&&t[k].length);
  let base=null;
- if(scheduled){if(baseDate!==undefined&&baseDate!==null&&baseDate!==''){if(!/^\d{4}-\d{2}-\d{2}$/.test(baseDate))throw Error('Invalid template schedule');base=new Date(baseDate+'T00:00:00');if(!Number.isFinite(base.getTime()))throw Error('Invalid template schedule')}else{base=new Date();base.setHours(0,0,0,0)}}
- const makeDate=x=>{const d=new Date(base);const days=Number(x.days??1),time=String(x.time||'09:00');if(!Number.isInteger(days)||days<0||days>3650||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Invalid template schedule');const [h,m]=time.split(':').map(Number);d.setDate(d.getDate()+days);d.setHours(h,m,0,0);return d.getTime()};
+ if(scheduled){if(baseDate!==undefined&&baseDate!==null&&baseDate!==''){if(!/^\d{4}-\d{2}-\d{2}$/.test(baseDate))throw Error('Invalid template schedule');base=new Date(clockInput(baseDate+'T00:00'))}else{base=clockDayStart()}}
+ const makeDate=x=>{const d=clockCivil(base);const days=Number(x.days??1),time=String(x.time||'09:00');if(!Number.isInteger(days)||days<0||days>3650||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Invalid template schedule');const [h,m]=time.split(':').map(Number);d.setUTCDate(d.getUTCDate()+days);d.setUTCHours(h,m,0,0);return clockResolve(d,true)};
  const add=(k,x,fields)=>{if(!c[k].some(y=>norm(y.title)===norm(x.title)))c[k].push({id:id(),title:x.title,created:Date.now(),...fields})};
  if(use('fields'))for(const x of t.fields)appendField(c.fields,x,true);
  if(use('tasks'))for(const x of t.tasks)add('tasks',x,{status:'todo',priority:'normal'});
@@ -142,7 +185,7 @@ function seedDemo(s){
  [['Familienkasse','https://www.arbeitsagentur.de/familie-und-kinder'],['Familienportal','https://familienportal.de/'],['BundID','https://id.bund.de/'],['Bundesportal','https://verwaltung.bund.de/'],['Service-BW','https://www.service-bw.de/']],
  ['Antragsbestätigung prüfen','Nachweise prüfen','Entscheidung dokumentieren','Schriftverkehr ablegen','Abschlusstermin vereinbaren']]
  ];
- const now=Date.now(), day=(offset,hour=10)=>{const d=new Date(now);d.setDate(d.getDate()+offset);d.setHours(hour,0,0,0);return d.getTime()};
+ const now=Date.now(), day=(offset,hour=10)=>{const d=clockCivil(now);d.setUTCDate(d.getUTCDate()+offset);d.setUTCHours(hour,0,0,0);return clockResolve(d,true)};
  const item=(x)=>({id:id(),created:now,...x});
  for(const [i,[name,tag,status,color,subject,appointment,sites,tasks]] of cases.entries()){
  const number=s.next++,c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:'demo'+(i+1)+'@example.invalid',phone:'',street:'DEMO Musterstraße '+(i+1),postalCode:'00000',city:'DEMO Musterstadt',country:'Deutschland',status,tags:'DEMO, '+tag,info:'DEMO / TEST — Fiktive Beispieldaten. '+subject+'. Keine echte Person und kein echtes Konto.',favorite:i===0,archived:false,demo:true,demoSubject:subject,color,tasks:tasks.map((title,j)=>item({title,description:'DEMO — '+subject,status:j===0||i===4&&j<4?'done':j===1?'progress':j===2?'waiting':'todo',priority:j===2?'high':'normal',due:day(j===0?-3:j===1?-1:j===2?0:j===3?i+1:7),completed:j===0||i===4&&j<4?now:null})),notes:[item({title:'Erstberatung',description:'DEMO — '+subject+'. Erste Angaben wurden aufgenommen. Vor einer Einreichung alle Anforderungen prüfen.'}),item({title:'Verlaufsnotiz',description:'DEMO — '+tasks[2]+'. Es wurde kein echter Antrag gestellt.'}),item({title:'Unterlagen-Checkliste',description:'DEMO — Beispieldateien stehen nach Auswahl des Speicherordners im Kundenordner bereit.'})],events:[item({title:appointment,description:'DEMO — Simulierter Termin, keine echte Buchung.',due:day(i===0?0:i,9+i)}),item({title:'Unterlagen prüfen',description:'DEMO — Simulierte Wiedervorlage.',due:day(i+7,14)})],reminders:[item({title:'DEMO — '+tasks[4],description:'Beispielerinnerung, keine echte Handlung erforderlich.',due:day(i+1,11),before:15,repeat:'none',done:false,fired:false}),item({title:'DEMO — Wöchentliche Vorgangsprüfung',description:'Beispiel für eine wiederkehrende Erinnerung.',due:day(i+7,15),before:0,repeat:'weekly',done:false,fired:false})],sites:sites.map(([title,url])=>item({title,url})),credentials:[],lastTabs:[],folders:[],created:now+i};
@@ -151,7 +194,7 @@ function seedDemo(s){
  return true;
 }
 
-function nextDate(r){const d=new Date(r.due), orig=d.getDate();if(r.repeat==='daily')d.setDate(d.getDate()+1);else if(r.repeat==='weekly')d.setDate(d.getDate()+7);else if(r.repeat==='monthly'){d.setDate(1);d.setMonth(d.getMonth()+1);d.setDate(Math.min(orig,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}else if(r.repeat==='yearly')d.setFullYear(d.getFullYear()+1);else return null;return d.getTime()}
+function nextDate(r){return clockRepeat(r.due,r.repeat)}
 const notificationSettingKeys=['notificationsEnabled','notifyAppointments','notifyTasks','notifyStandalone','backgroundNotifications'];
 function reminderNotificationEnabled(settings,c,r){
  if(settings.notificationsEnabled===false)return false;
@@ -183,7 +226,7 @@ function notificationProjection(s){
    for(const r of c.reminders||[]){
     if(r.done||!Number.isSafeInteger(r.due)||r.due<=0||!reminderNotificationEnabled({...settings,notificationsEnabled:true},c,r))continue;
     const before=Math.max(0,Math.min(366*24*60,Math.trunc(Number(r.before)||0)));
-    items.push({cid:c.id,rid:r.id,due:r.due,fireAt:Math.max(0,r.due-before*60000),repeat:['daily','weekly','monthly','yearly'].includes(r.repeat)?r.repeat:'none',fired:!!r.fired});
+    items.push({cid:c.id,rid:r.id,due:r.due,fireAt:Math.max(0,r.due-before*60000),repeat:['daily','weekly','monthly','yearly'].includes(r.repeat)?r.repeat:'none',clockMode:settings.clockMode==='local'?'local':'berlin',fired:!!r.fired});
    }
   }
  }
@@ -286,6 +329,7 @@ case 'notificationReset':{
  s.settings.backgroundNotifications=false;break;
 }
 case 'settings':{
+ if(Object.hasOwn(q.patch,'clockMode')&&!['berlin','local'].includes(q.patch.clockMode))throw Error('Invalid clock mode');
  for(const k of notificationSettingKeys)if(Object.hasOwn(q.patch,k)&&typeof q.patch[k]!=='boolean')throw Error('Invalid notification setting');
  if(q.patch.backgroundNotifications===true&&s.settings.backgroundNotifications!==true){
   try{await notificationNative('notificationAuthorize',{lang:s.settings.lang})}catch(e){console.warn('Clientora notification authorization:',e.message);throw Error('notificationEnableFailed')}
@@ -522,7 +566,7 @@ function hubProjection(s,cid){
  const clip=(v,n=1500)=>String(v??'').slice(0,n);
  const safeURL=raw=>{try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol))return '';u.username='';u.password='';u.search='';u.hash='';return u.href}catch{return ''}};
  const select=(items,keys)=> (items||[]).slice(0,120).map(x=>Object.fromEntries(keys.map(k=>[k,typeof x[k]==='string'?clip(x[k]):x[k]??null])));
- const snapshot={cid,name:clip(c.name,250),number:c.number,color:c.color,containerColor:c.containerColor,lang:s.settings.lang,theme:s.settings.theme,status:c.status,email:clip(c.email,300),phone:clip(c.phone,100),address:clip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),
+ const snapshot={cid,name:clip(c.name,250),number:c.number,color:c.color,containerColor:c.containerColor,lang:s.settings.lang,theme:s.settings.theme,clockMode:s.settings.clockMode,status:c.status,email:clip(c.email,300),phone:clip(c.phone,100),address:clip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),
  tasks:select(c.tasks,['id','title','description','status','due','priority']),
  notes:select(c.notes,['id','title','description','created']),
  documents:select(c.documents,['id','title','description','status']),

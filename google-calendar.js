@@ -27,7 +27,7 @@ const gcCalendarPath=cfg=>'/calendars/'+encodeURIComponent(cfg.calendarId);
 async function gcConnect(){
  const cfg=await gcConfig(),token=await gcToken(true);
  if(cfg.calendarId){await gcRequest(gcCalendarPath(cfg),{token})}
- else{const result=await gcRequest('/calendars',{method:'POST',token,body:{summary:'Clientora'}});if(!result?.id)throw Error('googleCalendarMissing');cfg.calendarId=result.id}
+ else{const result=await gcRequest('/calendars',{method:'POST',token,body:{summary:'Clientora',timeZone:clientTimeZone()}});if(!result?.id)throw Error('googleCalendarMissing');cfg.calendarId=result.id}
  cfg.enabled=true;await gcSave(cfg);return gcStatus();
 }
 async function gcDisconnect(){
@@ -50,7 +50,7 @@ function gcRemote(item){
 const gcSame=(a,b)=>!!a&&!!b&&a.title===b.title&&a.due===b.due&&a.duration===b.duration;
 const gcLinkKey=(cid,itemId)=>cid+':'+itemId;
 const gcEventId=item=>{const raw=String(item.id).replace(/-/g,'').toLowerCase();if(!/^[0-9a-f]{32}$/.test(raw))throw Error('googleInvalidEvent');return 'c'+raw};
-function gcPayload(value){return {summary:value.title,start:{dateTime:new Date(value.due).toISOString()},end:{dateTime:new Date(value.due+value.duration*60000).toISOString()}}}
+function gcPayload(value){return {summary:value.title,start:{dateTime:new Date(value.due).toISOString(),timeZone:clientTimeZone()},end:{dateTime:new Date(value.due+value.duration*60000).toISOString(),timeZone:clientTimeZone()}}}
 function gcFind(s,cid,itemId){const c=s.clients.find(x=>x.id===cid&&!x.archived&&!x.demo),item=c?.events.find(x=>x.id===itemId);if(!item)throw Error('googleInvalidEvent');return {c,item}}
 async function gcSyncOne(s,cid,itemId){
  const {c,item}=gcFind(s,cid,itemId),{cfg,token}=await gcSession(),key=gcLinkKey(cid,itemId),local=gcLocal(item),link=cfg.links[key],path=gcCalendarPath(cfg)+'/events';

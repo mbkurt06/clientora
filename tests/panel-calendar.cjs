@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
-const code=src.slice(src.indexOf('/* Compact panel calendar:'),src.indexOf('/* End compact panel calendar. */'));
+const code=src.slice(0,src.indexOf('/* End shared civil clock. */'))+'\n'+src.slice(src.indexOf('/* Compact panel calendar:'),src.indexOf('/* End compact panel calendar. */'));
 const p=new Function(code+'\nreturn {pcDayKey,pcDays,pcStep,pcEntries,panelCalendar}')();
-const date=(y,m,d,h=0)=>new Date(y,m-1,d,h);
+const date=new Function(src.slice(0,src.indexOf('/* End shared civil clock. */'))+'\nreturn (y,m,d,h=0)=>clockDate(y,m-1,d,h)')();
 const d=date(2026,12,1),month=p.pcDays(d,'month'),week=p.pcDays(d,'week');
 assert.equal(month.length,35);assert.equal(p.pcDayKey(month[0]),'2026-11-30');assert.equal(p.pcDayKey(month.at(-1)),'2027-01-03');assert.equal(week.length,7);assert.equal(p.pcDayKey(week[0]),'2026-11-30');
 assert.equal(p.pcDayKey(p.pcStep(date(2024,1,31),'month',1)),'2024-02-29');assert.equal(p.pcDayKey(p.pcStep(date(2026,12,31),'day',1)),'2027-01-01');

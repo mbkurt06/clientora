@@ -25,7 +25,7 @@ jobs:
       - name: Checkout pinned native helper source
         uses: actions/checkout@v4
         with:
-          ref: 9bbf50ddfc352470f0fe4c67594bac3ee2a2c4cf
+          ref: c7a97a43654f2c528aede9b876fcd0a87a47d379
           path: native-source
           sparse-checkout: native
           persist-credentials: false
@@ -116,6 +116,8 @@ jobs:
           node tests/smoke.cjs
           node tests/notifications.cjs
           node tests/datetime.cjs
+          TZ=UTC node tests/clock.cjs
+          TZ=Asia/Tokyo node tests/clock.cjs
           node tests/panel-calendar.cjs
           node tests/site-startup.cjs
           node tests/site-order.cjs
