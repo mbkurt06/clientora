@@ -50,6 +50,6 @@ func postPlatformNotification(b,token,lang string,test bool)error{
 }
 func launchNotificationBrowser(b string)error{
  names:=[]string{"firefox"};if b=="chrome"{names=[]string{"google-chrome","google-chrome-stable","chromium","chromium-browser"}}
- for _,n:=range names{if path,e:=exec.LookPath(n);e==nil{c:=exec.Command(path);if e=c.Start();e!=nil{return e};return c.Process.Release()}}
+ for _,n:=range names{if path,e:=exec.LookPath(n);e==nil{return exec.Command("systemd-run","--user","--collect","--quiet","--",path).Run()}}
  return errors.New("Clientora browser not installed")
 }
