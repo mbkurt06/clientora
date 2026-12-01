@@ -22,6 +22,7 @@ func installHelper(c config)error{
   _,e=io.Copy(tmp,src);ce:=tmp.Close();if e!=nil{return e};if ce!=nil{return ce};if e=os.Chmod(name,0700);e!=nil{return e}
   if e=replaceExecutable(name,target);e!=nil{return e}
  }
+ if e=installNotificationBridge(source);e!=nil{return e}
  if c.Origin==firefoxID{return installFirefoxManifest(c,target)}
  if e=writeJSON(filepath.Join(dir,"config.json"),c);e!=nil{return e}
  md:=manifestDir();if e=os.MkdirAll(md,0700);e!=nil{return e};path:=filepath.Join(md,hostName+".json")
