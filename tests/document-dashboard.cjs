@@ -14,11 +14,26 @@ const buttons=new Function('el','div','small','t',code+'\nreturn documentMetricB
 assert(a.includes("documentMetricButtons(cs,openDocumentDashboard)"));assert(a.includes("documentMetricButtons([c],()=>openCustomerDocuments(c))"));assert(a.includes("documentMetricButtons([c],()=>go('documents'))"));assert(a.includes("documentMetricButtons([s],()=>{selected='documents';refresh()})"));assert(a.includes("else if(page==='documentStatus')content=documentDashboard()"));
 console.log('PASS: document status buckets, customer aggregation, live counts and overview drill-down wiring');
 
-const overview=a.slice(a.indexOf('function clientOverview(c){'),a.indexOf('function detailView(c){'));
-assert(overview.includes("div('dashboard-metrics unified-overview-metrics'"));
-assert(overview.includes("return [metrics,customerReportsCard(c)"));
+const overview=a.slice(a.indexOf('function clientOverview(c){'),a.indexOf('/* Shared customer heading'));
+assert(!overview.includes('documentMetricButtons('));
+assert(overview.includes('return [customerReportsCard(c)'));
+const header=a.slice(a.indexOf('/* Shared customer heading'),a.indexOf('/* End shared customer heading. */'));
+assert(header.includes("div('dashboard-metrics unified-overview-metrics customer-header-metrics'"));
+assert(header.indexOf('customerHeaderMetrics(c),')<header.indexOf("el('nav',{class:'customer-section-nav'"));
+assert(a.includes('return [customerPageHeader(c),section==='));
 assert(!overview.includes("div('document-dashboard-metrics"));
 const dash=a.slice(a.indexOf('function dashboard(){'),a.indexOf('function clientOverview(c){'));
 assert(dash.includes("div('dashboard-metrics unified-overview-metrics'"));
 assert(dash.includes("return [h(t('dashboard'),'h1'),metrics,schedule,clientsList()]"));
 console.log('PASS: document and existing overview metrics grouped before details');
+
+const headerNodes=(tag,props,...children)=>({tag,props:props||{},children:children.filter(x=>x!=null),setAttribute(k,v){this.props[k]=v},classList:{add(){}}});
+const deps={el:headerNodes,div:(cls,...x)=>headerNodes('div',{class:cls},...x),row:(...x)=>headerNodes('div',{},...x),small:x=>headerNodes('small',{},x),t:x=>x,b:(label,onclick,cls='')=>headerNodes('button',{onclick,class:cls},label),pill:x=>headerNodes('span',{},x),clientColorTitle:x=>headerNodes('h1',{},x.name),openItems:(c,k)=>c[k].filter(x=>!x.done&&x.status!=='done'),render:()=>{},navigate:()=>{},workspace:()=>{},issueHubCode:()=>{},applyTemplateForm:()=>{},editClient:()=>{},changeArchive:()=>{},stamp:()=>'',section:'files',filter:'all',path:[]};
+const build=new Function(...Object.keys(deps),code+'\n'+header+'\nreturn customerPageHeader')(...Object.values(deps));
+const full={...c1,number:1,status:'active',tasks:[],notes:[],events:[],reminders:[],sites:[]};
+const root=build(full);
+assert.equal(root.children.find(n=>n.props.class?.includes('customer-header-metrics')).children.length,7);
+assert.equal(root.children.find(n=>n.props.class==='customer-section-nav').children.find(n=>n.props['aria-current']==='page').children[0],'files');
+assert.equal(root.children.find(n=>n.props.class==='customer-page-actions').children.filter(n=>n.props.class==='primary').length,1);
+assert(!build({...full,archived:true}).children.find(n=>n.props.class==='customer-page-actions').children.some(n=>n.children[0]==='workspace'));
+console.log('PASS: shared heading across sections, seven metrics, active navigation, only workspace primary, archive guard');
