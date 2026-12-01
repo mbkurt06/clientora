@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.resolve(__dirname,'..'),w=fs.readFileSync(path.join(root,'worker.js'),'utf8'),a=fs.readFileSync(path.join(root,'app.js'),'utf8');
+const code=w.slice(w.indexOf('function moveClientSite('),w.indexOf('async function openWorkspace('));
+const {moveClientSite,workspaceURLs}=new Function(code+'\nreturn {moveClientSite,workspaceURLs}')();
+const c={id:'a',sites:[{id:'one',url:'https://a.example/'},{id:'two',url:'https://b.example/',openOnStartup:false},{id:'three',url:'https://c.example/',openOnStartup:true}]};
+const other={id:'b',sites:[{id:'other',url:'https://d.example/'}]};
+const original=c.sites.slice();
+assert.equal(moveClientSite(c,'three',-1),true);assert.equal(c.sites.map(x=>x.id).join(','),'one,three,two');
+assert.equal(moveClientSite(c,'three',-1),true);assert.equal(workspaceURLs(c,true).join(','),'https://c.example/,https://a.example/');
+assert.equal(moveClientSite(c,'three',-1),false);assert.equal(moveClientSite(c,'two',1),false);
+assert.equal(moveClientSite(c,'three',1),true);assert.equal(c.sites.map(x=>x.id).join(','),'one,three,two');assert.equal(c.sites[2],original[1]);assert.equal(c.sites[2].openOnStartup,false);
+assert.throws(()=>moveClientSite(c,'other',-1),/Item not found/);assert.throws(()=>moveClientSite(c,'one',0),/Invalid item/);assert.throws(()=>moveClientSite({...c,archived:true},'one',1),/Workspace mismatch/);
+assert.equal(other.sites[0].id,'other');assert(a.includes("k==='sites'?siteOrderControls(c,x):null"));assert(a.includes("mutate('siteMove'"));assert(w.includes("case 'siteMove':"));assert(w.includes("await ffContext(q.windowId)"));
+console.log('PASS: site order, boundaries, startup sequence, preserved preferences and customer isolation');

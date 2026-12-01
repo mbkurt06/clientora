@@ -118,6 +118,7 @@ jobs:
           node tests/datetime.cjs
           node tests/panel-calendar.cjs
           node tests/site-startup.cjs
+          node tests/site-order.cjs
           node scripts/build-firefox.cjs
           node tests/firefox.cjs
           mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist

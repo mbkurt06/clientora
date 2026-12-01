@@ -211,6 +211,14 @@ async function notifyDue(){if((await chrome.storage.local.get('clientoraCompanio
 async function openDashboard(cid='',section=''){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+(cid?'#'+(section==='reminders'?'reminder:':'')+encodeURIComponent(cid):'')})}
 // Workspace deduplication is independent of credential-origin security checks.
 // Only explicitly saved websites are opened. Previous browsing sessions are ignored.
+// Reorder by stable site ID, not by an index supplied by a potentially stale panel.
+function moveClientSite(c,itemId,direction){
+ if(!c||c.archived||!Array.isArray(c.sites))throw Error('Workspace mismatch');
+ if(direction!==-1&&direction!==1)throw Error('Invalid item');
+ const i=c.sites.findIndex(x=>x.id===itemId);if(i<0)throw Error('Item not found');
+ const j=i+direction;if(j<0||j>=c.sites.length)return false;
+ [c.sites[i],c.sites[j]]=[c.sites[j],c.sites[i]];return true;
+}
 function workspaceURLs(c,startupOnly=false){
  const seen=new Set(),urls=[];
  for(const item of c.sites||[]){
@@ -275,6 +283,10 @@ case 'fieldDefaultAdd':appendField(s.defaultFields,q.item);break;
 case 'fieldDefaultRemove':{if(q.label!==undefined)s.defaultFields=s.defaultFields.filter(x=>norm(x.label)!==norm(q.label));else s.defaultFields=s.defaultFields.filter(x=>x.id!==q.fieldId);break}
 case 'fieldRemove':c.fields=c.fields.filter(x=>x.id!==q.fieldId);break;
 case 'open':if(globalThis.CLIENTORA_FIREFOX)return ffOpenWorkspace(c,s);throw Error('isolatedHelperRequired');
+case 'siteMove':{
+ if(q.windowId!==undefined){if(!Number.isInteger(q.windowId)||!c||((globalThis.CLIENTORA_FIREFOX?await ffContext(q.windowId):(await maps())[q.windowId])!==c.id))throw Error('Workspace mismatch')}
+ result=moveClientSite(c,q.itemId,q.direction);if(result)log(s,c.id,'Webseiten – Reihenfolge geändert');break;
+}
 case 'panelOpenSite':return panelOpenSavedSite(c,q.windowId,q.itemId);
 case 'openSavedSite':if(globalThis.CLIENTORA_FIREFOX)return ffOpenWorkspace(c,s,q.itemId);throw Error('isolatedHelperRequired');
 case 'snapshot':return true; // Legacy request; session history is no longer recorded.
