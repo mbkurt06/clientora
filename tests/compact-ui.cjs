@@ -16,3 +16,5 @@ for(const key of keys)assert(words[key]?.[1], 'Missing German translation: '+key
 for(const key of ['missing','requested','received','verified','active','todo','progress','waiting','done'])assert(words[key][1]!==key);
 assert(!a.includes("small(t('reportHint'))"));assert(!a.includes("small(t('ffWorkspaceHint'))"));
 console.log('PASS: German literal translation coverage and no repeated explanatory blocks');
+
+assert(!a.includes("b(t('ffOpenSidebar')"));assert(a.includes('browser.sidebarAction.open()'));console.log('PASS: redundant sidebar buttons removed; workspace sidebar action retained');
