@@ -406,7 +406,7 @@ function customerPageHeader(c){
   el('nav',{class:'customer-section-nav','aria-label':t('section')},...tabs.map(k=>el('button',{type:'button',class:section===k?'active':'','aria-current':section===k?'page':'false',onclick:()=>selectCustomerSection(k)},lite?customerSectionLabel(k):t(k)))));
 }
 /* End shared customer heading. */
-function detailView(c){if(isPanel)return panelDetail(c);return [customerPageHeader(c),section==='general'?clientOverview(c):section==='customerInfo'?(isPanel&&liteMode()?[...customerInfoView(c),clientFormData(c)]:customerInfoView(c)):section==='activities'?activitiesView(c):section==='documents'?documentsView(c):section==='files'?(liteMode()?liteDocumentsView(c):fileView(c)):section==='credentials'?vaultView(c):section==='calendar'?calendar(c):section==='history'?card(h(t('history')),...data.history.filter(x=>x.cid===c.id).map(x=>row(div('spacer',historyText(x.text)),small(fmt(x.at))))):collection(c,section)]}
+function detailView(c){if(isPanel)return panelDetail(c);return [customerPageHeader(c),section==='general'?clientOverview(c):section==='customerInfo'?customerInfoView(c):section==='activities'?activitiesView(c):section==='documents'?documentsView(c):section==='files'?(liteMode()?liteDocumentsView(c):fileView(c)):section==='credentials'?vaultView(c):section==='calendar'?calendar(c):section==='history'?card(h(t('history')),...data.history.filter(x=>x.cid===c.id).map(x=>row(div('spacer',historyText(x.text)),small(fmt(x.at))))):collection(c,section)]}
 function checkboxSetting(key,label){return el('label',{},row(el('input',{type:'checkbox',checked:!!data.settings[key],onchange:e=>mutate('settings',{patch:{[key]:e.target.checked}}).catch(err)}),t(label||key)))}
 function choiceSetting(key,values){const s=el('select',{onchange:e=>mutate('settings',{patch:{[key]:e.target.value}}).catch(err)});for(const [v,l] of values.map(x=>Array.isArray(x)?x:[x,t(x)]))s.append(el('option',{value:v},l));s.value=data.settings[key];return el('label',{},t(key==='lang'?'language':key),s)}
 async function syncClientFolders(){for(const c of data.clients)if(!c.archived)await FS.client(c)}
@@ -913,7 +913,7 @@ function panelMenu(actions){
 }
 async function openManagementFromPanel(c){if(globalThis.CLIENTORA_FIREFOX){try{await browser.sidebarAction.close()}catch(e){console.warn('Clientora sidebar:',e.message)}}return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+(c?'#'+c.id:'')})}
 function panelDetail(c){
- const tabs=liteMode()?liteSections():['general','formData','customerInfo','tasks','notes','activities','documents','files','events','reminders','calendar','sites','credentials','history'];
+ const tabs=liteMode()?liteSections():['general','customerInfo','tasks','notes','activities','documents','files','events','reminders','calendar','sites','credentials','history'];
  const labels={general:'panelOverview',formData:'formData',customerInfo:'panelCustomerInfo',documents:'panelChecklist',sites:'panelSites',credentials:'panelCredentials'};
  const select=el('select',{class:'panel-section-select',id:'panel-section-select','aria-label':t('section'),onchange:e=>{section=e.target.value;if(section==='files')path=['Dokumente'];filter='all';render()}},...tabs.map(k=>el('option',{value:k},liteMode()?customerSectionLabel(k):t(labels[k]||k))));
  select.value=section;
@@ -921,7 +921,7 @@ function panelDetail(c){
  return [div('panel-client-heading',row(div('spacer',clientColorTitle(c),small('#'+String(c.number).padStart(6,'0'))),pill(c.archived?'archive':c.status),el('button',{type:'button',class:'panel-open-customer',title:t('open'),'aria-label':t('open'),onclick:()=>openManagementFromPanel(c).catch(err)},'↗'),panelMenu(actions)),!c.archived?b('+ '+t('saveCurrentSite'),()=>saveCurrentSite(c),'primary panel-save-site'):null,div('panel-section-picker',el('label',{class:'panel-section-label',for:'panel-section-select'},t('section')),select)),
  c.archived?div('archive-notice',t('archiveNotice')):null,
  liteMode()?customerHeaderMetrics(c):null,
- section==='general'?panelOverview(c):section==='formData'?clientFormData(c):section==='customerInfo'?(isPanel&&liteMode()?[...customerInfoView(c),clientFormData(c)]:customerInfoView(c)):section==='activities'?activitiesView(c):section==='documents'?documentsView(c):section==='files'?(liteMode()?liteDocumentsView(c):fileView(c)):section==='credentials'?vaultView(c):section==='calendar'?calendar(c):section==='history'?card(h(t('history')),...data.history.filter(x=>x.cid===c.id).map(x=>div('row panel-item',div('spacer',historyText(x.text),small(fmt(x.at)))))):collection(c,section)];
+ section==='general'?panelOverview(c):section==='customerInfo'?customerInfoView(c):section==='activities'?activitiesView(c):section==='documents'?documentsView(c):section==='files'?(liteMode()?liteDocumentsView(c):fileView(c)):section==='credentials'?vaultView(c):section==='calendar'?calendar(c):section==='history'?card(h(t('history')),...data.history.filter(x=>x.cid===c.id).map(x=>div('row panel-item',div('spacer',historyText(x.text),small(fmt(x.at)))))):collection(c,section)];
 }
 function panelOverview(c){
  const go=k=>{section=k;filter='all';if(k==='files')path=['Dokumente'];render()};
@@ -1214,7 +1214,7 @@ async function panelBrowserChanged(){
  }
  // Page navigation is not a change of customer. Keep the DOM and draft intact.
  // Only the two tab-dependent views need fresh target information.
- if(!cid||!['credentials','formData',...(liteMode()?['customerInfo']:[])].includes(section))return;
+ if(!cid||!['credentials'].includes(section))return;
  if(dialog.open||credentialDraft){panelRefreshPending=true;return}
  panelRefreshPending=false;render();
 }
