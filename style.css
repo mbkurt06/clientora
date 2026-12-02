@@ -320,3 +320,24 @@ button.task-title-link.overdue{color:var(--danger)}
 button.task-title-link.done{text-decoration:line-through;color:var(--muted)}
 button.task-title-link:hover{text-decoration:underline;color:var(--accent)}
 .task-focused-row{background:var(--soft);border:1px solid var(--accent)!important;border-radius:8px;padding:8px!important;scroll-margin-top:90px;outline:none}
+
+/* Shared Lite task lists: unfinished tasks first, completed tasks collapsed. */
+.lite-task-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.lite-task-heading h2{margin:0}
+.lite-task-row{display:grid;grid-template-columns:20px minmax(0,1fr) 32px;gap:9px;align-items:center;padding:8px 0;border-top:1px solid var(--line);min-width:0}
+.lite-task-row>.spacer{min-width:0;overflow-wrap:anywhere;line-height:1.4}
+.lite-task-row>input[type=checkbox]{width:16px;height:16px;margin:0;justify-self:center;cursor:pointer}
+.lite-task-row>.panel-more,.panel .lite-task-row>.panel-more{min-width:0;width:30px;height:30px;padding:3px}
+.lite-task-row .muted{font-size:12px;line-height:1.4;margin-top:3px}
+.lite-task-row .muted>button{padding:2px 6px;font-size:12px}
+.lite-task-date{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px}
+.lite-task-overdue{font-size:11px;font-weight:600}
+.completed-task-group{margin-top:12px}
+.completed-task-toggle{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--soft);border:1px solid var(--line);padding:9px 10px}
+.completed-task-chevron{font-size:22px;line-height:1;color:var(--muted)}
+.completed-task-toggle[aria-expanded=true] .completed-task-chevron{transform:rotate(90deg)}
+.completed-task-check{color:#39986a;font-weight:700}
+.completed-task-content[hidden]{display:none}
+.completed-task-content:not([hidden]){padding-top:5px}
+.completed-task-content>small,.open-task-content>small{display:block;padding:8px 0}
+.panel .lite-task-row{gap:6px;grid-template-columns:18px minmax(0,1fr) 30px}
