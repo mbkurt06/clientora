@@ -509,7 +509,21 @@ function updateMenus(lang,viewMode='full'){chrome.contextMenus.removeAll(()=>{if
 chrome.runtime.onInstalled.addListener(()=>{run(async()=>{const s=await state();if(globalThis.CLIENTORA_FIREFOX)await ffSyncClientContainers(s.clients).catch(console.warn);updateMenus(s.settings.lang,s.settings.viewMode);if(!s.isolatedProfilesMigration){await chrome.storage.session.set({windows:{},clientoraPanelHidden:{}});s.isolatedProfilesMigration=true;await save(s)}}).catch(console.error);chrome.alarms.create('tick',{periodInMinutes:1})});
 chrome.runtime.onStartup.addListener(()=>{startHubWatch().catch(console.warn);chrome.alarms.create('tick',{periodInMinutes:1});run(async()=>{if(globalThis.CLIENTORA_FIREFOX){const s=await state();await ffSyncClientContainers(s.clients).catch(console.warn)}await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
 chrome.alarms.onAlarm.addListener(a=>{if(a.name==='tick')run(async()=>{if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion){await startHubWatch();return}await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
-async function panelAction(tab,forcePanel=false){if(await panelCustomerTab(tab)){try{if(globalThis.CLIENTORA_FIREFOX)await browser.sidebarAction.open();else {await syncPanelTab(tab.id);await chrome.sidePanel.open({tabId:tab.id});run(()=>markPanel(tab.windowId,false)).catch(console.error)}return}catch(e){console.warn('Clientora sidebar:',e.message)}}if(!forcePanel){if(globalThis.CLIENTORA_FIREFOX)try{await browser.sidebarAction.close()}catch{}await openDashboard()}}
+/* Firefox sidebar.open must run synchronously in the original click handler,
+ * before awaiting storage or tab queries. Panel context still validates the
+ * unique registered container and active URL before exposing customer data. */
+function firefoxPanelGesture(tab,forcePanel=false){
+ if(tab&&!tab.incognito&&urlOK(tab.url)&&tab.cookieStoreId?.startsWith('firefox-container-')){
+  return browser.sidebarAction.open().catch(e=>console.warn('Clientora sidebar:',e.message));
+ }
+ if(forcePanel)return Promise.resolve();
+ return browser.sidebarAction.close().catch(()=>{}).then(()=>openDashboard());
+}
+async function panelAction(tab,forcePanel=false){
+ if(globalThis.CLIENTORA_FIREFOX)return firefoxPanelGesture(tab,forcePanel);
+ if(await panelCustomerTab(tab)){try{await syncPanelTab(tab.id);await chrome.sidePanel.open({tabId:tab.id});run(()=>markPanel(tab.windowId,false)).catch(console.error)}catch(e){console.warn('Clientora sidebar:',e.message)}return}
+ if(!forcePanel)await openDashboard();
+}
 chrome.action.onClicked.addListener(tab=>panelAction(tab).catch(console.warn));chrome.commands.onCommand.addListener((command,tab)=>{if(command==='open-client-panel'){if(tab)panelAction(tab,true).catch(console.warn);return}if(globalThis.CLIENTORA_FIREFOX)browser.sidebarAction.close().catch(()=>{});openDashboard().catch(console.warn)});
 chrome.windows.onRemoved.addListener(wid=>run(async()=>{if(globalThis.CLIENTORA_FIREFOX)return;const m=await maps();delete m[wid];await chrome.storage.session.set({windows:m});const flags=(await chrome.storage.session.get('clientoraPanelHidden')).clientoraPanelHidden||{};delete flags[wid];await chrome.storage.session.set({clientoraPanelHidden:flags})}));
 chrome.tabs.onUpdated.addListener((tid,change,tab)=>{if(change.status==='complete'||change.url){syncPanelTab(tid).catch(console.warn);run(()=>refreshEdgeTab(tid)).catch(console.error)}});
