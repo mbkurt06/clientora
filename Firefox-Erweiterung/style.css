@@ -313,3 +313,10 @@ body:not(.panel) .compact-file-name small{flex:0 0 auto;white-space:nowrap}
 .panel .customer-copy-row>input,.panel .customer-copy-row>textarea{grid-column:1}
 .panel .customer-copy-row>.credential-icon{grid-column:2}
 @media(max-width:650px){.customer-info-row.customer-copy-row,.customer-info-row.customer-contact-group{grid-template-columns:minmax(0,1fr) 32px;gap:4px}.customer-copy-row>.customer-field-label,.customer-contact-group>.customer-field-label,.customer-contact-group>.customer-contact-values{grid-column:1/-1}.customer-field-row.customer-custom-copy-row{grid-template-columns:minmax(0,1fr) 32px 34px}.customer-custom-copy-row>.customer-field-label{grid-column:1/-1}.customer-custom-copy-row>.field-more{grid-column:3}}
+
+/* Direct links from the global task list to the owning customer. */
+button.task-title-link{display:block;background:transparent;border:0;padding:0;text-align:left;font-weight:650;color:var(--text);white-space:normal;overflow-wrap:anywhere}
+button.task-title-link.overdue{color:var(--danger)}
+button.task-title-link.done{text-decoration:line-through;color:var(--muted)}
+button.task-title-link:hover{text-decoration:underline;color:var(--accent)}
+.task-focused-row{background:var(--soft);border:1px solid var(--accent)!important;border-radius:8px;padding:8px!important;scroll-margin-top:90px;outline:none}
