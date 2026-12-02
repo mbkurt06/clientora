@@ -265,3 +265,17 @@ body:not(.panel) .compact-file-name small{flex:0 0 auto;white-space:nowrap}
 .library-site-name small{overflow-wrap:anywhere;font-size:12px}
 .library-assign-icon,.compact-library-group .panel-more{width:32px;height:30px;min-width:0;padding:3px;display:grid;place-items:center}
 .library-assign-icon svg{color:var(--accent)}
+
+/* Customer filter tabs and distinct browser workspace action. */
+.customer-list-filters{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:7px 0 2px}
+.customer-filter-tab{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:8px 3px 7px;font-size:14px;font-weight:550}
+.customer-filter-tab.active{color:var(--accent);border-bottom-color:#6366f1}
+.customer-filter-tab:hover{color:var(--accent)}
+.customer-click-row{cursor:pointer;gap:10px;padding:7px 0}
+.customer-click-row:hover{background:var(--soft)}
+.customer-click-row .compact-client-name{flex:1;align-self:stretch;text-align:left;background:transparent;border:0;color:var(--accent);font-weight:650;font-size:15px;padding:7px 4px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.customer-favorite-button{flex:0 0 32px;width:32px;min-height:32px;padding:3px;font-size:19px;line-height:1;background:transparent;border:0;color:var(--muted)}
+.customer-favorite-button[aria-pressed=true]{color:#eab308}
+.customer-workspace-button{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);font-size:13px;font-weight:550;white-space:nowrap;min-height:34px}
+.workspace-browser-icon{color:#e97830;flex-shrink:0}.workspace-external{color:var(--muted);font-size:12px}
+@media(max-width:500px){.customer-list-filters{gap:7px}.customer-filter-tab{font-size:12px}.customer-click-row{gap:5px}.customer-workspace-button{gap:4px;padding:5px!important;white-space:normal}.workspace-external{display:none}.customer-click-row .compact-client-name{font-size:13px}}
