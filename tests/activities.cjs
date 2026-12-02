@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=p=>fs.readFileSync(path.resolve(__dirname,'..',p),'utf8'),w=src('worker.js'),a=src('app.js'),f=src('files.js'),dict=src('i18n.js');
+const clock=w.slice(0,w.indexOf('/* End shared civil clock. */')),core=w.slice(w.indexOf('/* Activity records:'),w.indexOf('/* End activity records. */'));
+let n=0;const nextId=()=>('00000000-0000-4000-8000-'+String(++n).padStart(12,'0')),logs=[];
+const p=new Function('id','validName','log','structuredClone','URL',clock+'\n'+core+'\nreturn {actInit,actTypeSave,actOperate,actImportPlan,actKey,actBuild,actDefaults}')(nextId,x=>typeof x==='string'&&!/[\\/]/.test(x)&&!['.','..'].includes(x),(...args)=>logs.push(args),x=>JSON.parse(JSON.stringify(x)),URL);
+const c={id:'a',activities:[]},other={id:'b',activities:[]},s={clients:[c,other]};assert(p.actInit(s));assert.equal(s.activityTypes.length,7);assert(!p.actInit(s));
+const type=p.actTypeSave(s,{label:'Custom',fields:[{label:'Employer',kind:'text',required:true},{label:'Method',kind:'select',options:['Email','Online']},{label:'Amount',kind:'number'},{label:'Proof',kind:'file'},{label:'Confirmed',kind:'checkbox'}]});
+const [employer,method,amount,proof,confirmed]=type.fields.map(x=>x.id);
+const rec={typeId:type.id,schemaVersion:type.version,title:'Job application',at:'2026-12-02',values:{[employer]:'Company',[method]:'Email',[amount]:42,[confirmed]:false},notes:'From supplied evidence',sourceUrl:'https://example.com/job'};
+const packet={format:'clientora.activities.v1',records:[rec,rec]};
+const plan=p.actOperate(s,c,{type:'actPreviewImport',packet});assert.equal(c.activities.length,0);assert.equal(plan[0].record.dateOnly,'2026-12-02');assert.equal(plan[0].record.values[confirmed],false);assert.equal(plan[0].record.sourceUrl,rec.sourceUrl);assert.equal(plan[1].duplicate,true);
+const added=p.actOperate(s,c,{type:'actImport',packet});assert.equal(added.added,1);assert.equal(added.duplicates,1);assert.equal(other.activities.length,0);assert.equal(p.actOperate(s,c,{type:'actImport',packet}).added,0);
+const before=c.activities.length;
+for(const invalid of [{...rec,values:{[employer]:'Company',[method]:'Unknown'}},{...rec,values:{[employer]:null}},{...rec,values:{...rec.values,unknown:'x'}},{...rec,values:{...rec.values,[proof]:['file.pdf']}},{...rec,at:'2026-02-30'},{...rec,at:'2026-03-29T02:30'},{...rec,sourceUrl:'javascript:alert(1)'},{...rec,cid:'b'}]){assert(p.actImportPlan(s,c,{...packet,records:[invalid]})[0].error);assert.throws(()=>p.actOperate(s,c,{type:'actImport',packet:{...packet,records:[rec,invalid]}}));}
+assert.equal(c.activities.length,before);
+const old=c.activities[0];const changed=p.actTypeSave(s,{id:type.id,version:type.version,label:'Renamed',fields:type.fields.filter(f=>f.id!==amount)});
+assert.equal(old.schema.label,'Custom');assert.equal(old.values[amount],42);assert.equal(changed.fields.length,4);assert.throws(()=>p.actTypeSave(s,{id:type.id,version:type.version,label:'Stale',fields:[]}),/actConflict/);
+const updated=p.actOperate(s,c,{type:'actSave',item:{...rec,id:old.id,revision:old.revision,title:'Edited',values:{...rec.values,[proof]:['proof.pdf']},attachments:['email.pdf']}});
+assert.equal(updated.id,old.id);assert.equal(updated.schema.version,type.version);assert.equal(updated.values[amount],42);assert.equal(updated.attachments[0],'email.pdf');assert.throws(()=>p.actOperate(s,c,{type:'actSave',item:{...rec,id:old.id,revision:old.revision}}),/actConflict/);
+assert.throws(()=>p.actOperate(s,other,{type:'actSave',item:{...rec,id:old.id,revision:updated.revision}}),/actConflict/);
+assert.throws(()=>p.actOperate(s,c,{type:'actSave',item:{...rec,id:updated.id,revision:updated.revision,attachments:['../secret']}}));
+p.actOperate(s,c,{type:'actArchive',recordId:updated.id,archived:true});assert(c.activities[0].archived);assert.equal(c.activities[0].attachments[0],'email.pdf');
+p.actOperate(s,c,{type:'actArchive',recordId:updated.id,archived:false});assert(!c.activities[0].archived);
+p.actOperate(s,null,{type:'actTypeArchive',typeId:changed.id,version:changed.version,archived:true});assert(s.activityTypes.find(x=>x.id===type.id).archived);assert.equal(c.activities.length,1);assert(p.actImportPlan(s,c,{...packet,records:[{...rec,schemaVersion:changed.version+1}]})[0].error);
+const ui=a.slice(a.indexOf('/* Activities & evidence UI.'),a.indexOf('/* End activities & evidence UI. */'));
+const q=new Function('t','data','lang',clock+'\n'+ui+'\nreturn {actCSVText,actTemplatePacket,actPromptText,actReportRecords,actReportColumns}')(x=>x,s,'de');
+assert(q.actCSVText(['Name'],[['=2+2']]).includes("'=2+2"));assert(q.actCSVText(['Name'],[['a"b']]).includes('a""b'));
+assert.equal(q.actTemplatePacket([type]).records[0].schemaVersion,type.version);assert(!q.actPromptText([type]).includes('Company'));assert(!q.actPromptText([type]).includes('From supplied evidence'));
+assert.equal(q.actReportRecords(c.activities,type.id,'2026-12-02','2026-12-02').length,1);assert.equal(q.actReportRecords(c.activities,type.id,'2026-12-03','').length,0);
+const cols=q.actReportColumns(c.activities,s.activityTypes,type.id);assert(cols.some(x=>x.key===type.id+':'+amount));assert.equal(cols.find(x=>x.key===type.id+':'+amount).value(c.activities[0]),42);
+const docx=f.slice(f.indexOf('function docxZip('),f.indexOf('function demoDOCX(')),exports=f.slice(f.indexOf('function activityReportDOCX('));
+const exp=new Function('TextEncoder',docx+'\n'+exports+'\nreturn {activityReportDOCX,activityReportXLSX}')(TextEncoder);
+for(const [kind,out] of [['docx',exp.activityReportDOCX('Customer',['Chosen'],[['<test>']],'Report','2026')],['xlsx',exp.activityReportXLSX('Customer',['Chosen'],[['=test']],'Report')]]){assert.equal(out[0],80);assert.equal(out[1],75);const str=new TextDecoder().decode(out);assert(str.includes('Chosen'));assert(str.includes(kind==='docx'?'word/document.xml':'xl/worksheets/sheet1.xml'));if(kind==='xlsx'){assert(str.includes('t="inlineStr"'));assert(!str.includes('<f>'))}}
+assert(a.includes("section==='activities'?activitiesView(c)"));assert(a.includes("else if(page==='activityTypes')content=actTypesView()"));assert(a.includes("actMetric")||a.includes("actReportDialog(c)"));assert(w.includes("if(q.windowId!=null&&(!c||!globalThis.CLIENTORA_FIREFOX||await ffContext(q.windowId)!==c.id))"));
+const words=new Function(dict.slice(0,dict.indexOf("let lang='de';"))+'\nreturn words')();for(const key of [...a.matchAll(/\bt\(['"]([^'"]+)['"]\)/g)].map(m=>m[1]))assert(words[key]?.[1],'Missing German '+key);
+console.log('PASS: activity schemas, historical fields, typed validation, date-only evidence, import preview/dedup/atomicity, customer isolation, archive, safe CSV/Word/Excel exports and German UI');

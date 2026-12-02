@@ -124,6 +124,7 @@ jobs:
           node tests/client-colors.cjs
           node tests/compact-ui.cjs
           node tests/document-dashboard.cjs
+          node tests/activities.cjs
           node scripts/build-firefox.cjs
           node tests/firefox.cjs
           mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist
