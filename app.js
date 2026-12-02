@@ -47,7 +47,7 @@ const div=(cls,...x)=>el('div',{class:cls},...x), row=(...x)=>div('row',...x), c
 let toastTimer;function toast(s){const n=$('#toast');n.textContent=localError(s);n.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.style.display='none',4500)}function err(e){console.error(e);if(e?.name!=='AbortError')toast(/^(google|siteGroup|siteLibrary|vaultChanged|credentialEditConflict|templateSelectRequired|reminderPermissionDenied|isolatedHelperRequired|notificationSyncFailed|notificationEnableFailed|notificationScheduleTooLarge|notificationHelperUnavailable)/.test(e.message||'')?t(e.message):localError(e.message||String(e)))}
 async function api(type,extra={}){const r=await chrome.runtime.sendMessage({type,...extra});if(!r?.ok)throw Error(r?.error||'Extension service unavailable');return r.value}async function mutate(type,extra){const r=await api(type,extra);await refresh();return r}const current=()=>data?.clients.find(c=>c.id===cid);const active=()=>data.clients.filter(c=>!c.archived);const openItems=(c,k)=>c[k].filter(x=>k==='tasks'?x.status!=='done':!x.done);const stamp=x=>x?clockFormat(x,lang,{year:'numeric',month:'numeric',day:'numeric'}):'—';
 function dashboardRoute(){const hash=decodeURIComponent(location.hash.slice(1));section=hash.startsWith('reminder:')?'reminders':'general';return (section==='reminders'?hash.slice(9):hash)||null}
-function navigate(p){page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id,newTab=false){if(newTab){chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#'+id});return}cid=id;section='general';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
+function navigate(p){page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id,newTab=false){if(newTab){chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#'+id});return}cid=id;section=liteMode()?'customerInfo':'general';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
 let refreshGeneration=0;
 async function refresh(){const generation=++refreshGeneration,next=await api('get');if(!next.vault)next.vault=await api('vaultLocal');if(generation!==refreshGeneration)return;await Vault.sync(next.vault);if(generation!==refreshGeneration)return;data=next;try{googleStatus=await api('googleStatus')}catch{googleStatus={configured:false,connected:false,links:[]}}setLang(data.settings.lang);setClientClock(data.settings.clockMode);document.documentElement.dataset.theme=data.settings.theme==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):data.settings.theme;render()}
 /* Clientora date/time picker: shared by Chrome and Firefox, never uses a native date control. */
@@ -214,7 +214,7 @@ function clientOverview(c){
 function liteMode(){return typeof data!=='undefined'&&data?.settings?.viewMode==='lite'}
 function litePages(){return ['dashboard','clients','tasks','siteLibrary','settings']}
 function liteSections(){return ['customerInfo','credentials','sites','files','tasks']}
-function customerSectionLabel(k){return t(liteMode()&&k==='customerInfo'?'liteCustomerInfo':liteMode()&&k==='credentials'?'litePasswords':liteMode()&&k==='documents'?'liteDocuments':k)}
+function customerSectionLabel(k){return t(liteMode()&&k==='customerInfo'?'customerInfo':liteMode()&&k==='credentials'?'litePasswords':liteMode()&&k==='documents'?'liteDocuments':k)}
 function normalizeLiteRoute(){if(!liteMode())return;if(!litePages().includes(page)&&page!=='documentStatus'){page='dashboard';filter='all'}if(section==='documents'){section='files';path=['Dokumente'];filter='all'}if(!liteSections().includes(section)){section='customerInfo';filter='all'}if(filter==='progress'||filter==='waiting')filter='all'}
 /* Shared customer heading, actions and metrics across all full-page sections. */
 function selectCustomerSection(k){section=k;filter='all';if(k==='files')path=['Dokumente'];render()}
@@ -684,6 +684,16 @@ function fieldOptions(c,x){
  dialog.replaceChildren(h(customLabel(x)),div('field-menu',small(t(saved?'alreadyDefault':'notDefault')),saved?b(t('removeDefault'),async()=>{if(!confirm(t('removeDefaultConfirm')))return;await mutate('fieldDefaultRemove',{label:x.label});dialog.close();toast(t('saved'))}):b(t('saveDefault'),async()=>{await mutate('fieldDefault',{cid:c.id,fieldId:x.id});dialog.close();toast(t('saved'))}),...(liteMode()?[]:[b(t('addToTemplate'),()=>templatePicker('fields',x))]),b(t('remove'),async()=>{if(!confirm(t('removeLocalFieldConfirm')))return;await mutate('fieldRemove',{cid:c.id,fieldId:x.id});fieldDraft(c).delete(x.id);dialog.close();render()},'danger'),b(t('cancel'),()=>dialog.close())));
  if(!dialog.open)dialog.showModal();
 }
+const liteBasicDrafts=new Map();
+function liteBasicInfo(c){
+ const draft=liteBasicDrafts.get(c.id)||new Map();liteBasicDrafts.set(c.id,draft);
+ const defs=[['name','name','text'],['email','email','email'],['phone','phone','tel'],['street','street','text'],['postalCode','postalCode','text'],['city','city','text'],['country','country','text'],['tags','tags','text'],['info','custom','textarea']];
+ const save=el('button',{type:'submit',class:'primary compact',disabled:!draft.size},t('save'));
+ const pending=small(draft.size?t('unsavedFields'):'');
+ const controls=defs.map(([key,label,type])=>{const value=draft.has(key)?draft.get(key):String(c[key]??'');const attrs={name:key,'aria-label':t(label),oninput:e=>{const v=e.target.value;if(v===String(c[key]??''))draft.delete(key);else draft.set(key,v);save.disabled=!draft.size;pending.textContent=draft.size?t('unsavedFields'):''}};const input=type==='textarea'?el('textarea',attrs,value):el('input',{...attrs,type,value,...(key==='name'?{required:''}:{})});return div('customer-info-row',el('span',{class:'customer-field-label'},t(label)),input)});
+ const frm=el('form',{onsubmit:async e=>{e.preventDefault();if(!draft.size)return;const patch=Object.fromEntries(draft);if('name' in patch){patch.name=patch.name.trim();if(!patch.name){err(Error('Name required'));return}}save.disabled=true;const submitted=[...draft];try{await api('edit',{cid:c.id,patch});for(const [k,v] of submitted)if(draft.get(k)===v)draft.delete(k);await refresh();toast(t('saved'))}catch(e){save.disabled=false;err(e)}}},div('customer-info-list',...controls),row(pending,sp(),save));
+ return card(row(h(t('customerInfo')),sp(),b(t('liteMoreSettings'),()=>editClient(c),'compact')),frm);
+}
 function customerInfoView(c){
  const rows=[['name',c.name],['email',c.email],['phone',c.phone],['street',c.street],['postalCode',c.postalCode],['city',c.city],['country',c.country],['tags',c.tags],['custom',c.info]];
  const drafts=fieldDraft(c);const save=el('button',{type:'button',class:'primary compact',disabled:!drafts.size,onclick:async()=>{save.disabled=true;const submitted=[...drafts].map(([id,value])=>({id,value}));try{await api('fieldValues',{cid:c.id,values:submitted});for(const x of submitted)if(drafts.get(x.id)===x.value)drafts.delete(x.id);await refresh();toast(t('saved'))}catch(e){save.disabled=false;err(e)}}},t('save'));
@@ -695,7 +705,7 @@ function customerInfoView(c){
   return div('customer-field-row',el('span',{class:'customer-field-label'},customLabel(x)),control,more);
  });
  const pending=el('span',{class:'muted','aria-live':'polite'},drafts.size?t('unsavedFields'):'');
- return [card(row(h(t('customerInfo')),sp(),sectionTemplateButton(c,'fields'),b(t('edit'),()=>editClient(c),'primary compact')),div('customer-info-list',...rows.map(([k,v])=>div('customer-info-row',el('span',{class:'customer-field-label'},t(k)),el('span',{class:'customer-info-value'},v||'—'))))),
+ return [liteMode()?liteBasicInfo(c):card(row(h(t('customerInfo')),sp(),sectionTemplateButton(c,'fields'),b(t('edit'),()=>editClient(c),'primary compact')),div('customer-info-list',...rows.map(([k,v])=>div('customer-info-row',el('span',{class:'customer-field-label'},t(k)),el('span',{class:'customer-info-value'},v||'—'))))),
  card(row(h(t('customFields')),sp(),b('+ '+t('newField'),()=>fieldDefinitionForm(t('newField'),(item,def)=>mutate('fieldAdd',{cid:c.id,item,defaultField:def}),true),'compact'),save),div('customer-field-list',...fields),div('field-save-status',pending)),
  liteMode()?null:card(row(h(t('appliedTemplates')),sp(),b(t('applyTemplate'),()=>applyTemplateForm(c))),...c.templateIds.map(id=>row(div('spacer',data.templates.find(x=>x.id===id)?.name||id,div('muted',(c.templateSections?.[id]||[]).map(scopeLabel).join(' · '))))),!c.templateIds.length?empty():null)];
 }

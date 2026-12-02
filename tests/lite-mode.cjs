@@ -16,3 +16,6 @@ assert(w.includes("settings:{viewMode:'full'"));assert(w.includes("!['lite','ful
 assert(a.includes('if(liteMode())return liteSettings()'));assert(a.includes('if(liteMode())return null;return b('));assert(a.includes('if(pending&&!liteMode())'));
 for(const p of ['app.js','worker.js','i18n.js','style.css'])assert.equal(fs.readFileSync(p,'utf8'),fs.readFileSync('Firefox-Erweiterung/'+p,'utf8'));
 console.log('PASS: Lite navigation, mode fallback, full mode preservation, shared Firefox files');
+
+assert.equal(vm.runInContext("data.settings.viewMode='lite';customerSectionLabel('customerInfo')",ctx),'customerInfo');
+assert(a.includes('liteMode()?liteBasicInfo(c):card('));assert(a.includes("await api('edit',{cid:c.id,patch})"));assert(a.includes("mutate('fieldAdd',{cid:c.id,item,defaultField:def})"));assert(a.includes("await api('fieldValues',{cid:c.id,values:submitted})"));
