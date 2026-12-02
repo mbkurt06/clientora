@@ -636,7 +636,7 @@ function fillPermissionFor(tab){
   return chrome.permissions.request(permission).then(value=>{granted=value;return value});
  };
 }
-function loginFillButton(c,x,secret,tab,trust,cls='compact',guard=()=>{}){
+function loginFillButton(c,x,secret,tab,_trust,cls='compact',guard=()=>{}){
  const requestPermission=fillPermissionFor(tab);
  const button=el('button',{type:'button',class:cls,onclick:async()=>{
   try{
@@ -645,26 +645,16 @@ function loginFillButton(c,x,secret,tab,trust,cls='compact',guard=()=>{}){
    if(!Vault.key)throw Error('Vault locked');
    const revision=Vault.revision,epoch=Vault.epoch;
    const ensure=()=>{guard();if(!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id||current()?.credentials.find(r=>r.id===x.id)?.cipher!==x.cipher)throw Error('vaultChanged')};
-   const perform=async(permission,remember=false)=>{
-    if(!await permission)throw Error(t('fillPermissionDenied'));
-    const now=await currentWorkspaceTab(c);ensure();
-    if(now.id!==tab.id||now.origin!==tab.origin)throw Error(t('fillTabChanged'));
-    if(remember){await rememberLoginTarget(c,x,secret,tab);trust=await credentialFillTrust(c,x);const latest=await currentWorkspaceTab(c);ensure();if(latest.id!==tab.id||latest.origin!==tab.origin)throw Error(t('fillTabChanged'))}
-    const result=await chrome.scripting.executeScript({target:{tabId:tab.id},func:fillLoginFields,args:[tab.origin,secret.user,secret.password,'both']});
-    const outcome=result?.[0]?.result;
-    if(!outcome?.user&&!outcome?.password)throw Error(t(outcome?.reason==='ambiguous'?'fillAmbiguous':'formFieldMissing'));
-    Vault.touch();toast(t(outcome.user&&outcome.password?'fillBothDone':outcome.user?'fillUserDone':'fillPasswordDone'));
-   };
-   if(isTrustedLogin(secret,tab,trust)){
-    // Reuse existing browser grants; request directly from this click if needed.
-    ensure();await perform(requestPermission());return;
-   }
-   const now=await currentWorkspaceTab(c);ensure();if(now.id!==tab.id||now.origin!==tab.origin)throw Error(t('fillTabChanged'));
-   const submit=el('button',{type:'button',class:'primary',onclick:async()=>{
-    try{ensure();submit.disabled=true;await perform(requestPermission(),true);if(dialog.open)dialog.close();render()}catch(e){submit.disabled=false;err(e)}
-   }},t('fill'));
-   dialog.replaceChildren(h(t('fill')),small(c.name),div('credential-target',small(t('fillTargetOrigin')),el('strong',{},tab.origin)),small(t('fillSavedOrigin')+' '+secret.origin),small(t('fillTrustOnceWarning')),row(sp(),b(t('cancel'),()=>dialog.close()),submit));
-   if(!dialog.open)dialog.showModal();
+   // Explicit selection permits filling on any supported active HTTPS site.
+   // Preserve the actual target-origin, workspace, vault and browser-access checks.
+   ensure();
+   if(!await requestPermission())throw Error(t('fillPermissionDenied'));
+   const now=await currentWorkspaceTab(c);ensure();
+   if(now.id!==tab.id||now.origin!==tab.origin)throw Error(t('fillTabChanged'));
+   const result=await chrome.scripting.executeScript({target:{tabId:tab.id},func:fillLoginFields,args:[tab.origin,secret.user,secret.password,'both']});
+   const outcome=result?.[0]?.result;
+   if(!outcome?.user&&!outcome?.password)throw Error(t(outcome?.reason==='ambiguous'?'fillAmbiguous':'formFieldMissing'));
+   Vault.touch();toast(t(outcome.user&&outcome.password?'fillBothDone':outcome.user?'fillUserDone':'fillPasswordDone'));
   }catch(e){err(e)}
  }},t('fill'));
  return button;

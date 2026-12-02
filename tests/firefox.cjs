@@ -11,3 +11,28 @@ const source=fs.readFileSync(path.join(root,'firefox/firefox-workspace.js'),'utf
  await f.ffOpenWorkspace(a,{});assert.equal(created,2);assert.equal(await f.ffContext(wa),a.id);assert.equal(await f.ffContext(wb),b.id);
  tabs[0].active=false;tabs.push({id:99,windowId:wa,active:true,cookieStoreId:'firefox-default'});assert.equal(await f.ffContext(wa),null);console.log('Firefox container isolation routing, focus, and default-tab guard PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+ // Regression: explicit credential fill may target a different HTTPS site,
+ // but it must still be bound to the selected client, record and active tab.
+(async()=>{
+ for(const file of ['app.js','Firefox-Erweiterung/app.js']){
+  const src=fs.readFileSync(path.join(root,file),'utf8');
+  const begin=src.indexOf('function loginFillButton('),end=src.indexOf('function fillLoginFields(',begin);
+  assert(begin>=0&&end>begin);
+  const x={id:'login',cipher:'encrypted-record'},c={id:'client-a',credentials:[x]};
+  const secret={origin:'https://saved.example',user:'demo-user',password:'demo-password'};
+  const tab={id:12,origin:'https://other.example'};
+  const run=async({active=tab,client=c,permission=true,record=x}={})=>{
+   const calls=[],errors=[],vault={key:true,revision:1,epoch:1,touch(){}};
+   const chrome={scripting:{executeScript:async request=>{calls.push(request);return [{result:{user:true,password:true}}]}}};
+   const context=vm.createContext({el:(_tag,opts)=>opts,t:k=>k,err:e=>errors.push(e.message),toast:()=>{},Vault:vault,current:()=>client,chrome,fillLoginFields:()=>{},fillPermissionFor:()=>async()=>permission,currentWorkspaceTab:async()=>active});
+   const button=vm.runInContext(src.slice(begin,end)+'\nloginFillButton',context)(c,record,secret,tab,null);
+   await button.onclick();return {calls,errors};
+  };
+  const allowed=await run();assert.equal(allowed.errors.length,0);assert.equal(allowed.calls.length,1);assert.equal(allowed.calls[0].target.tabId,tab.id);assert.equal(allowed.calls[0].args[0],tab.origin);assert.equal(allowed.calls[0].args[1],secret.user);assert.equal(allowed.calls[0].args[2],secret.password);
+  for(const options of [{active:{id:13,origin:tab.origin}},{active:{id:tab.id,origin:'https://navigated.example'}},{client:{id:'client-b',credentials:[x]}},{permission:false},{record:{id:x.id,cipher:'stale'}}]){
+   const rejected=await run(options);assert.equal(rejected.calls.length,0);assert.equal(rejected.errors.length,1);
+  }
+ }
+ console.log('Chrome and Firefox: explicit cross-origin login fill, client, record, tab and permission guards PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});
