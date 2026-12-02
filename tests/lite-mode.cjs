@@ -19,3 +19,5 @@ console.log('PASS: Lite navigation, mode fallback, full mode preservation, share
 
 assert.equal(vm.runInContext("data.settings.viewMode='lite';customerSectionLabel('customerInfo')",ctx),'customerInfo');
 assert(a.includes('liteMode()?liteBasicInfo(c):card('));assert(a.includes("await api('edit',{cid:c.id,patch})"));assert(a.includes("mutate('fieldAdd',{cid:c.id,item,defaultField:def})"));assert(a.includes("await api('fieldValues',{cid:c.id,values:submitted})"));
+
+assert(a.includes("field('status','text','missing',statuses)"));assert(a.includes("status:statuses.includes(v.status)?v.status:'missing'"));
