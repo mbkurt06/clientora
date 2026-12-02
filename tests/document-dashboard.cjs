@@ -32,8 +32,8 @@ const deps={el:headerNodes,div:(cls,...x)=>headerNodes('div',{class:cls},...x),r
 const build=new Function(...Object.keys(deps),code+'\n'+header+'\nreturn customerPageHeader')(...Object.values(deps));
 const full={...c1,number:1,status:'active',tasks:[],notes:[],events:[],reminders:[],sites:[]};
 const root=build(full);
-assert.equal(root.children.find(n=>n.props.class?.includes('customer-header-metrics')).children.length,7);
+assert.equal(root.children.find(n=>n.props.class?.includes('customer-header-metrics')).children.length,6);
 assert.equal(root.children.find(n=>n.props.class==='customer-section-nav').children.find(n=>n.props['aria-current']==='page').children[0],'files');
 assert.equal(root.children.find(n=>n.props.class==='customer-page-actions').children.filter(n=>n.props.class==='primary').length,1);
 assert(!build({...full,archived:true}).children.find(n=>n.props.class==='customer-page-actions').children.some(n=>n.children[0]==='workspace'));
-console.log('PASS: shared heading across sections, seven metrics, active navigation, only workspace primary, archive guard');
+console.log('PASS: shared heading across sections, six full-mode metrics, active navigation, only workspace primary, archive guard');
