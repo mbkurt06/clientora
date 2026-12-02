@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clientora Firefox",
-  "version": "0.1.54",
+  "version": "0.1.55",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "permissions": [
     "storage",
