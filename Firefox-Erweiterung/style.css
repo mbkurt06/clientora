@@ -104,3 +104,8 @@ body:not(.panel) header>#global-search{flex:0 1 280px}
 .panel .panel-fixed .panel-section-select{min-height:34px;padding:5px 7px;font-size:13px;border-width:1px}
 .panel #app.panel-shell>.panel-scroll{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;width:100%;max-width:none;margin:0;padding:8px}
 @media(max-width:240px){.panel .panel-fixed .panel-section-picker{grid-template-columns:1fr}.panel .panel-fixed .panel-client-heading>.row{flex-wrap:wrap}}
+
+/* More prominent main navigation, without changing customer tabs or sidebar. */
+body:not(.panel) header>nav{gap:8px}
+body:not(.panel) header>nav>button{font-size:16px;font-weight:600;line-height:1.35;padding:10px 15px;min-height:44px}
+@media(max-width:850px){body:not(.panel) header>nav>button{font-size:15px;padding:8px 11px;min-height:40px}}
