@@ -6,9 +6,9 @@ const ctx=vm.createContext({data:{settings:{viewMode:'lite'}},page:'calendar',se
 vm.runInContext(code,ctx);
 assert.equal(vm.runInContext('liteMode()',ctx),true);
 assert.equal(vm.runInContext('litePages().join(",")',ctx),'dashboard,clients,tasks,siteLibrary,settings');
-assert.equal(vm.runInContext('liteSections().join(",")',ctx),'customerInfo,credentials,sites,files,tasks');
+assert.equal(vm.runInContext('liteSections().join(",")',ctx),'customerInfo,credentials,sites,files,documents,tasks');
 vm.runInContext('normalizeLiteRoute()',ctx);assert.equal(ctx.page,'dashboard');assert.equal(ctx.section,'customerInfo');assert.equal(ctx.filter,'all');
-vm.runInContext("page='documentStatus';section='documents';filter='review';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'documentStatus');assert.equal(ctx.section,'documents');assert.equal(ctx.filter,'review');
+vm.runInContext("page='documentStatus';section='documents';filter='review';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'documentStatus');assert.equal(ctx.section,'documents');assert.equal(ctx.filter,'review');assert.equal(vm.runInContext("customerSectionLabel('documents')",ctx),'liteDocuments');
 assert(a.includes('function liteDashboard()'));assert(a.includes('if(liteMode())return liteDashboard()'));
 vm.runInContext("data.settings.viewMode='full';page='calendar';section='notes';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'calendar');assert.equal(ctx.section,'notes');
 assert(w.includes("settings:{viewMode:'full'"));assert(w.includes("!['lite','full'].includes(q.patch.viewMode)"));assert(w.includes("if(viewMode!=='lite')chrome.contextMenus.create({id:'template-page'"));
