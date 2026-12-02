@@ -6,7 +6,7 @@ const ctx=vm.createContext({data:{settings:{viewMode:'lite'}},page:'calendar',se
 vm.runInContext(code,ctx);
 assert.equal(vm.runInContext('liteMode()',ctx),true);
 assert.equal(vm.runInContext('litePages().join(",")',ctx),'dashboard,clients,tasks,siteLibrary,settings');
-assert.equal(vm.runInContext('liteSections().join(",")',ctx),'customerInfo,credentials,sites,files,tasks');
+assert.equal(vm.runInContext('liteSections().join(",")',ctx),'customerInfo,files,tasks,sites,credentials');
 vm.runInContext('normalizeLiteRoute()',ctx);assert.equal(ctx.page,'dashboard');assert.equal(ctx.section,'customerInfo');assert.equal(ctx.filter,'all');
 vm.runInContext("page='documentStatus';section='documents';filter='review';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'documentStatus');assert.equal(ctx.section,'files');assert.equal(ctx.filter,'all');assert.equal(ctx.path.join(','),'Dokumente');assert.equal(vm.runInContext("customerSectionLabel('documents')",ctx),'liteDocuments');
 vm.runInContext("path=[];normalizeLiteRoute()",ctx);assert.equal(ctx.path.length,0,'File manager root remains reachable');

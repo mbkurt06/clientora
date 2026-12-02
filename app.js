@@ -213,7 +213,7 @@ function clientOverview(c){
 /* Lite view helpers are display-only; full data and permissions stay intact. */
 function liteMode(){return typeof data!=='undefined'&&data?.settings?.viewMode==='lite'}
 function litePages(){return ['dashboard','clients','tasks','siteLibrary','settings']}
-function liteSections(){return ['customerInfo','credentials','sites','files','tasks']}
+function liteSections(){return ['customerInfo','files','tasks','sites','credentials']}
 function customerSectionLabel(k){return t(liteMode()&&k==='customerInfo'?'customerInfo':liteMode()&&k==='credentials'?'litePasswords':liteMode()&&k==='documents'?'liteDocuments':k)}
 function normalizeLiteRoute(){if(!liteMode())return;if(!litePages().includes(page)&&page!=='documentStatus'){page='dashboard';filter='all'}if(section==='documents'){section='files';path=['Dokumente'];filter='all'}if(!liteSections().includes(section)){section='customerInfo';filter='all'}if(filter==='progress'||filter==='waiting')filter='all'}
 /* Shared customer heading, actions and metrics across all full-page sections. */
