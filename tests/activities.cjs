@@ -22,15 +22,9 @@ assert.throws(()=>p.actOperate(s,c,{type:'actSave',item:{...rec,id:updated.id,re
 p.actOperate(s,c,{type:'actArchive',recordId:updated.id,archived:true});assert(c.activities[0].archived);assert.equal(c.activities[0].attachments[0],'email.pdf');
 p.actOperate(s,c,{type:'actArchive',recordId:updated.id,archived:false});assert(!c.activities[0].archived);
 p.actOperate(s,null,{type:'actTypeArchive',typeId:changed.id,version:changed.version,archived:true});assert(s.activityTypes.find(x=>x.id===type.id).archived);assert.equal(c.activities.length,1);assert(p.actImportPlan(s,c,{...packet,records:[{...rec,schemaVersion:changed.version+1}]})[0].error);
-const ui=a.slice(a.indexOf('/* Activities & evidence UI.'),a.indexOf('/* End activities & evidence UI. */'));
-const q=new Function('t','data','lang',clock+'\n'+ui+'\nreturn {actCSVText,actTemplatePacket,actPromptText,actReportRecords,actReportColumns}')(x=>x,s,'de');
-assert(q.actCSVText(['Name'],[['=2+2']]).includes("'=2+2"));assert(q.actCSVText(['Name'],[['a"b']]).includes('a""b'));
-assert.equal(q.actTemplatePacket([type]).records[0].schemaVersion,type.version);assert(!q.actPromptText([type]).includes('Company'));assert(!q.actPromptText([type]).includes('From supplied evidence'));
-assert.equal(q.actReportRecords(c.activities,type.id,'2026-12-02','2026-12-02').length,1);assert.equal(q.actReportRecords(c.activities,type.id,'2026-12-03','').length,0);
-const cols=q.actReportColumns(c.activities,s.activityTypes,type.id);assert(cols.some(x=>x.key===type.id+':'+amount));assert.equal(cols.find(x=>x.key===type.id+':'+amount).value(c.activities[0]),42);
 const docx=f.slice(f.indexOf('function docxZip('),f.indexOf('function demoDOCX(')),reportSource=f.slice(f.indexOf('function activityReportDOCX('));
 const exp=new Function('TextEncoder',docx+'\n' +reportSource+'\nreturn {activityReportDOCX,activityReportXLSX}')(TextEncoder);
 for(const [kind,out] of [['docx',exp.activityReportDOCX('Customer',['Chosen'],[['<test>']],'Report','2026')],['xlsx',exp.activityReportXLSX('Customer',['Chosen'],[['=test']],'Report')]]){assert.equal(out[0],80);assert.equal(out[1],75);const str=new TextDecoder().decode(out);assert(str.includes('Chosen'));assert(str.includes(kind==='docx'?'word/document.xml':'xl/worksheets/sheet1.xml'));if(kind==='xlsx'){assert(str.includes('t="inlineStr"'));assert(!str.includes('<f>'))}}
-assert(a.includes("section==='activities'?activitiesView(c)"));assert(a.includes("else if(page==='activityTypes')content=actTypesView()"));assert(a.includes("actMetric")||a.includes("actReportDialog(c)"));assert(w.includes("if(q.windowId!=null&&(!c||!globalThis.CLIENTORA_FIREFOX||await ffContext(q.windowId)!==c.id))"));
+assert(!a.includes("section==='activities'?activitiesView(c)"));assert(!a.includes("else if(page==='activityTypes')content=actTypesView()"));assert(w.includes("if(q.windowId!=null&&(!c||!globalThis.CLIENTORA_FIREFOX||await ffContext(q.windowId)!==c.id))"));
 const words=new Function(dict.slice(0,dict.indexOf("let lang='de';"))+'\nreturn words')();for(const key of [...a.matchAll(/\bt\(['"]([^'"]+)['"]\)/g)].map(m=>m[1]))assert(words[key]?.[1],'Missing German '+key);
-console.log('PASS: activity schemas, historical fields, typed validation, date-only evidence, import preview/dedup/atomicity, customer isolation, archive, safe CSV/Word/Excel exports and German UI');
+console.log('PASS: activity schemas, historical fields, typed validation, date-only evidence, import preview/dedup/atomicity, customer isolation, archive, legacy Word/Excel export and German UI');

@@ -25,7 +25,7 @@ jobs:
       - name: Checkout pinned native helper source
         uses: actions/checkout@v4
         with:
-          ref: c7a97a43654f2c528aede9b876fcd0a87a47d379
+          ref: 764e8769c977ff4f2d2920c6909c1b62a0f0831e
           path: native-source
           sparse-checkout: native
           persist-credentials: false
@@ -62,22 +62,6 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict><key>CFBundleExecutable</key><string>clientora-setup</string><key>CFBundleIdentifier</key><string>com.clientora.setup</string><key>CFBundleName</key><string>Clientora Setup</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>$VERSION</string><key>CFBundleShortVersionString</key><string>$VERSION</string></dict></plist>
           PLIST
-          # macOS notification companion: stable app identity and native permission/actions.
-          BRIDGE="stage/Clientora Setup.app/Contents/Resources/Clientora Notifications.app"
-          mkdir -p "$BRIDGE/Contents/MacOS"
-          swiftc -O -target arm64-apple-macos11.0 native-source/native/notification_bridge.swift -o build/notification-arm64
-          swiftc -O -target x86_64-apple-macos11.0 native-source/native/notification_bridge.swift -o build/notification-amd64
-          lipo -create build/notification-arm64 build/notification-amd64 -output "$BRIDGE/Contents/MacOS/clientora-notifications"
-          lipo "$BRIDGE/Contents/MacOS/clientora-notifications" -verify_arch arm64 x86_64
-          lipo -archs "$BRIDGE/Contents/MacOS/clientora-notifications"
-          cat > "$BRIDGE/Contents/Info.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict><key>CFBundleExecutable</key><string>clientora-notifications</string><key>CFBundleIdentifier</key><string>com.clientora.notifications</string><key>CFBundleName</key><string>Clientora</string><key>CFBundleDisplayName</key><string>Clientora</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>$VERSION</string><key>CFBundleShortVersionString</key><string>$VERSION</string><key>LSUIElement</key><true/><key>LSMinimumSystemVersion</key><string>11.0</string></dict></plist>
-          PLIST
-          plutil -lint "$BRIDGE/Contents/Info.plist"
-          codesign --force --sign - "$BRIDGE"
-          codesign --verify --strict "$BRIDGE"
           codesign --force --sign - "stage/Clientora Setup.app"
           codesign --verify --deep --strict "stage/Clientora Setup.app"
           hdiutil create -volname "Clientora Setup" -srcfolder stage -format UDZO dist/Clientora-Setup-macOS.dmg
@@ -90,7 +74,7 @@ jobs:
           VERSION=$(node -p "require('./manifest.json').version")
           mkdir -p dist stage/DEBIAN stage/usr/bin stage/usr/share/applications
           (cd native-source/native && CGO_ENABLED=0 GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../../stage/usr/bin/clientora-setup .)
-          printf 'Package: clientora-setup\nVersion: %s\nArchitecture: amd64\nMaintainer: Clientora\nDepends: zenity, xdg-utils, libnotify-bin\nDescription: Clientora Einrichtung und lokaler Dokumentenhelfer\n' "$VERSION" > stage/DEBIAN/control
+          printf 'Package: clientora-setup\nVersion: %s\nArchitecture: amd64\nMaintainer: Clientora\nDepends: zenity, xdg-utils\nDescription: Clientora Einrichtung und lokaler Dokumentenhelfer\n' "$VERSION" > stage/DEBIAN/control
           printf '[Desktop Entry]\nName=Clientora Setup\nExec=clientora-setup\nType=Application\nTerminal=false\nCategories=Office;\n' > stage/usr/share/applications/clientora-setup.desktop
           dpkg-deb --root-owner-group --build stage dist/Clientora-Setup-Linux-amd64.deb
       - uses: actions/upload-artifact@v4
@@ -118,7 +102,6 @@ jobs:
           node tests/datetime.cjs
           TZ=UTC node tests/clock.cjs
           TZ=Asia/Tokyo node tests/clock.cjs
-          node tests/panel-calendar.cjs
           node tests/site-startup.cjs
           node tests/site-order.cjs
           node tests/client-colors.cjs

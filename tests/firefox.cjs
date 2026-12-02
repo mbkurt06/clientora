@@ -26,7 +26,7 @@ const source=fs.readFileSync(path.join(root,'firefox/firefox-workspace.js'),'utf
    const calls=[],errors=[],vault={key:true,revision:1,epoch:1,touch(){}};
    const chrome={scripting:{executeScript:async request=>{calls.push(request);return [{result:{user:true,password:true}}]}}};
    const context=vm.createContext({el:(_tag,opts)=>opts,t:k=>k,err:e=>errors.push(e.message),toast:()=>{},Vault:vault,current:()=>client,chrome,fillLoginFields:()=>{},fillPermissionFor:()=>async()=>permission,currentWorkspaceTab:async()=>active});
-   const button=vm.runInContext(src.slice(begin,end)+'\nloginFillButton',context)(c,record,secret,tab,null);
+   const button=vm.runInContext(src.slice(begin,end)+'\nloginFillButton',context)(c,record,secret,tab);
    await button.onclick();return {calls,errors};
   };
   const allowed=await run();assert.equal(allowed.errors.length,0);assert.equal(allowed.calls.length,1);assert.equal(allowed.calls[0].target.tabId,tab.id);assert.equal(allowed.calls[0].args[0],tab.origin);assert.equal(allowed.calls[0].args[1],secret.user);assert.equal(allowed.calls[0].args[2],secret.password);

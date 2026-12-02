@@ -135,7 +135,7 @@ Sobald der Build erfolgreich veröffentlicht ist: [GitHub Releases](https://gith
 
 ## Version 0.1.10
 
-- Ein Klick auf ein unterstütztes Dokument öffnet die Originaldatei in der Standardanwendung des Betriebssystems. Keine erneute Kopie im Downloadordner. Änderungen werden in der Originaldatei gespeichert, wenn der Editor diese normal speichert. Das lokale Hilfsprogramm muss einmal mit `python3 native/install.py` bzw. `py -3 native/install.py` aktualisiert werden. PDF, Bilder und Text bieten zusätzlich eine Browservorschau ohne Download. Aus Sicherheitsgründen werden ausführbare Dateien und nicht erlaubte Typen nicht automatisch gestartet.
+- Ein Klick auf ein unterstütztes Dokument öffnet die Originaldatei in der Standardanwendung des Betriebssystems. Keine erneute Kopie im Downloadordner. Änderungen werden in der Originaldatei gespeichert, wenn der Editor diese normal speichert. Das lokale Hilfsprogramm muss mit dem aktuellen Clientora-Setup aktualisiert werden. PDF, Bilder und Text bieten zusätzlich eine Browservorschau ohne Download. Aus Sicherheitsgründen werden ausführbare Dateien und nicht erlaubte Typen nicht automatisch gestartet.
 - Neue deutsche Musterdateien enthalten zwei bearbeitbare DOCX-Dokumente (Begleitschreiben und Beratungsnotiz) statt TXT. Bereits vorhandene TXT-Dateien werden nicht gelöscht oder überschrieben.
 
 ## Version 0.1.9
@@ -152,5 +152,5 @@ Sobald der Build erfolgreich veröffentlicht ist: [GitHub Releases](https://gith
 - Getrennte Browserfenster sind keine getrennten Chrome-Profile. Cookies und Websitzungen werden geteilt. Vor jeder Anmeldung das Konto prüfen.
 - Passworttresor und Metadaten-Sicherung verwenden PBKDF2 und AES-GCM. Dokumente werden nicht separat verschlüsselt. Ordner und Sicherungen können über einen lokal synchronisierten Cloud-Ordner gesichert werden; Clientora nutzt keine Cloud-API. Gleichzeitiger Betrieb mehrerer Installationen mit einem Datenbestand wird nicht unterstützt.
 - Optionale automatische verschlüsselte Sicherung, wenn Chrome läuft und Ordnerzugriff besteht. Passwörter sicher aufbewahren. Erinnerungen können bei geschlossenem Chrome verspätet erscheinen.
-- Optionaler Dateimanager-Helfer: macOS/Linux `python3 native/install.py`, Windows `py -3 native/install.py`. Erweiterungs-ID und Clientora-Datenordner angeben. Keine Administratorrechte oder Netzwerkverbindung erforderlich. Nur für das Öffnen von Kundenordnern nötig.
+- Dateimanager-Helfer: das aktuelle Clientora-Setup aus GitHub Releases. Erweiterungs-ID und Clientora-Datenordner angeben. Keine Administratorrechte oder Netzwerkverbindung erforderlich. Nur für das Öffnen von Kundenordnern nötig.
 - Echte Chrome-Integration, Betriebssysteme, Dateiberechtigungen und Datenschutz/Sicherheit müssen vor produktivem Einsatz geprüft werden.

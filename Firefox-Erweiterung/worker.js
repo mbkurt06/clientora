@@ -206,26 +206,15 @@ let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
 async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=actInit(s);if(s.settings.viewMode!=='lite'||s.settings.detail!=='newTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='newTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)||typeof c.firstName!=='string'||typeof c.lastName!=='string'||!Array.isArray(c.emails)||!Array.isArray(c.phones)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(!s.demoTasksReduced){reduceDemoOpenTasks(s);s.demoTasksReduced=true;changed=true}if(changed)await save(s);return s}
 async function maps(){if(globalThis.CLIENTORA_FIREFOX)return ffWindowContexts();return (await chrome.storage.session.get('windows')).windows||{}}
-async function save(s,syncOnly=false){
+async function save(s){
  setClientClock(s.settings.clockMode);ensureClientColors(s.clients);
  const previous=(await chrome.storage.local.get('data')).data;
- let reply=null;
- if(s.settings.backgroundNotifications===true||previous?.settings?.backgroundNotifications===true||previous?.notificationShutdownPending===true||s.notificationShutdownPending===true){
-  try{reply=await syncBackgroundNotifications(s);delete s.notificationShutdownPending}
-  catch(e){
-   console.warn('Clientora background notifications:',e.message);
-   // Fail closed on schedule/setting changes: never show a setting as saved while
-   // the local agent would continue with an obsolete schedule.
-   if(s.settings.backgroundNotifications===false&&s.settings.notificationsEnabled===false){s.notificationShutdownPending=true}else{if(!previous||JSON.stringify(notificationProjection(previous))!==JSON.stringify(notificationProjection(s)))throw Error('notificationSyncFailed');if(syncOnly)return;}
-  }
- }
- const applied=reply?await reconcileBackgroundNotifications(s,reply):null;
- if(!syncOnly||applied?.changed){
-  await chrome.storage.local.set({data:s});
-  if(globalThis.CLIENTORA_FIREFOX){const old=new Map((previous?.clients||[]).map(c=>[c.id,c]));const changed=s.clients.filter(c=>{const p=old.get(c.id);return !p||p.name!==c.name||p.containerColor!==c.containerColor||p.color!==c.color});if(changed.length)try{await ffSyncClientContainers(changed)}catch(e){console.warn('Clientora container colors:',e.message)}}
-  try{await publishBoundViews(s)}catch(e){console.warn('Clientora Hub:',e.message)}
- }
- if(applied)await acknowledgeBackgroundNotifications(s,applied);
+ const retire=s.settings.backgroundNotifications===true||previous?.settings?.backgroundNotifications===true||previous?.notificationShutdownPending===true||s.notificationShutdownPending===true;
+ s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;
+ if(retire){try{await disableLegacyNotifications(s);delete s.notificationShutdownPending}catch(e){console.warn('Clientora old notification shutdown:',e.message);s.notificationShutdownPending=true}}
+ await chrome.storage.local.set({data:s});
+ if(globalThis.CLIENTORA_FIREFOX){const old=new Map((previous?.clients||[]).map(c=>[c.id,c]));const changed=s.clients.filter(c=>{const p=old.get(c.id);return !p||p.name!==c.name||p.containerColor!==c.containerColor||p.color!==c.color});if(changed.length)try{await ffSyncClientContainers(changed)}catch(e){console.warn('Clientora container colors:',e.message)}}
+ try{await publishBoundViews(s)}catch(e){console.warn('Clientora Hub:',e.message)}
 }
 const id=()=>crypto.randomUUID();
 function log(s,cid,text){s.history.unshift({id:id(),cid,text,at:Date.now()});s.history=s.history.slice(0,3000)}
@@ -366,88 +355,16 @@ function seedDemo(s){
 }
 
 function nextDate(r){return clockRepeat(r.due,r.repeat)}
-const notificationSettingKeys=['notificationsEnabled','notifyAppointments','notifyTasks','notifyStandalone','backgroundNotifications'];
-function reminderNotificationEnabled(settings,c,r){
- if(settings.notificationsEnabled===false)return false;
- const kind=r.linkedKind==='events'||r.linkedKind==='tasks'?r.linkedKind:r.linked&&c.events.some(x=>x.id===r.linked)?'events':r.linked&&c.tasks.some(x=>x.id===r.linked)?'tasks':null;
- return kind==='events'?settings.notifyAppointments!==false:kind==='tasks'?settings.notifyTasks!==false:settings.notifyStandalone!==false;
+// Migration only: deactivate any schedule created by an old Full-mode release.
+async function disableLegacyNotifications(s){
+ const key='clientoraNotificationOwner';
+ let owner=(await chrome.storage.local.get(key))[key];
+ if(typeof owner!=='string'||!markerLike(owner)){owner=crypto.randomUUID();await chrome.storage.local.set({[key]:owner})}
+ const reply=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'notificationSync',notification:{owner,enabled:false,automatic:false,lang:s.settings.lang,items:[]}});
+ if(!reply?.ok||!reply.notification||reply.notification.enabled===true)throw Error(reply?.error||'notificationHelperUnavailable');
 }
-const notificationOwnerKey='clientoraNotificationOwner';
-const notificationProcessedKey='clientoraNotificationProcessed';
-async function notificationOwner(){
- const value=(await chrome.storage.local.get(notificationOwnerKey))[notificationOwnerKey];
- if(typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value))return value;
- const owner=crypto.randomUUID();await chrome.storage.local.set({[notificationOwnerKey]:owner});return owner;
-}
-async function notificationNative(action,extra={}){
- const owner=await notificationOwner();
- const packet={owner,...extra};
- if(new TextEncoder().encode(JSON.stringify(packet)).length>60000)throw Error('notificationScheduleTooLarge');
- const reply=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action,notification:packet});
- if(!reply?.ok||!reply.notification)throw Error(reply?.error||'notificationHelperUnavailable');
- return reply.notification;
-}
-function notificationProjection(s){
- const settings={...BASE.settings,...s.settings};
- const enabled=settings.backgroundNotifications===true;
- const items=[];
- if(enabled){
-  for(const c of s.clients||[]){
-   if(c.archived)continue;
-   for(const r of c.reminders||[]){
-    if(r.done||!Number.isSafeInteger(r.due)||r.due<=0||!reminderNotificationEnabled({...settings,notificationsEnabled:true},c,r))continue;
-    const before=Math.max(0,Math.min(366*24*60,Math.trunc(Number(r.before)||0)));
-    items.push({cid:c.id,rid:r.id,due:r.due,fireAt:Math.max(0,r.due-before*60000),repeat:['daily','weekly','monthly','yearly'].includes(r.repeat)?r.repeat:'none',clockMode:settings.clockMode==='local'?'local':'berlin',fired:!!r.fired});
-   }
-  }
- }
- items.sort((x,y)=>(x.cid+':'+x.rid).localeCompare(y.cid+':'+y.rid));
- return {enabled,automatic:settings.notificationsEnabled!==false,lang:settings.lang,items};
-}
-async function syncBackgroundNotifications(s){return notificationNative('notificationSync',notificationProjection(s))}
-function findNoticeReminder(s,x){
- const c=s.clients.find(c=>c.id===x.cid&&!c.archived);if(!c)return null;
- const r=(c.reminders||[]).find(r=>r.id===x.rid&&!r.done&&r.due===x.due);
- return r?{c,r}:null;
-}
-function applyNotificationReply(s,reply,processed=new Set()){
- const ack=[],opens=[];let changed=false;
- for(const x of reply.actions||[]){
-  if(!x||!(/^[a-f0-9]{32}$/).test(x.id)||!['open','snooze','done'].includes(x.kind))continue;
-  if(processed.has(x.id)){ack.push(x.id);continue}
-  const target=findNoticeReminder(s,x);
-  if(!target){ack.push(x.id);continue}
-  if(x.kind==='open'){opens.push(x);continue}
-  const r=target.r;
-  if(Number.isSafeInteger(x.nextDue)&&x.nextDue>0&&Number.isSafeInteger(x.nextFireAt)&&x.nextFireAt>=0&&x.nextFireAt<=x.nextDue){
-   r.due=x.nextDue;r.before=(x.nextDue-x.nextFireAt)/60000;r.fired=false;
-  }else if(x.kind==='done'){r.done=true}else{continue}
-  changed=true;ack.push(x.id);
- }
- for(const x of reply.receipts||[]){
-  const target=findNoticeReminder(s,x);if(target&&!target.r.fired){target.r.fired=true;changed=true}
- }
- return {changed,ack,opens};
-}
-async function reconcileBackgroundNotifications(s,reply){
- const stored=(await chrome.storage.local.get(notificationProcessedKey))[notificationProcessedKey];
- const processed=new Set(Array.isArray(stored)?stored:[]);
- return {...applyNotificationReply(s,reply,processed),processed};
-}
-async function acknowledgeBackgroundNotifications(s,applied){
- // Acknowledge only after the updated reminder data is persisted.
- const ack=[...applied.ack];
- for(const x of applied.opens){
-  try{if(findNoticeReminder(s,x))await openDashboard(x.cid,'reminders');ack.push(x.id)}catch(e){console.warn('Clientora reminder open:',e.message)}
- }
- if(!ack.length)return;
- for(const id of ack)applied.processed.add(id);
- try{
-  await chrome.storage.local.set({[notificationProcessedKey]:[...applied.processed].slice(-600)});
-  await notificationNative('notificationAck',{ack});
- }catch(e){console.warn('Clientora notification acknowledgement:',e.message)}
-}
-async function notifyDue(){if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)return;const s=await state();if(s.notificationShutdownPending===true){await save(s);return}if(s.settings.notificationsEnabled===false)return;if(s.settings.backgroundNotifications===true){await save(s,true);return}if(await chrome.notifications.getPermissionLevel()!=='granted')return;if(s.settings.notificationsEnabled===false)return;let dirty=false;for(const c of s.clients){if(c.archived)continue;for(const r of c.reminders){if(!reminderNotificationEnabled(s.settings,c,r)||r.done||r.fired||!Number.isFinite(r.due)||r.due-(r.before||0)*60000>Date.now())continue;try{await chrome.notifications.create('rem:'+c.id+':'+r.id,{type:'basic',iconUrl:chrome.runtime.getURL('icon.png'),title:'Clientora · '+c.name,message:r.title,...(globalThis.CLIENTORA_FIREFOX?{}:{buttons:[{title:uiText(s.settings.lang,'Open','Öffnen','Aç')},{title:uiText(s.settings.lang,'Snooze 1h','1 Stunde später','1 saat ertele')}]})});r.fired=true;dirty=true}catch(e){console.warn(e)}}}if(dirty)await save(s)}
+function markerLike(v){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)}
+async function retryLegacyNotificationShutdown(){if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)return;const s=await state();if(s.notificationShutdownPending===true)await save(s)}
 async function panelCustomerTab(tab){if(!tab||tab.incognito)return false;if(globalThis.CLIENTORA_FIREFOX){if(!urlOK(tab.url)&&!['about:newtab','about:blank'].includes(tab.url))return false;if(tab.pendingUrl&&!urlOK(tab.pendingUrl)&&!['about:newtab','about:blank'].includes(tab.pendingUrl))return false;const bindings=await ffBindings(),matches=Object.keys(bindings).filter(cid=>bindings[cid]===tab.cookieStoreId);if(matches.length!==1)return false;const {data}=await chrome.storage.local.get('data');return !!data?.clients?.some(c=>c.id===matches[0]&&!c.archived)}if(!urlOK(tab.url))return false;const {clientoraCompanion}=await chrome.storage.local.get('clientoraCompanion');if(clientoraCompanion?.token)return true;const m=await maps(),{data}=await chrome.storage.local.get('data');return !!data?.clients?.some(c=>c.id===m[tab.windowId]&&!c.archived)}
 async function syncPanelTab(tabId){if(globalThis.CLIENTORA_FIREFOX||!chrome.sidePanel.setOptions)return false;try{const tab=await chrome.tabs.get(tabId),enabled=await panelCustomerTab(tab);const now=await chrome.tabs.get(tabId);if(now.url!==tab.url||now.windowId!==tab.windowId)return false;await chrome.sidePanel.setOptions({tabId,enabled,...(enabled?{path:'panel.html'}:{})});return enabled}catch{return false}}
 async function syncPanelTabs(){if(globalThis.CLIENTORA_FIREFOX||!chrome.sidePanel.setOptions)return;await chrome.sidePanel.setOptions({enabled:false});for(const tab of await chrome.tabs.query({}))if(tab.id!=null)await syncPanelTab(tab.id)}
@@ -496,7 +413,7 @@ async function openWorkspace(c,s){
  m[w.id]=c.id;await chrome.storage.session.set({windows:m});await markPanel(w.id,true);
  await chrome.action.setBadgeText({text:String(c.number),tabId:w.tabs?.[0]?.id}).catch(()=>{});return w.id;
 }
-async function dispatch(q){if(q.type==='hubConnect'){await startHubWatch();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),snapshot=hubProjection(s,q.cid);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='reminderStatus')return reminderStatus();if(q.type==='reminderTest')return reminderTest();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='ffNewTab'){if(!globalThis.CLIENTORA_FIREFOX)throw Error('Unsupported browser');return ffNewClientTab(q.windowId,q.cid)}if(q.type==='context'){const owner=globalThis.CLIENTORA_FIREFOX?await ffContext(q.windowId,q.tabId):null;const [tab]=await chrome.tabs.query({windowId:q.windowId,active:true});if(!tab||q.tabId!=null&&tab.id!==q.tabId||!await panelCustomerTab(tab))return null;if(globalThis.CLIENTORA_FIREFOX)return owner&&await ffContext(q.windowId,tab.id)===owner?owner:null;const m=await maps();return m[q.windowId]||null}if(q.type==='pendingTemplateSite'){const key='template-site:'+q.token;const x=(await chrome.storage.session.get(key))[key];await chrome.storage.session.remove(key);return x||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
+async function dispatch(q){if(q.type==='hubConnect'){await startHubWatch();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),snapshot=hubProjection(s,q.cid);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='ffNewTab'){if(!globalThis.CLIENTORA_FIREFOX)throw Error('Unsupported browser');return ffNewClientTab(q.windowId,q.cid)}if(q.type==='context'){const owner=globalThis.CLIENTORA_FIREFOX?await ffContext(q.windowId,q.tabId):null;const [tab]=await chrome.tabs.query({windowId:q.windowId,active:true});if(!tab||q.tabId!=null&&tab.id!==q.tabId||!await panelCustomerTab(tab))return null;if(globalThis.CLIENTORA_FIREFOX)return owner&&await ffContext(q.windowId,tab.id)===owner?owner:null;const m=await maps();return m[q.windowId]||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
 if(['actTypeSave','actTypeArchive','actSave','actArchive','actPreviewImport','actImport'].includes(q.type)){if(q.windowId!=null&&(!c||!globalThis.CLIENTORA_FIREFOX||await ffContext(q.windowId)!==c.id))throw Error('Workspace mismatch');const value=actOperate(s,c,q);if(q.type!=='actPreviewImport')await save(s);return value}
 switch(q.type){case 'demo':{if(!s.clients.some(c=>c.demo)&&!s.trash.some(t=>t.kind==='client'&&t.item.demo))seedDemo(s);break}
 case 'create':{const name=(Object.hasOwn(q,'firstName')||Object.hasOwn(q,'lastName'))?[String(q.firstName??'').trim(),String(q.lastName??'').trim()].filter(Boolean).join(' '):String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],events:[],reminders:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);applyClientContactPatch(c,q);for(const x of s.defaultFields)appendField(c.fields,x,true);for(const t of templateTargets(s,q.tids,q.template,true))applyTemplate(c,t,'all',q.baseDate);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
@@ -508,19 +425,11 @@ case 'restoreTrash':{const t=s.trash[q.index];if(!t)break;if(t.kind==='client'){
 case 'add':case 'update':case 'remove':{if(!allowed.includes(q.kind))throw Error('Invalid collection');if(q.kind==='credentials'&&q.type!=='remove'&&(!s.vault||q.vaultRevision!==Vault.revisionOf(s.vault)))throw Error('vaultChanged');const a=c[q.kind];let historyItem=q.item;if(q.type==='add'){const item={...q.item,id:id(),created:Date.now()};if(q.kind==='sites'){item.url=cleanWorkspaceURL(item.url);item.openOnStartup=item.openOnStartup!==false;const previous=a.find(x=>{try{return cleanWorkspaceURL(x.url)===item.url}catch{return false}});if(previous){collectClientWebsite(s,previous);result=previous;break}}if(q.kind==='sites'){a.push(item);collectClientWebsite(s,item)}else a.unshift(item);result=item}else{const i=a.findIndex(x=>x.id===q.itemId);if(i<0)throw Error('Item not found');if(q.kind==='credentials'&&q.type==='update'&&q.expectedCipher!==undefined&&a[i].cipher!==q.expectedCipher)throw Error('credentialEditConflict');if(q.type==='remove'){const [item]=a.splice(i,1);historyItem=item;s.trash.push({kind:q.kind,cid:c.id,item,at:Date.now()})}else{const item={...a[i],...q.item,id:a[i].id};if(q.kind==='sites'&&!urlOK(item.url))throw Error('Invalid URL');a[i]=item;historyItem=item}}log(s,c.id,({tasks:'Aufgaben',notes:'Notizen',events:'Termine',reminders:'Erinnerungen',sites:'Webseiten',credentials:'Zugangsdaten',documents:'Unterlagen'}[q.kind]||q.kind)+' – '+({add:'hinzugefügt',update:'geändert',remove:'entfernt'}[q.type]||q.type)+(q.kind!=='credentials'&&historyItem?.title?': '+String(historyItem.title).slice(0,200)+(historyItem.status?' ['+String(historyItem.status).slice(0,50)+']':''):''));break}
 case 'completeReminder':{const r=c.reminders.find(x=>x.id===q.itemId);if(!r)break;const next=nextDate(r);if(next){r.due=next;r.fired=false}else r.done=true;break}
 case 'snooze':{const r=c.reminders.find(x=>x.id===q.itemId);if(r){r.due=Date.now()+q.minutes*60000;r.before=0;r.fired=false}break}
-case 'notificationReset':{
- await notificationNative('notificationReset',{lang:s.settings.lang});
- s.settings.backgroundNotifications=false;break;
-}
 case 'settings':{
  if(Object.hasOwn(q.patch,'viewMode')&&!['lite','full'].includes(q.patch.viewMode))throw Error('Invalid view mode');
  if(Object.hasOwn(q.patch,'clockMode')&&!['berlin','local'].includes(q.patch.clockMode))throw Error('Invalid clock mode');
- for(const k of notificationSettingKeys)if(Object.hasOwn(q.patch,k)&&typeof q.patch[k]!=='boolean')throw Error('Invalid notification setting');
- if(q.patch.backgroundNotifications===true&&s.settings.backgroundNotifications!==true){
-  try{await notificationNative('notificationAuthorize',{lang:s.settings.lang})}catch(e){console.warn('Clientora notification authorization:',e.message);throw Error('notificationEnableFailed')}
- }
  for(const k of Object.keys(BASE.settings))if(Object.hasOwn(q.patch,k))s.settings[k]=q.patch[k];s.settings.viewMode='lite';s.settings.detail='newTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;
- if((Object.hasOwn(q.patch,'lang')||Object.hasOwn(q.patch,'viewMode'))&&chrome.contextMenus.removeAll)updateMenus(s.settings.lang,s.settings.viewMode);break;
+ if((Object.hasOwn(q.patch,'lang')||Object.hasOwn(q.patch,'viewMode'))&&chrome.contextMenus.removeAll)updateMenus(s.settings.lang);break;
 }
 case 'vaultLocal':if(!s.vault)await switchVaultMode(s,'local');result=s.vault;break;
 case 'vaultMode':{if(q.mode!=='local')throw Error('Invalid vault mode');if(q.revision!==Vault.revisionOf(s.vault))throw Error('vaultChanged');await switchVaultMode(s,'local',q.oldPassword);result=true;break}
@@ -550,10 +459,10 @@ case 'import':{const d=q.data;if(!d||!Array.isArray(d.clients)||!Number.isIntege
 default:throw Error('Unknown operation')}
 await save(s);return result??true}
 chrome.runtime.onMessage.addListener((q,sender,respond)=>{if(sender.id!==chrome.runtime.id)return;if(!globalThis.CLIENTORA_FIREFOX&&q?.type==='clientoraEdgeOpen'&&sender.frameId===0&&sender.tab?.id!=null&&urlOK(sender.url)){chrome.sidePanel.open({windowId:sender.tab.windowId}).then(()=>{run(()=>markPanel(sender.tab.windowId,false)).catch(console.error);respond({ok:true})},()=>respond({ok:false}));return true}if(!sender.url?.startsWith(chrome.runtime.getURL('')))return;run(()=>dispatch(q)).then(value=>respond({ok:true,value}),e=>respond({ok:false,error:e.message}));return true});
-function updateMenus(lang,viewMode='full'){chrome.contextMenus.removeAll(()=>{if(globalThis.CLIENTORA_FIREFOX)chrome.contextMenus.create({id:'ff-open-sidebar',title:uiText(lang,'Clientora Firefox: Open sidebar','Clientora Firefox: Seitenleiste öffnen','Clientora Firefox: Yan paneli aç'),contexts:['all']});chrome.contextMenus.create({id:'client-site',title:uiText(lang,'Clientora: Add page to this client','Clientora: Seite zum Kunden hinzufügen','Clientora: Sayfayı bu müşteriye ekle'),contexts:['page','link']});if(!globalThis.CLIENTORA_FIREFOX)chrome.contextMenus.create({id:'client-download',title:uiText(lang,'Clientora: Save link for this client','Clientora: Link für diesen Kunden speichern','Clientora: Bağlantıyı bu müşteriye kaydet'),contexts:['link']});if(viewMode!=='lite')chrome.contextMenus.create({id:'template-page',title:uiText(lang,'Clientora: Add page to template','Clientora: Seite zur Vorlage hinzufügen','Clientora: Sayfayı şablona ekle'),contexts:['page','link']})})}
-chrome.runtime.onInstalled.addListener(()=>{run(async()=>{const s=await state();if(globalThis.CLIENTORA_FIREFOX)await ffSyncClientContainers(s.clients).catch(console.warn);updateMenus(s.settings.lang,s.settings.viewMode);if(!s.isolatedProfilesMigration){await chrome.storage.session.set({windows:{},clientoraPanelHidden:{}});s.isolatedProfilesMigration=true;await save(s)}}).catch(console.error);chrome.alarms.create('tick',{periodInMinutes:1})});
-chrome.runtime.onStartup.addListener(()=>{startHubWatch().catch(console.warn);chrome.alarms.create('tick',{periodInMinutes:1});run(async()=>{if(globalThis.CLIENTORA_FIREFOX){const s=await state();await ffSyncClientContainers(s.clients).catch(console.warn)}await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
-chrome.alarms.onAlarm.addListener(a=>{if(a.name==='tick')run(async()=>{if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion){await startHubWatch();return}await notifyDue();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
+function updateMenus(lang){chrome.contextMenus.removeAll(()=>{if(globalThis.CLIENTORA_FIREFOX)chrome.contextMenus.create({id:'ff-open-sidebar',title:uiText(lang,'Clientora Firefox: Open sidebar','Clientora Firefox: Seitenleiste öffnen','Clientora Firefox: Yan paneli aç'),contexts:['all']});chrome.contextMenus.create({id:'client-site',title:uiText(lang,'Clientora: Add page to this client','Clientora: Seite zum Kunden hinzufügen','Clientora: Sayfayı bu müşteriye ekle'),contexts:['page','link']});if(!globalThis.CLIENTORA_FIREFOX)chrome.contextMenus.create({id:'client-download',title:uiText(lang,'Clientora: Save link for this client','Clientora: Link für diesen Kunden speichern','Clientora: Bağlantıyı bu müşteriye kaydet'),contexts:['link']})})}
+chrome.runtime.onInstalled.addListener(()=>{run(async()=>{const s=await state();if(globalThis.CLIENTORA_FIREFOX)await ffSyncClientContainers(s.clients).catch(console.warn);updateMenus(s.settings.lang);if(!s.isolatedProfilesMigration){await chrome.storage.session.set({windows:{},clientoraPanelHidden:{}});s.isolatedProfilesMigration=true;await save(s)}}).catch(console.error);chrome.alarms.create('tick',{periodInMinutes:1})});
+chrome.runtime.onStartup.addListener(()=>{startHubWatch().catch(console.warn);chrome.alarms.create('tick',{periodInMinutes:1});run(async()=>{if(globalThis.CLIENTORA_FIREFOX){const s=await state();await ffSyncClientContainers(s.clients).catch(console.warn)}await retryLegacyNotificationShutdown();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
+chrome.alarms.onAlarm.addListener(a=>{if(a.name==='tick')run(async()=>{if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion){await startHubWatch();return}await retryLegacyNotificationShutdown();if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
 /* Firefox sidebar.open must run synchronously in the original click handler,
  * before awaiting storage or tab queries. Panel context still validates the
  * unique registered container and active URL before exposing customer data. */
@@ -572,8 +481,7 @@ async function panelAction(tab,forcePanel=false){
 chrome.action.onClicked.addListener(tab=>panelAction(tab).catch(console.warn));chrome.commands.onCommand.addListener((command,tab)=>{if(command==='open-client-panel'){if(tab)panelAction(tab,true).catch(console.warn);return}if(globalThis.CLIENTORA_FIREFOX)browser.sidebarAction.close().catch(()=>{});openDashboard().catch(console.warn)});
 chrome.windows.onRemoved.addListener(wid=>run(async()=>{if(globalThis.CLIENTORA_FIREFOX)return;const m=await maps();delete m[wid];await chrome.storage.session.set({windows:m});const flags=(await chrome.storage.session.get('clientoraPanelHidden')).clientoraPanelHidden||{};delete flags[wid];await chrome.storage.session.set({clientoraPanelHidden:flags})}));
 chrome.tabs.onUpdated.addListener((tid,change,tab)=>{if(change.status==='complete'||change.url){syncPanelTab(tid).catch(console.warn);run(()=>refreshEdgeTab(tid)).catch(console.error)}});
-chrome.notifications.onClicked.addListener(n=>{if(n.startsWith('rem:'))openDashboard(n.split(':')[1],'reminders')});chrome.notifications.onButtonClicked?.addListener((n,b)=>{if(!n.startsWith('rem:'))return;const [,cid,itemId]=n.split(':');if(b===0)openDashboard(cid,'reminders');else run(()=>dispatch({type:'snooze',cid,itemId,minutes:60}));chrome.notifications.clear(n)});
-chrome.contextMenus.onClicked.addListener((info,tab)=>{if(globalThis.CLIENTORA_FIREFOX&&info.menuItemId==='ff-open-sidebar'){panelAction(tab,true).catch(console.warn);return}if(info.menuItemId==='client-site'){if(!tab)return;const u=info.linkUrl||info.pageUrl||tab.url;if(!urlOK(u))return;run(async()=>{const m=await maps();if(!m[tab.windowId]||globalThis.CLIENTORA_FIREFOX&&await ffContext(tab.windowId,tab.id)!==m[tab.windowId])return;const url=cleanWorkspaceURL(u,true);const result=await workspaceSaveSite(tab.windowId,m[tab.windowId],url,info.linkUrl?new URL(url).hostname:tab.title);await chrome.action.setBadgeText({tabId:tab.id,text:result.duplicate?'=':'✓'}).catch(()=>{})}).catch(console.error);return}if(info.menuItemId==='template-page'){const u=info.linkUrl||info.pageUrl||tab?.url;if(!urlOK(u))return;const url=new URL(u);url.username='';url.password='';url.search='';url.hash='';const token=id();chrome.storage.session.set({['template-site:'+token]:{title:info.linkUrl?url.hostname:(tab?.title||url.hostname),url:url.href}}).then(()=>chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#template-site:'+token})).catch(console.error);return}if(info.menuItemId!=='client-download'||!tab||!urlOK(info.linkUrl))return;if(globalThis.CLIENTORA_FIREFOX)return;run(async()=>{const m=await maps(),s=await state(),c=s.clients.find(x=>x.id===m[tab.windowId]);if(!c)return;let filename='download';try{filename=decodeURIComponent(new URL(info.linkUrl).pathname.split('/').pop()||'download').replace(/[^\p{L}\p{N}._-]/gu,'_').replace(/^\.+/,'')||'download'}catch{}let targetDir=null;try{if(typeof FS!=='undefined'){const root=await FS.root();const dir=await FS.layoutDir(root,'Kunden','Musteriler');targetDir=dir.name}}catch{}const auto=s.settings.downloads==='auto'&&s.settings.relative&&!!targetDir;const opts={url:info.linkUrl,saveAs:!auto,conflictAction:'uniquify'};if(auto)opts.filename='Clientora/'+targetDir+'/'+c.folder+'/Dokumente/'+filename;const downloadId=await chrome.downloads.download(opts);log(s,c.id,'Download angefordert #'+downloadId);await save(s)})});
+chrome.contextMenus.onClicked.addListener((info,tab)=>{if(globalThis.CLIENTORA_FIREFOX&&info.menuItemId==='ff-open-sidebar'){panelAction(tab,true).catch(console.warn);return}if(info.menuItemId==='client-site'){if(!tab)return;const u=info.linkUrl||info.pageUrl||tab.url;if(!urlOK(u))return;run(async()=>{const m=await maps();if(!m[tab.windowId]||globalThis.CLIENTORA_FIREFOX&&await ffContext(tab.windowId,tab.id)!==m[tab.windowId])return;const url=cleanWorkspaceURL(u,true);const result=await workspaceSaveSite(tab.windowId,m[tab.windowId],url,info.linkUrl?new URL(url).hostname:tab.title);await chrome.action.setBadgeText({tabId:tab.id,text:result.duplicate?'=':'✓'}).catch(()=>{})}).catch(console.error);return}if(info.menuItemId!=='client-download'||!tab||!urlOK(info.linkUrl))return;if(globalThis.CLIENTORA_FIREFOX)return;run(async()=>{const m=await maps(),s=await state(),c=s.clients.find(x=>x.id===m[tab.windowId]);if(!c)return;let filename='download';try{filename=decodeURIComponent(new URL(info.linkUrl).pathname.split('/').pop()||'download').replace(/[^\p{L}\p{N}._-]/gu,'_').replace(/^\.+/,'')||'download'}catch{}let targetDir=null;try{if(typeof FS!=='undefined'){const root=await FS.root();const dir=await FS.layoutDir(root,'Kunden','Musteriler');targetDir=dir.name}}catch{}const auto=s.settings.downloads==='auto'&&s.settings.relative&&!!targetDir;const opts={url:info.linkUrl,saveAs:!auto,conflictAction:'uniquify'};if(auto)opts.filename='Clientora/'+targetDir+'/'+c.folder+'/Dokumente/'+filename;const downloadId=await chrome.downloads.download(opts);log(s,c.id,'Download angefordert #'+downloadId);await save(s)})});
 
 const demoGermanPairs=[["Ahmet Yılmaz","Michael Weber"],["Ayşe Demir","Julia Schneider"],["Mehmet Kaya","Thomas Fischer"],["Elif Çelik","Anna Hoffmann"],["Deniz Arslan","Daniel Wagner"],["Jobcenter online follow-up","Rücksprache mit dem Jobcenter"],["Check application receipt","Antragseingang prüfen"],["Collect account statements","Kontoauszüge sammeln"],["Submit missing documents","Fehlende Unterlagen nachreichen"],["Review benefit notice","Leistungsbescheid prüfen"],["Call client","Kunden anrufen"],["Housing allowance application","Wohngeldantrag"],["Housing allowance appointment","Termin bei der Wohngeldstelle"],["Wohngeld information","Informationen zum Wohngeld"],["Check rental contract","Mietvertrag prüfen"],["Collect income statements","Einkommensnachweise sammeln"],["Complete application form","Antragsformular ausfüllen"],["Request landlord confirmation","Vermieterbescheinigung anfordern"],["Follow up with office","Bei der Behörde nachfragen"],["Residence permit renewal","Verlängerung des Aufenthaltstitels"],["Residence permit consultation","Beratung zum Aufenthaltstitel"],["Review passport expiry","Gültigkeit des Reisepasses prüfen"],["Prepare appointment checklist","Checkliste für den Termin vorbereiten"],["Collect insurance evidence","Versicherungsnachweis sammeln"],["Track application response","Bearbeitungsstand prüfen"],["Confirm appointment","Termin bestätigen"],["Tax return preparation","Vorbereitung der Steuererklärung"],["Tax document review","Steuerunterlagen prüfen"],["Collect wage statements","Lohnsteuerbescheinigungen sammeln"],["Sort deductible expenses","Absetzbare Ausgaben sortieren"],["Review tax identification details","Steuer-ID prüfen"],["Prepare draft return","Entwurf der Steuererklärung vorbereiten"],["Review documents with client","Unterlagen mit dem Kunden besprechen"],["Child benefit application","Kindergeldantrag"],["Child benefit case review","Kindergeldvorgang prüfen"],["Review application receipt","Antragsbestätigung prüfen"],["Check supporting documents","Nachweise prüfen"],["Record decision","Entscheidung dokumentieren"],["File correspondence","Schriftverkehr ablegen"],["Schedule final follow-up","Abschlusstermin vereinbaren"],["No real customer or account.","Keine echte Person und kein echtes Konto."],["Initial consultation","Erstberatung"],["Client provided preliminary details. Verify all requirements before submitting anything.","Erste Angaben wurden aufgenommen. Vor einer Einreichung alle Anforderungen prüfen."],["Follow-up note","Verlaufsnotiz"],["No real application has been submitted.","Es wurde kein echter Antrag gestellt."],["Document checklist","Unterlagen-Checkliste"],["Example files are available in the client folder after selecting local storage.","Beispieldateien stehen nach Auswahl des Speicherordners im Kundenordner bereit."],["simulated appointment, not booked.","Simulierter Termin, keine echte Buchung."],["Document review","Unterlagen prüfen"],["simulated follow-up.","Simulierte Wiedervorlage."],["Example reminder; no real action required.","Beispielerinnerung, keine echte Handlung erforderlich."],["Weekly case check","Wöchentliche Vorgangsprüfung"],["Example recurring reminder.","Beispiel für eine wiederkehrende Erinnerung."]];
 function translateDemoText(v){if(typeof v!=='string')return v;for(const [en,de] of demoGermanPairs)v=v.split(en).join(de);return v}
@@ -720,20 +628,6 @@ function collectClientWebsite(s,item){
  }
  g.sites.push({id:id(),title:new URL(url).hostname.replace(/^www\./i,''),url});
  return true;
-}
-
-async function reminderStatus(){
- const level=await chrome.notifications.getPermissionLevel();
- let alarm=await chrome.alarms.get('tick');
- if(!alarm){await chrome.alarms.create('tick',{periodInMinutes:1});alarm=await chrome.alarms.get('tick')}
- const s=await state();let helper=null,helperError='';if(s.settings.backgroundNotifications===true){try{helper=await notificationNative('notificationStatus')}catch(e){helperError=String(e.message||e)}}
- return {permission:level,scheduled:!!alarm,helper,helperError};
-}
-async function reminderTest(){
- const s=await state();if(s.settings.backgroundNotifications===true){await notificationNative('notificationTest',{lang:s.settings.lang});return {accepted:true,listed:null,helper:true}}
- const status=await reminderStatus();if(status.permission!=='granted')throw Error('reminderPermissionDenied');
- const id='clientora-test:'+Date.now();await chrome.notifications.create(id,{type:'basic',iconUrl:chrome.runtime.getURL('icon.png'),title:globalThis.CLIENTORA_FIREFOX?'Clientora Firefox':'Clientora Chrome',message:uiText(s.settings.lang,'Test reminder — notification check.','Test-Erinnerung – Benachrichtigungstest.','Test hatırlatması – bildirim denemesi.')});
- let listed=null;try{const all=await chrome.notifications.getAll();listed=Object.hasOwn(all,id)}catch(e){console.warn('Clientora notification status:',e.message)}return {accepted:true,listed};
 }
 
 async function panelOpenSavedSite(c,wid,itemId){
