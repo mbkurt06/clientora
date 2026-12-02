@@ -61,3 +61,5 @@ const filterSource=a.slice(a.indexOf('function customerFilterMatch('),a.indexOf(
 const panelHeading=a.slice(a.indexOf('function panelDetail('),a.indexOf('function panelOverview('));assert(!panelHeading.includes('panel-open-customer'));assert(!panelHeading.includes("pill(c.archived?'archive':c.status)"));assert(panelHeading.includes("()=>openManagementFromPanel(c)"));
 
 assert(!panelHeading.includes("String(c.number).padStart"));
+
+assert(a.includes("if(isPanel)section='credentials';let pending=null;"));assert(a.includes("cid=next;section='credentials';filter='all'"));assert(a.includes('if(isPanel&&liteMode())return [liteBasicInfo(c),panelCustomFields(c)]'));assert(a.includes("(c.fields||[]).filter(x=>String(x.value??'').trim()!=='' )".replace("!=='' )","!=='')")));assert(a.includes("!isPanel?b(t('liteMoreSettings')"));

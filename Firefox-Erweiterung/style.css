@@ -283,3 +283,9 @@ body:not(.panel) .compact-file-name small{flex:0 0 auto;white-space:nowrap}
 /* Let customer name use the space freed by the status and external-link buttons. */
 .panel .panel-fixed .panel-client-heading>.row>.spacer{flex:1 1 0;min-width:0}
 .panel .panel-fixed .panel-client-heading h1{white-space:normal;overflow-wrap:anywhere}
+
+/* Read-only filled custom fields in the customer sidebar. */
+.panel-custom-field{display:flex;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0}
+.panel-custom-field-text{flex:1;min-width:0;display:grid;gap:1px;overflow-wrap:anywhere;white-space:pre-wrap}
+.panel-custom-field-text small{font-size:11px}
+.panel-custom-field>.credential-icon{flex:0 0 30px;width:30px;height:30px;padding:4px}
