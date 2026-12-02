@@ -852,7 +852,7 @@ function liteBasicInfo(c){
   return div('customer-info-row customer-copy-row',el('span',{class:'customer-field-label'},t(label)),input,copy)
  });
  const frm=el('form',{onsubmit:async e=>{e.preventDefault();if(!draft.size)return;const patch=Object.fromEntries(draft);if(!String(get('firstName')).trim()&&!String(get('lastName')).trim()){err(Error('Name required'));return}save.disabled=true;const submitted=[...draft];try{await api('edit',{cid:c.id,patch});for(const [k,v] of submitted)if(draft.get(k)===v)draft.delete(k);await refresh();toast(t('saved'))}catch(e){save.disabled=false;err(e)}}},div('customer-info-list',...controls),row(pending,sp(),save));
- return card(row(h(t('customerInfo')),sp(),!isPanel?b(t('liteMoreSettings'),()=>editClient(c),'compact'):null),frm)
+ return card(h(t('customerInfo')),frm)
 }
 function panelCustomFields(c){
  const fields=(c.fields||[]).filter(x=>String(x.value??'').trim()!=='');
