@@ -15,6 +15,7 @@ func rootFolder(chosen string)(string,error){
 func writeJSON(path string,v any)error{b,e:=json.MarshalIndent(v,"","  ");if e!=nil{return e};return os.WriteFile(path,b,0600)}
 func installHelper(c config)error{
  dir:=appDir();if e:=os.MkdirAll(dir,0700);e!=nil{return e}
+ if e:=removeLegacyNotificationSchedule();e!=nil{fmt.Fprintln(os.Stderr,"Clientora: old notification schedule:",e)}
  target:=filepath.Join(dir,helperName());source,e:=os.Executable();if e!=nil{return e}
  if a,_:=filepath.EvalSymlinks(source);!samePath(a,target){
   src,e:=os.Open(source);if e!=nil{return e};defer src.Close()
@@ -22,7 +23,6 @@ func installHelper(c config)error{
   _,e=io.Copy(tmp,src);ce:=tmp.Close();if e!=nil{return e};if ce!=nil{return ce};if e=os.Chmod(name,0700);e!=nil{return e}
   if e=replaceExecutable(name,target);e!=nil{return e}
  }
- if e=installNotificationBridge(source);e!=nil{return e}
  if c.Origin==firefoxID{return installFirefoxManifest(c,target)}
  if e=writeJSON(filepath.Join(dir,"config.json"),c);e!=nil{return e}
  md:=manifestDir();if e=os.MkdirAll(md,0700);e!=nil{return e};path:=filepath.Join(md,hostName+".json")

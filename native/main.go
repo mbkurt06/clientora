@@ -13,7 +13,7 @@ import (
  "strings"
 )
 const hostName = "com.clientora.filemanager"
-const helperVersion = "0.1.46"
+const helperVersion = "0.1.91"
 const firefoxID = "clientora@clientora.local"
 // Set at release build time only after the official Web Store listing exists.
 var storeID string
@@ -54,11 +54,12 @@ func resolve(c config,q request)(string,error){
 func native(origin string,r io.Reader,w io.Writer){
  res:=response{Version:helperVersion};name:="config.json";if origin==firefoxID{name="firefox-config.json"};c,e:=readConfig(filepath.Join(appDir(),name))
  if e==nil&&c.Origin!=origin{e=errors.New("Erweiterung nicht autorisiert")}
- if e==nil{var q request;q,e=readMessage(r);if e==nil{switch q.Action{case "ping":case "notificationSettings":e=openNotificationSettings();case "notificationAuthorize","notificationTest","notificationStatus","notificationSync","notificationAck","notificationReset":res.Notification,e=handleNoticeRequest(origin,q.Action,q.Notification);case "fsRoot","fsStat","fsList","fsMkdir","fsFile","fsRead","fsBegin","fsChunk","fsCommit","fsAbort","fsRemove":if origin!=firefoxID{e=errors.New("Firefox-Dateizugriff erforderlich")}else{res.File,e=firefoxFile(c,q)};case "openProfile":res.Connected,e=focusOrOpen(c,q);case "hubPublish":e=hubPublish(c,q);case "hubPairCode":res.Token,e=hubPairCode(c,q);case "hubGet":res.Snapshot,e=hubGet(q.Token);case "hubWatch":e=hubWatch(q.Token,r,w);if e==nil{return};default:var p string;p,e=resolve(c,q);if e==nil{e=openLocal(p,q.Action=="openFolder")}}}}
+ if e==nil{var q request;q,e=readMessage(r);if e==nil{switch q.Action{case "ping":case "notificationStatus","notificationSync","notificationAck","notificationReset":res.Notification,e=retiredNotificationRequest(q.Action,q.Notification);case "fsRoot","fsStat","fsList","fsMkdir","fsFile","fsRead","fsBegin","fsChunk","fsCommit","fsAbort","fsRemove":if origin!=firefoxID{e=errors.New("Firefox-Dateizugriff erforderlich")}else{res.File,e=firefoxFile(c,q)};case "openProfile":res.Connected,e=focusOrOpen(c,q);case "hubPublish":e=hubPublish(c,q);case "hubPairCode":res.Token,e=hubPairCode(c,q);case "hubGet":res.Snapshot,e=hubGet(q.Token);case "hubWatch":e=hubWatch(q.Token,r,w);if e==nil{return};default:var p string;p,e=resolve(c,q);if e==nil{e=openLocal(p,q.Action=="openFolder")}}}}
  if e!=nil{res.Error=e.Error();if os.IsNotExist(e){res.Code="NotFoundError"}}else{res.OK=true};_ = writeMessage(w,res)
 }
 func main(){
- if handled,e:=notificationCLI(os.Args[1:]);handled{if e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)};return}
+ // A scheduled invocation from an older helper must never launch Setup or send a notification.
+ if len(os.Args)>1&&strings.HasPrefix(os.Args[1],"--notification-"){return}
  if len(os.Args)>1&&strings.HasPrefix(os.Args[1],"chrome-extension://"){native(os.Args[1],os.Stdin,os.Stdout);return}
  if len(os.Args)>1&&os.Args[len(os.Args)-1]==firefoxID{native(firefoxID,os.Stdin,os.Stdout);return}
  if e:=setup();e!=nil&&!errors.Is(e,errCancel){alert("Clientora – Einrichtung fehlgeschlagen",e.Error());fmt.Fprintln(os.Stderr,e);os.Exit(1)}
