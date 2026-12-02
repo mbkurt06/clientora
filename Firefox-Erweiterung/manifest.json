@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clientora Firefox",
-  "version": "0.1.75",
+  "version": "0.1.76",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "permissions": [
     "storage",
@@ -57,7 +57,7 @@
     "privacy"
   ],
   "sidebar_action": {
-    "default_title": "Clientora",
+    "default_title": "◈ Clientora",
     "default_panel": "panel.html",
     "open_at_install": false
   },

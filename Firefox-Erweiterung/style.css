@@ -279,3 +279,7 @@ body:not(.panel) .compact-file-name small{flex:0 0 auto;white-space:nowrap}
 .customer-workspace-button{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);font-size:13px;font-weight:550;white-space:nowrap;min-height:34px}
 .workspace-browser-icon{color:#e97830;flex-shrink:0}.workspace-external{color:var(--muted);font-size:12px}
 @media(max-width:500px){.customer-list-filters{gap:7px}.customer-filter-tab{font-size:12px}.customer-click-row{gap:5px}.customer-workspace-button{gap:4px;padding:5px!important;white-space:normal}.workspace-external{display:none}.customer-click-row .compact-client-name{font-size:13px}}
+
+/* Let customer name use the space freed by the status and external-link buttons. */
+.panel .panel-fixed .panel-client-heading>.row>.spacer{flex:1 1 0;min-width:0}
+.panel .panel-fixed .panel-client-heading h1{white-space:normal;overflow-wrap:anywhere}
