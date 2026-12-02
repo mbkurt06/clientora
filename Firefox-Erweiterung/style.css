@@ -87,3 +87,20 @@ body:not(.panel) header>#global-search{flex:0 1 280px}
 .lite-document-status>.card>.row:first-child{margin-bottom:8px}
 .panel .lite-document-status>summary{font-size:16px}
 .lite-document-status select{width:auto;max-width:100%}
+
+/* Fixed customer controls; only the panel content below them scrolls. */
+.panel #app.panel-shell{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.panel .panel-fixed{flex:0 0 auto;max-height:72%;overflow-y:auto;min-width:0;background:var(--surface);border-bottom:1px solid var(--line);z-index:2}
+.panel .panel-fixed>header{position:static;padding:8px 10px;gap:7px}
+.panel .panel-fixed>header .brand{font-size:21px}
+.panel .panel-fixed .panel-client-heading{padding:9px 10px;margin:0;gap:7px}
+.panel .panel-fixed .panel-client-heading>.row{flex-wrap:nowrap;gap:6px;align-items:center}
+.panel .panel-fixed .panel-client-heading>.row>.spacer{flex:1 1 0;min-width:0}
+.panel .panel-fixed .panel-client-heading h1{font-size:18px;line-height:1.2}
+.panel .panel-fixed .panel-client-heading .pill{white-space:nowrap;max-width:30%;overflow:hidden;text-overflow:ellipsis}
+.panel .panel-fixed .panel-open-customer,.panel .panel-fixed .panel-more{flex:0 0 auto;padding:5px 8px}
+.panel .panel-fixed .panel-save-site{padding:7px 9px;min-height:32px}
+.panel .panel-fixed .panel-section-picker{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:7px;padding:5px 7px}
+.panel .panel-fixed .panel-section-select{min-height:34px;padding:5px 7px;font-size:13px;border-width:1px}
+.panel #app.panel-shell>.panel-scroll{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;width:100%;max-width:none;margin:0;padding:8px}
+@media(max-width:240px){.panel .panel-fixed .panel-section-picker{grid-template-columns:1fr}.panel .panel-fixed .panel-client-heading>.row{flex-wrap:wrap}}

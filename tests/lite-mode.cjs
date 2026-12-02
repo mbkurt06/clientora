@@ -21,3 +21,7 @@ assert.equal(vm.runInContext("data.settings.viewMode='lite';customerSectionLabel
 assert(a.includes('liteMode()?liteBasicInfo(c):card('));assert(a.includes("await api('edit',{cid:c.id,patch})"));assert(a.includes("mutate('fieldAdd',{cid:c.id,item,defaultField:def})"));assert(a.includes("await api('fieldValues',{cid:c.id,values:submitted})"));
 
 assert(a.includes("field('status','text','missing',statuses)"));assert(a.includes("status:statuses.includes(v.status)?v.status:'missing'"));
+
+// Shared fixed sidebar in both view modes; Firefox uses its native title only.
+assert(a.includes('renderPanelShell(globalThis.CLIENTORA_FIREFOX?null:head,content[0],content.slice(1)'));assert(a.includes("scroll.scrollTop=top"));assert(a.includes("panelScrollKey===key"));assert(!a.includes("k==='sites'&&isPanel&&!c.archived?b(t('saveCurrentSite')"));assert(a.includes("'primary panel-save-site'"));
+const css=fs.readFileSync('style.css','utf8');assert(css.includes('.panel #app.panel-shell>.panel-scroll'));assert(css.includes('overflow:auto;overscroll-behavior:contain'));assert.equal(JSON.parse(fs.readFileSync('firefox/manifest.json','utf8')).sidebar_action.default_title,'Clientora');
