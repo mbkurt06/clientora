@@ -46,3 +46,13 @@ for(const folder of ['', 'Firefox-Erweiterung']){
  assert(lang.includes('libraryAssignGroup:["Assign customer websites","Kunden-Webseiten zuordnen","Müşteri web sitelerini ata"]'));
 }
 console.log('Chrome and Firefox: credential menu and website assignment labels PASS');
+
+for(const folder of ['', 'Firefox-Erweiterung']){
+ const lang=fs.readFileSync(path.join(root,folder,'i18n.js'),'utf8');
+ const worker=fs.readFileSync(path.join(root,folder,'worker.js'),'utf8');
+ assert(!/Bibliothek|kütüphane/i.test(lang));
+ assert(lang.includes('In Webseiten-Gruppe speichern'));
+ assert(worker.includes('Kunden-Webseiten hinzugefügt: '));
+ assert(!worker.includes('Webseiten aus Bibliothek hinzugefügt: '));
+}
+console.log('Chrome and Firefox: website terminology PASS');

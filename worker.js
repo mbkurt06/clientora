@@ -701,7 +701,7 @@ function siteLibraryOperation(s,q){
   const existing=new Set(c.sites.map(x=>{try{return cleanWorkspaceURL(x.url)}catch{return ''}}));
   let added=0;
   for(const x of sites){if(existing.has(x.url))continue;c.sites.push({id:id(),title:x.title,url:x.url,openOnStartup:true,description:'',created:Date.now()});existing.add(x.url);added++}
-  if(added)log(s,c.id,'Webseiten aus Bibliothek hinzugefügt: '+added);
+  if(added)log(s,c.id,'Kunden-Webseiten hinzugefügt: '+added);
   return {added,skipped:sites.length-added};
  }
  throw Error('Unknown operation');
