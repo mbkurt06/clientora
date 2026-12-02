@@ -123,6 +123,7 @@ jobs:
           node tests/site-order.cjs
           node tests/client-colors.cjs
           node tests/compact-ui.cjs
+          node tests/lite-mode.cjs
           node tests/document-dashboard.cjs
           node tests/activities.cjs
           node scripts/build-firefox.cjs

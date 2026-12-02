@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const a=fs.readFileSync('app.js','utf8'),w=fs.readFileSync('worker.js','utf8');
+new vm.Script(a);new vm.Script(w);
+const code=a.slice(a.indexOf('/* Lite view helpers'),a.indexOf('/* Shared customer heading'));
+const ctx=vm.createContext({data:{settings:{viewMode:'lite'}},page:'calendar',section:'notes',filter:'overdue',path:[],t:x=>x});
+vm.runInContext(code,ctx);
+assert.equal(vm.runInContext('liteMode()',ctx),true);
+assert.equal(vm.runInContext('litePages().join(",")',ctx),'clients,tasks,siteLibrary,settings');
+assert.equal(vm.runInContext('liteSections().join(",")',ctx),'customerInfo,credentials,sites,files,tasks');
+vm.runInContext('normalizeLiteRoute()',ctx);assert.equal(ctx.page,'clients');assert.equal(ctx.section,'customerInfo');assert.equal(ctx.filter,'all');
+vm.runInContext("data.settings.viewMode='full';page='calendar';section='notes';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'calendar');assert.equal(ctx.section,'notes');
+assert(w.includes("settings:{viewMode:'full'"));assert(w.includes("!['lite','full'].includes(q.patch.viewMode)"));assert(w.includes("if(viewMode!=='lite')chrome.contextMenus.create({id:'template-page'"));
+assert(a.includes('if(liteMode())return liteSettings()'));assert(a.includes('if(liteMode())return null;return b('));assert(a.includes('if(pending&&!liteMode())'));
+for(const p of ['app.js','worker.js','i18n.js'])assert.equal(fs.readFileSync(p,'utf8'),fs.readFileSync('Firefox-Erweiterung/'+p,'utf8'));
+console.log('PASS: Lite navigation, mode fallback, full mode preservation, shared Firefox files');
