@@ -28,12 +28,12 @@ assert(dash.includes("return [h(t('dashboard'),'h1'),metrics,schedule,clientsLis
 console.log('PASS: document and existing overview metrics grouped before details');
 
 const headerNodes=(tag,props,...children)=>({tag,props:props||{},children:children.filter(x=>x!=null),setAttribute(k,v){this.props[k]=v},classList:{add(){}}});
-const deps={el:headerNodes,div:(cls,...x)=>headerNodes('div',{class:cls},...x),row:(...x)=>headerNodes('div',{},...x),small:x=>headerNodes('small',{},x),t:x=>x,b:(label,onclick,cls='')=>headerNodes('button',{onclick,class:cls},label),pill:x=>headerNodes('span',{},x),clientColorTitle:x=>headerNodes('h1',{},x.name),openItems:(c,k)=>c[k].filter(x=>!x.done&&x.status!=='done'),render:()=>{},navigate:()=>{},workspace:()=>{},issueHubCode:()=>{},applyTemplateForm:()=>{},editClient:()=>{},changeArchive:()=>{},stamp:()=>'',section:'files',filter:'all',path:[]};
+const deps={el:headerNodes,div:(cls,...x)=>headerNodes('div',{class:cls},...x),row:(...x)=>headerNodes('div',{},...x),small:x=>headerNodes('small',{},x),t:x=>x,b:(label,onclick,cls='')=>headerNodes('button',{onclick,class:cls},label),pill:x=>headerNodes('span',{},x),clientColorTitle:x=>headerNodes('h1',{},x.name),openItems:(c,k)=>c[k].filter(x=>!x.done&&x.status!=='done'),render:()=>{},navigate:()=>{},workspace:()=>{},customerWorkspaceButton:c=>headerNodes('button',{class:'customer-workspace-button'},'openSession'),issueHubCode:()=>{},applyTemplateForm:()=>{},editClient:()=>{},changeArchive:()=>{},stamp:()=>'',section:'files',filter:'all',path:[]};
 const build=new Function(...Object.keys(deps),code+'\n'+header+'\nreturn customerPageHeader')(...Object.values(deps));
 const full={...c1,number:1,status:'active',tasks:[],notes:[],events:[],reminders:[],sites:[]};
 const root=build(full);
 assert.equal(root.children.find(n=>n.props.class?.includes('customer-header-metrics')).children.length,6);
 assert.equal(root.children.find(n=>n.props.class==='customer-section-nav').children.find(n=>n.props['aria-current']==='page').children[0],'files');
-assert.equal(root.children.find(n=>n.props.class==='customer-page-actions').children.filter(n=>n.props.class==='primary').length,1);
-assert(!build({...full,archived:true}).children.find(n=>n.props.class==='customer-page-actions').children.some(n=>n.children[0]==='workspace'));
-console.log('PASS: shared heading across sections, six full-mode metrics, active navigation, only workspace primary, archive guard');
+assert.equal(root.children.find(n=>n.props.class==='customer-page-actions').children.filter(n=>n.props.class==='customer-workspace-button').length,1);
+assert(!build({...full,archived:true}).children.find(n=>n.props.class==='customer-page-actions').children.some(n=>n.props.class==='customer-workspace-button'));
+console.log('PASS: shared heading across sections, six full-mode metrics, active navigation, shared workspace action, archive guard');

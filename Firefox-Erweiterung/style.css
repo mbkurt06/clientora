@@ -341,3 +341,7 @@ button.task-title-link:hover{text-decoration:underline;color:var(--accent)}
 .completed-task-content:not([hidden]){padding-top:5px}
 .completed-task-content>small,.open-task-content>small{display:block;padding:8px 0}
 .panel .lite-task-row{gap:6px;grid-template-columns:18px minmax(0,1fr) 30px}
+
+/* Identical session action in customer list and detail header. */
+.customer-page-actions .customer-workspace-button,.compact-client-actions .customer-workspace-button{font-size:13px;font-weight:550;padding:7px 10px;min-height:34px;white-space:nowrap}
+@media(max-width:500px){.customer-page-actions .customer-workspace-button,.compact-client-actions .customer-workspace-button{white-space:normal}}

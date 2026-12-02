@@ -193,6 +193,7 @@ function filterBar(options){const s=el('select',{'aria-label':t('filter'),onchan
 function customerFilterMatch(c,key){return key==='archive'?!!c.archived:key==='allClients'?true:key==='favorite'?!!c.favorite&&!c.archived:!c.archived}
 function customerListFilters(){const keys=[['all','active'],['favorite','clientFilterFavorites'],['archive','archive'],['allClients','all']];return div('customer-list-filters',...keys.map(([key,label])=>el('button',{type:'button',class:'customer-filter-tab'+(filter===key?' active':''),'aria-pressed':String(filter===key),onclick:()=>{filter=key;render()}},t(label)+' ('+data.clients.filter(c=>customerFilterMatch(c,key)).length+')')))}
 function workspaceListIcon(){const svg=settingsListIcon('workspace');svg.classList.add('workspace-browser-icon');return svg}
+function customerWorkspaceButton(c){return el('button',{type:'button',class:'customer-workspace-button',title:t('openSession'),'aria-label':t('openSession')+': '+c.name,onclick:()=>Promise.resolve(workspace(c)).catch(err)},workspaceListIcon(),el('span',{},t('openSession')),el('span',{class:'workspace-external','aria-hidden':'true'},'↗'))}
 function clientsList(){
  let list=data.clients.filter(c=>customerFilterMatch(c,filter)).filter(c=>!query||JSON.stringify([c.name,c.firstName,c.lastName,c.email,c.phone,c.emails,c.phones,c.street,c.postalCode,c.city,c.country,c.tags,c.info,c.tasks,c.notes,c.fields,c.documents]).toLowerCase().includes(query.toLowerCase()));
  list.sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.created-a.created);
@@ -200,7 +201,7 @@ function clientsList(){
  const open=()=>detail(c.id,true);
  const favorite=el('button',{type:'button',class:'customer-favorite-button',title:t('favorite'),'aria-label':t('favorite')+': '+c.name,'aria-pressed':String(!!c.favorite),onclick:()=>mutate('edit',{cid:c.id,patch:{favorite:!c.favorite}}).catch(err)},c.favorite?'★':'☆');
  const name=el('button',{type:'button',class:'compact-client-name',title:t('open')+': '+c.name,onclick:open},c.name);
- const session=c.archived?b(t('reactivateClient'),()=>changeArchive(c,false)):el('button',{type:'button',class:'customer-workspace-button',title:t('workspace'),'aria-label':t('workspace')+': '+c.name,onclick:()=>Promise.resolve(workspace(c)).catch(err)},workspaceListIcon(),el('span',{},(globalThis.CLIENTORA_FIREFOX?'Firefox':'Chrome')+' · '+t('openSession')),el('span',{class:'workspace-external','aria-hidden':'true'},'↗'));
+ const session=c.archived?b(t('reactivateClient'),()=>changeArchive(c,false)):customerWorkspaceButton(c);
  return el('div',{class:'compact-client-row customer-click-row',onclick:e=>{if(!e.target.closest('button'))open()}},favorite,name,div('compact-client-actions',session));
  }),!list.length?empty():null)
 }
@@ -437,7 +438,7 @@ function customerPageHeader(c){
  return div('customer-page-header',
   row(b('‹ '+t('clients'),()=>navigate('clients'),'customer-back')),
   div('customer-title-row',div('customer-title-main',clientColorTitle(c),small('#'+String(c.number).padStart(6,'0'))),pill(c.archived?'archive':c.status)),
-  div('customer-page-actions',!c.archived?b(t('workspace'),()=>workspace(c),'primary'):null,!globalThis.CLIENTORA_FIREFOX&&!c.archived?b(t('hubPairCode'),()=>issueHubCode(c)):null,...(lite?[]:[b(t('applyTemplate'),()=>applyTemplateForm(c))]),b(t('edit'),()=>editClient(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived))),
+  div('customer-page-actions',!c.archived?customerWorkspaceButton(c):null,!globalThis.CLIENTORA_FIREFOX&&!c.archived?b(t('hubPairCode'),()=>issueHubCode(c)):null,...(lite?[]:[b(t('applyTemplate'),()=>applyTemplateForm(c))]),b(t('edit'),()=>editClient(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived))),
   c.archived?div('archive-notice',t('archiveNotice'),c.archivedAt?' · '+stamp(c.archivedAt):''):null,
   customerHeaderMetrics(c),
   el('nav',{class:'customer-section-nav','aria-label':t('section')},...tabs.map(k=>el('button',{type:'button',class:section===k?'active':'','aria-current':section===k?'page':'false',onclick:()=>selectCustomerSection(k)},lite?customerSectionLabel(k):t(k)))));
