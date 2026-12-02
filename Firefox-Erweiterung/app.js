@@ -420,13 +420,14 @@ function vaultView(c){
   if(!content.isConnected||!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id||section!=='credentials')return;
   content.replaceChildren(...entries.map(({x,secret,trust})=>credentialCard(c,x,secret,revision,epoch,tab,trust)),!entries.length?empty():el('span',{}));
  }catch(e){if(content.isConnected)content.replaceChildren(small(e.message))}})();
- return card(row(h(t('credentials')),sp(),Vault.mode==='master'?b(t('lock'),()=>Vault.lock()):null),small(c.name+' · '+t(Vault.mode==='master'?'vaultMasterOn':'vaultLocalOn')),row(b('+ '+t('add'),()=>newCredential(c),'primary')),content);
+ return div('card credential-vault',div('credential-vault-heading',h(t('credentials')),Vault.mode==='master'?b(t('lock'),()=>Vault.lock()):null,b('+ '+t('add'),()=>newCredential(c),'primary')),small(c.name+' · '+t(Vault.mode==='master'?'vaultMasterOn':'vaultLocalOn')),content);
 }
 function credentialIcon(name){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'17',height:'17',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
  const path=d=>{const p=document.createElementNS(ns,'path');p.setAttribute('d',d);svg.append(p)};
  if(name==='copy'){path('M8 8h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 1-2Z');path('M16 8V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3')}
+ else if(name==='globe'){path('M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0');path('M2 12h20M12 2c5 5 5 15 0 20M12 2c-5 5-5 15 0 20')}
  else if(name==='edit'){path('M12 20h9');path('M16.5 3.5a2.1 2.1 0 0 1 3 3L9 17l-4 1 1-4Z')}
  else{path('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z');const circle=document.createElementNS(ns,'circle');for(const [k,v] of Object.entries({cx:'12',cy:'12',r:'3'}))circle.setAttribute(k,v);svg.append(circle);if(name==='eyeOff')path('M3 3l18 18')}
  return svg;
@@ -453,10 +454,10 @@ function credentialCard(c,x,secret,revision,epoch,tab=null,trust=null){
   return div('credential-history-item',small(t('credentialPreviousPassword')+' '+(i+1)+(entry.changedAt?' · '+fmt(entry.changedAt):'')),div('credential-line',div('credential-value',old),reveal,credentialIconButton('copy',t('clipboardCopy'),()=>copy(entry.password)),b(t('restore'),()=>{startEdit(entry);toast(t('credentialHistoryDraft'))},'compact')))
  })):small(t('credentialHistoryEmpty')));
  const actions=[b(t('fillForgetTrust'),async()=>{ensure();await chrome.storage.local.remove(credentialTrustKey(c,x));await refresh();toast(t('saved'))}),b('×',async()=>{ensure();if(confirm(t('confirm'))){await mutate('remove',{cid:c.id,kind:'credentials',itemId:x.id});await chrome.storage.local.remove(credentialTrustKey(c,x))}},'danger')];
- return div('credential-entry',div('credential-heading',div('credential-site',el('strong',{title:secret.title||secret.origin},secret.title||secret.origin),el('small',{title:secret.origin},secret.origin)),div('credential-heading-actions',edit,panelMenu(actions))),
- div('credential-field',small(t('user')),div('credential-line',div('credential-value',secret.user||'—'),credentialIconButton('copy',t('clipboardCopy'),()=>copy(secret.user)))),
- div('credential-field',small(t('password')),div('credential-line',div('credential-value',value),toggle,credentialIconButton('copy',t('clipboardCopy'),()=>copy(secret.password)))),
- historyBox,isPanel?loginFillButton(c,x,secret,tab,trust,'compact credential-fill',ensure):null);
+ return div('credential-entry credential-list-item',div('credential-heading',div('credential-site-mark',credentialIcon('globe')),div('credential-site',el('strong',{title:secret.title||secret.origin},secret.title||secret.origin),el('small',{title:secret.origin},String(secret.origin||'').replace(/^https:\/\/(?:www\.)?/i,''))),div('credential-heading-actions',edit,panelMenu(actions))),
+ div('credential-line credential-user-line',div('credential-value',el('span',{title:t('user'),'aria-label':t('user')+': '+(secret.user||'—')},secret.user||'—')),credentialIconButton('copy',t('user')+' · '+t('clipboardCopy'),()=>copy(secret.user))),
+ div('credential-line credential-password-line',div('credential-value',value),toggle,credentialIconButton('copy',t('password')+' · '+t('clipboardCopy'),()=>copy(secret.password))),
+ div('credential-footer',historyBox,isPanel?loginFillButton(c,x,secret,tab,trust,'compact credential-fill',ensure):null));
 }
 function normalizeCredentialInput(v,previous=null){
  const url=new URL(String(v.origin||'').trim());if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS required for credentials');
