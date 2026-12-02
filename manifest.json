@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Clientora Chrome",
-  "version": "0.1.51",
-  "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
+  "name": "Clientora Lite Chrome",
+  "version": "0.1.0",
+  "description": "Clientora Lite – lokale Kundenverwaltung (Entwicklungsvorschau)",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -24,7 +24,7 @@
     "service_worker": "worker.js"
   },
   "action": {
-    "default_title": "Clientora Chrome",
+    "default_title": "Clientora Lite Chrome",
     "default_icon": "icon.png"
   },
   "icons": {
@@ -35,16 +35,10 @@
   },
   "commands": {
     "open-dashboard": {
-      "suggested_key": {
-        "default": "Alt+Shift+C"
-      },
-      "description": "Clientora öffnen"
+      "description": "Clientora Lite öffnen"
     },
     "open-client-panel": {
-      "suggested_key": {
-        "default": "Alt+Shift+P"
-      },
-      "description": "Clientora-Seitenleiste öffnen"
+      "description": "Clientora Lite-Seitenleiste öffnen"
     }
   },
   "optional_permissions": [

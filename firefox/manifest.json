@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Clientora Firefox",
-  "version": "0.1.51",
-  "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
+  "name": "Clientora Lite Firefox",
+  "version": "0.1.0",
+  "description": "Clientora Lite – lokale Kundenverwaltung (Entwicklungsvorschau)",
   "permissions": [
     "storage",
     "tabs",
@@ -32,7 +32,7 @@
     ]
   },
   "action": {
-    "default_title": "Clientora Firefox",
+    "default_title": "Clientora Lite Firefox",
     "default_icon": "icon.png"
   },
   "icons": {
@@ -40,16 +40,10 @@
   },
   "commands": {
     "open-dashboard": {
-      "suggested_key": {
-        "default": "Alt+Shift+C"
-      },
-      "description": "Clientora öffnen"
+      "description": "Clientora Lite öffnen"
     },
     "open-client-panel": {
-      "suggested_key": {
-        "default": "Alt+Shift+P"
-      },
-      "description": "Clientora-Seitenleiste öffnen"
+      "description": "Clientora Lite-Seitenleiste öffnen"
     }
   },
   "optional_permissions": [
@@ -57,13 +51,13 @@
     "privacy"
   ],
   "sidebar_action": {
-    "default_title": "Clientora Firefox",
+    "default_title": "Clientora Lite Firefox",
     "default_panel": "panel.html",
     "open_at_install": true
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "clientora@clientora.local",
+      "id": "clientora-lite@clientora.local",
       "strict_min_version": "128.0",
       "data_collection_permissions": {
         "required": [

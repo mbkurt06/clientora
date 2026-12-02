@@ -1,11 +1,11 @@
 /* Adapt the existing file API to the shared native Helper, with scoped local paths. */
 async function ffFileMessage(action,extra={}){
- const r=await browser.runtime.sendNativeMessage('com.clientora.filemanager',{action,...extra});
+ const r=await browser.runtime.sendNativeMessage('com.clientora.lite.filemanager',{action,...extra});
  if(!r?.ok){const e=Error(r?.error||'Firefox Helper unavailable');if(r?.code)e.name=r.code;throw e}
  return r.file;
 }
 class FFHandle{
- constructor(root,parts=[],kind='directory',info={}){this.rootPath=root;this.parts=parts;this.kind=kind;this.name=parts.at(-1)||'Clientora-Firefox';this.info=info}
+ constructor(root,parts=[],kind='directory',info={}){this.rootPath=root;this.parts=parts;this.kind=kind;this.name=parts.at(-1)||'Clientora-Lite-Firefox';this.info=info}
  async call(action,extra={}){return ffFileMessage(action,{root:this.rootPath,parts:this.parts,...extra})}
  async queryPermission(){try{const r=await ffFileMessage('fsRoot');return r.root===this.rootPath?'granted':'denied'}catch{return 'denied'}}
  async requestPermission(){return this.queryPermission()}
@@ -33,8 +33,8 @@ FS.get=async function(key='root'){return ffDecode(await ffGet(key))};
 FS.put=async function(v,key='root'){return ffPut(ffEncode(v),key)};
 FS.choose=async function(){
  if(!await browser.permissions.request({permissions:['nativeMessaging']}))throw Error('Native messaging permission denied');
- const config=await ffFileMessage('fsRoot'),root=new FFHandle(config.root);
- for(const name of ['Kunden','Sicherungen','Vorlagen'])await root.getDirectoryHandle(name,{create:true});
+ const config=await ffFileMessage('fsRoot');if(!/[\\/]Clientora-Lite-Firefox[\\/]?$/.test(config.root))throw Error('Select Clientora-Lite-Firefox folder');const root=new FFHandle(config.root);
+ for(const name of ['Kunden','Sicherungen'])await root.getDirectoryHandle(name,{create:true});
  await this.put(root);return root;
 };
 FS.layoutDir=async function(root,german){return root.getDirectoryHandle(german,{create:true})};
