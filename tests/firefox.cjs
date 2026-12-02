@@ -36,3 +36,13 @@ const source=fs.readFileSync(path.join(root,'firefox/firefox-workspace.js'),'utf
  }
  console.log('Chrome and Firefox: explicit cross-origin login fill, client, record, tab and permission guards PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+for(const folder of ['', 'Firefox-Erweiterung']){
+ const app=fs.readFileSync(path.join(root,folder,'app.js'),'utf8');
+ const lang=fs.readFileSync(path.join(root,folder,'i18n.js'),'utf8');
+ assert(!app.includes("b(t('fillForgetTrust')"));
+ assert(app.includes("b(t('libraryAssignGroup'),()=>siteLibraryAssignForm(null,g.id,null,true)"));
+ assert(app.includes("form(t('libraryAssignGroup'),[c?small(c.name):cf,gf,"));
+ assert(lang.includes('libraryAssignGroup:["Assign customer websites","Kunden-Webseiten zuordnen","Müşteri web sitelerini ata"]'));
+}
+console.log('Chrome and Firefox: credential menu and website assignment labels PASS');

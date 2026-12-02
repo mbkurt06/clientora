@@ -557,7 +557,7 @@ function credentialCard(c,x,secret,revision,epoch,tab=null,trust=null){
   const reveal=credentialIconButton('eye',t('vaultShowHide'),()=>{ensure();if(visible){conceal();return}visible=true;old.textContent=entry.password;reveal.replaceChildren(credentialIcon('eyeOff'));reveal.setAttribute('aria-pressed','true');timeout=setTimeout(conceal,20000)});reveal.setAttribute('aria-pressed','false');
   return div('credential-history-item',small(t('credentialPreviousPassword')+' '+(i+1)+(entry.changedAt?' · '+fmt(entry.changedAt):'')),div('credential-line',div('credential-value',old),reveal,credentialIconButton('copy',t('clipboardCopy'),()=>copy(entry.password)),b(t('restore'),()=>{startEdit(entry);toast(t('credentialHistoryDraft'))},'compact')))
  })):small(t('credentialHistoryEmpty')));
- const actions=[b(t('fillForgetTrust'),async()=>{ensure();await chrome.storage.local.remove(credentialTrustKey(c,x));await refresh();toast(t('saved'))}),b('×',async()=>{ensure();if(confirm(t('confirm'))){await mutate('remove',{cid:c.id,kind:'credentials',itemId:x.id});await chrome.storage.local.remove(credentialTrustKey(c,x))}},'danger')];
+ const actions=[b('×',async()=>{ensure();if(confirm(t('confirm'))){await mutate('remove',{cid:c.id,kind:'credentials',itemId:x.id});await chrome.storage.local.remove(credentialTrustKey(c,x))}},'danger')];
  return div('credential-entry credential-list-item',div('credential-heading',div('credential-site-mark',credentialIcon('globe')),div('credential-site',el('strong',{title:secret.title||secret.origin},secret.title||secret.origin),el('small',{title:secret.origin},String(secret.origin||'').replace(/^https:\/\/(?:www\.)?/i,''))),div('credential-heading-actions',edit,panelMenu(actions))),
  div('credential-line credential-user-line',div('credential-value',el('span',{title:t('user'),'aria-label':t('user')+': '+(secret.user||'—')},secret.user||'—')),credentialIconButton('copy',t('user')+' · '+t('clipboardCopy'),()=>copy(secret.user))),
  div('credential-line credential-password-line',div('credential-value',value),toggle,credentialIconButton('copy',t('password')+' · '+t('clipboardCopy'),()=>copy(secret.password))),
@@ -1020,7 +1020,7 @@ function siteLibraryAssignForm(c=null,gid=null,siteId=null,all=false){
  };
  select.addEventListener('change',()=>update(false));update(true);
  const cf=c?null:field('clients','text',clients[0].id,clients.map(x=>[x.id,x.name]));
- form(t('libraryAssign'),[c?small(c.name):cf,gf,row(b(t('librarySelectAll'),()=>checks.forEach(x=>x.control.checked=true)),b(t('librarySelectNone'),()=>checks.forEach(x=>x.control.checked=false))),list],async v=>{
+ form(t('libraryAssignGroup'),[c?small(c.name):cf,gf,row(b(t('librarySelectAll'),()=>checks.forEach(x=>x.control.checked=true)),b(t('librarySelectNone'),()=>checks.forEach(x=>x.control.checked=false))),list],async v=>{
  const ids=checks.filter(x=>x.control.checked).map(x=>x.id);
  if(!ids.length)throw Error(t('siteLibrarySelect'));
  const result=await mutate('siteLibraryAssign',{cid:c?.id||v.clients,gid:select.value,siteIds:ids});
