@@ -426,6 +426,15 @@ function moveClientSite(c,itemId,direction){
  const j=i+direction;if(j<0||j>=c.sites.length)return false;
  [c.sites[i],c.sites[j]]=[c.sites[j],c.sites[i]];return true;
 }
+function reorderClientSite(c,itemId,targetId,after=false){
+ if(!c||c.archived||!Array.isArray(c.sites))throw Error('Workspace mismatch');
+ const from=c.sites.findIndex(x=>x.id===itemId),to=c.sites.findIndex(x=>x.id===targetId);
+ if(from<0||to<0)throw Error('Item not found');
+ if(from===to)return false;
+ const destination=to+(after?1:0)-(from<to?1:0);
+ if(destination===from)return false;
+ const [item]=c.sites.splice(from,1);c.sites.splice(destination,0,item);return true;
+}
 function workspaceURLs(c,startupOnly=false){
  const seen=new Set(),urls=[];
  for(const item of c.sites||[]){
@@ -495,7 +504,7 @@ case 'fieldRemove':c.fields=c.fields.filter(x=>x.id!==q.fieldId);break;
 case 'open':if(globalThis.CLIENTORA_FIREFOX)return ffOpenWorkspace(c,s);throw Error('isolatedHelperRequired');
 case 'siteMove':{
  if(q.windowId!==undefined){if(!Number.isInteger(q.windowId)||!c||((globalThis.CLIENTORA_FIREFOX?await ffContext(q.windowId):(await maps())[q.windowId])!==c.id))throw Error('Workspace mismatch')}
- result=moveClientSite(c,q.itemId,q.direction);if(result)log(s,c.id,'Webseiten – Reihenfolge geändert');break;
+ result=q.targetId!==undefined?reorderClientSite(c,q.itemId,q.targetId,q.after===true):moveClientSite(c,q.itemId,q.direction);if(result)log(s,c.id,'Webseiten – Reihenfolge geändert');break;
 }
 case 'panelOpenSite':return panelOpenSavedSite(c,q.windowId,q.itemId);
 case 'openSavedSite':if(globalThis.CLIENTORA_FIREFOX)return ffOpenWorkspace(c,s,q.itemId);throw Error('isolatedHelperRequired');
