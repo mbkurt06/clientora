@@ -219,3 +219,26 @@ body:not(.panel) .compact-file-name small{flex:0 0 auto;white-space:nowrap}
 .panel .document-navigation-tools>.document-file-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .panel .document-navigation-tools>.document-file-toolbar .document-action{flex-direction:column;padding:7px 3px}
 @media(max-width:650px){.document-status-grid{grid-template-columns:minmax(0,1fr)}body:not(.panel) .compact-file-name{display:block}body:not(.panel) .compact-file-name small{white-space:normal}}
+
+/* Unified settings list: compact aligned controls, expandable trash. */
+.settings-list{max-width:900px;margin-inline:auto;padding:8px 18px}
+.settings-list-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);min-width:0}
+.settings-list-icon,.settings-trash summary>svg{color:var(--accent);display:flex;align-items:center;justify-content:center}
+.settings-list-title{min-width:0;display:grid;gap:3px}
+.settings-list-title strong{font-size:14px}
+.settings-list-title small,.settings-list-detail small{display:block;font-size:12px;line-height:1.4}
+.settings-list-control{display:flex;justify-content:flex-end;align-items:center;min-width:0}
+.settings-list-control select{min-width:155px;width:auto;padding:6px 9px}
+.settings-list-control button{padding:7px 10px}
+.settings-list-buttons{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.settings-list-control input.settings-switch{appearance:none;display:block;width:40px;height:23px;border:0;border-radius:20px;background:var(--line);position:relative;padding:0;margin:0;cursor:pointer}
+.settings-switch:checked{background:#4f46e5!important}
+.settings-switch:before{content:'';position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .12s}
+.settings-switch:checked:before{transform:translateX(17px)}
+.settings-switch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.settings-trash summary{display:flex;gap:12px;align-items:center;cursor:pointer;padding:13px 0;list-style:none}
+.settings-trash summary::-webkit-details-marker{display:none}
+.settings-trash-chevron{font-size:20px;color:var(--muted)}
+.settings-trash[open] .settings-trash-chevron{transform:rotate(90deg)}
+.settings-trash-items{padding:0 0 10px 36px}
+@media(max-width:500px){.settings-list{padding:5px 12px}.settings-list-row{grid-template-columns:20px minmax(0,1fr) auto;gap:7px}.settings-list-control select{min-width:90px;max-width:120px}.settings-list-control button{white-space:normal;max-width:135px}.settings-list-buttons{max-width:135px}}
