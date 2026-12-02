@@ -478,7 +478,7 @@ case 'settings':{
  if((Object.hasOwn(q.patch,'lang')||Object.hasOwn(q.patch,'viewMode'))&&chrome.contextMenus.removeAll)updateMenus(s.settings.lang,s.settings.viewMode);break;
 }
 case 'vaultLocal':if(!s.vault)await switchVaultMode(s,'local');result=s.vault;break;
-case 'vaultMode':{if(q.revision!==Vault.revisionOf(s.vault))throw Error('vaultChanged');await switchVaultMode(s,q.mode,q.oldPassword,q.newPassword);result=true;break}
+case 'vaultMode':{if(q.mode!=='local')throw Error('Invalid vault mode');if(q.revision!==Vault.revisionOf(s.vault))throw Error('vaultChanged');await switchVaultMode(s,'local',q.oldPassword);result=true;break}
 case 'siteGroupCreate':case 'siteGroupRename':case 'siteGroupDelete':case 'siteLibraryAdd':case 'siteLibraryEdit':case 'siteLibraryRemove':case 'siteLibraryAssign':{result=siteLibraryOperation(s,q);break}
 case 'template':{const t=normalizeTemplate({id:id(),name:requiredText(q.item.name,100)});for(const kind of ['fields','tasks','documents','sites','folders','notes','events','reminders'])for(const x of q.item[kind]||[])addTemplateEntry(t,kind,kind==='folders'?{name:x}:kind==='tasks'||kind==='documents'?(typeof x==='string'?{title:x}:x):kind==='sites'?(typeof x==='string'?{url:x,title:x}:x):x);s.templates.push(t);result=t;break}
 case 'templateApply':{for(const t of templateTargets(s,q.tids,q.tid)){applyTemplate(c,t,q.scope||'all',q.baseDate);log(s,c.id,'Vorlage angewendet: '+t.name+(q.scope&&q.scope!=='all'?' – '+({fields:'Kundeninformationen',tasks:'Aufgaben',documents:'Unterlagen-Checkliste',sites:'Webseiten',files:'Dokumente',notes:'Notizen',events:'Termine',reminders:'Erinnerungen'}[q.scope]||q.scope):''));}result=c;break}
