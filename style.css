@@ -289,3 +289,9 @@ body:not(.panel) .compact-file-name small{flex:0 0 auto;white-space:nowrap}
 .panel-custom-field-text{flex:1;min-width:0;display:grid;gap:1px;overflow-wrap:anywhere;white-space:pre-wrap}
 .panel-custom-field-text small{font-size:11px}
 .panel-custom-field>.credential-icon{flex:0 0 30px;width:30px;height:30px;padding:4px}
+
+/* Customer name is the only management link in the fixed sidebar heading. */
+.panel .panel-fixed .panel-customer-name{margin:0;min-width:0}
+.panel .panel-customer-name>button{display:block;text-align:left;width:100%;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;padding:0;overflow-wrap:anywhere;white-space:normal}
+.panel .panel-customer-name>button:hover{text-decoration:underline;color:var(--accent)}
+.panel .panel-customer-name>button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}

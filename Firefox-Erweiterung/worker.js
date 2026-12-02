@@ -204,7 +204,7 @@ function actOperate(s,c,q){
 const BASE={clients:[],next:1,settings:{viewMode:'lite',lang:'de',theme:'auto',clockMode:'berlin',detail:'newTab',panel:true,autoBackupEnabled:true,panelEdge:false,customerReports:true,downloads:'auto',relative:false,dashboardView:'today',notificationsEnabled:false,notifyAppointments:true,notifyTasks:true,notifyStandalone:true,backgroundNotifications:false},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
 let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
-async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=actInit(s);if(s.settings.viewMode!=='lite'||s.settings.detail!=='newTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='newTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
+async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=actInit(s);if(s.settings.viewMode!=='lite'||s.settings.detail!=='newTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='newTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(!s.demoTasksReduced){reduceDemoOpenTasks(s);s.demoTasksReduced=true;changed=true}if(changed)await save(s);return s}
 async function maps(){if(globalThis.CLIENTORA_FIREFOX)return ffWindowContexts();return (await chrome.storage.session.get('windows')).windows||{}}
 async function save(s,syncOnly=false){
  setClientClock(s.settings.clockMode);ensureClientColors(s.clients);
@@ -301,6 +301,22 @@ function getTemplate(s,tid){const t=s.templates.find(x=>x.id===tid);if(!t)throw 
 function templateTargets(s,tids,legacy,optional=false){const values=tids===undefined?(legacy?[legacy]:[]):tids;if(!Array.isArray(values)||values.length>1000||values.some(x=>typeof x!=='string'||!x))throw Error('templateSelectRequired');const ids=[...new Set(values)];if(!optional&&!ids.length)throw Error('templateSelectRequired');return ids.map(tid=>getTemplate(s,tid))}
 
 
+/* Reduce only original, unchanged sample tasks. Real customer tasks are never touched. */
+function reduceDemoOpenTasks(s,now=Date.now()){
+ const plans={
+  'Michael Weber':[['Leistungsbescheid prüfen','todo'],['Kunden anrufen','todo']],
+  'Julia Schneider':[['Antragsformular ausfüllen','waiting'],['Vermieterbescheinigung anfordern','todo'],['Bei der Behörde nachfragen','todo']],
+  'Thomas Fischer':[['Versicherungsnachweis sammeln','waiting'],['Bearbeitungsstand prüfen','todo'],['Termin bestätigen','todo']],
+  'Anna Hoffmann':[['Entwurf der Steuererklärung vorbereiten','todo'],['Unterlagen mit dem Kunden besprechen','todo']]
+ };
+ for(const c of s.clients||[]){
+  if(c.demo!==true||c.archived||!c.demoSubject||!Object.hasOwn(plans,c.name))continue;
+  for(const [title,status] of plans[c.name]){
+   const x=(c.tasks||[]).find(x=>x.title===title&&x.description==='DEMO — '+c.demoSubject&&x.status===status&&!x.completed&&x.created<=c.created&&x.created>=c.created-4);
+   if(x){x.status='done';x.completed=now}
+  }
+ }
+}
 function seedDemo(s){
  const cases=[
  ['Michael Weber','Jobcenter','progress','#4f46e5','Bürgergeld Weiterbewilligung','Rücksprache mit dem Jobcenter',
@@ -325,7 +341,7 @@ function seedDemo(s){
  const number=s.next++,c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:'demo'+(i+1)+'@example.invalid',phone:'',street:'DEMO Musterstraße '+(i+1),postalCode:'00000',city:'DEMO Musterstadt',country:'Deutschland',status,tags:'DEMO, '+tag,info:'DEMO / TEST — Fiktive Beispieldaten. '+subject+'. Keine echte Person und kein echtes Konto.',favorite:i===0,archived:false,demo:true,demoSubject:subject,color,tasks:tasks.map((title,j)=>item({title,description:'DEMO — '+subject,status:j===0||i===4&&j<4?'done':j===1?'progress':j===2?'waiting':'todo',priority:j===2?'high':'normal',due:day(j===0?-3:j===1?-1:j===2?0:j===3?i+1:7),completed:j===0||i===4&&j<4?now:null})),notes:[item({title:'Erstberatung',description:'DEMO — '+subject+'. Erste Angaben wurden aufgenommen. Vor einer Einreichung alle Anforderungen prüfen.'}),item({title:'Verlaufsnotiz',description:'DEMO — '+tasks[2]+'. Es wurde kein echter Antrag gestellt.'}),item({title:'Unterlagen-Checkliste',description:'DEMO — Beispieldateien stehen nach Auswahl des Speicherordners im Kundenordner bereit.'})],events:[item({title:appointment,description:'DEMO — Simulierter Termin, keine echte Buchung.',due:day(i===0?0:i,9+i)}),item({title:'Unterlagen prüfen',description:'DEMO — Simulierte Wiedervorlage.',due:day(i+7,14)})],reminders:[item({title:'DEMO — '+tasks[4],description:'Beispielerinnerung, keine echte Handlung erforderlich.',due:day(i+1,11),before:15,repeat:'none',done:false,fired:false}),item({title:'DEMO — Wöchentliche Vorgangsprüfung',description:'Beispiel für eine wiederkehrende Erinnerung.',due:day(i+7,15),before:0,repeat:'weekly',done:false,fired:false})],sites:sites.map(([title,url])=>item({title,url})),credentials:[],lastTabs:[],folders:[],created:now+i};
  normalizeClient(c);for(const x of s.defaultFields||[])appendField(c.fields,x,true);s.clients.push(c);log(s,c.id,'Demokunde erstellt');
  }
- return true;
+ reduceDemoOpenTasks(s,now);return true;
 }
 
 function nextDate(r){return clockRepeat(r.due,r.repeat)}
