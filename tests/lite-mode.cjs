@@ -5,9 +5,9 @@ const code=a.slice(a.indexOf('/* Lite view helpers'),a.indexOf('/* Shared custom
 const ctx=vm.createContext({data:{settings:{viewMode:'lite'}},page:'calendar',section:'notes',filter:'overdue',path:[],t:x=>x});
 vm.runInContext(code,ctx);
 assert.equal(vm.runInContext('liteMode()',ctx),true);
-assert.equal(vm.runInContext('litePages().join(",")',ctx),'dashboard,clients,tasks,siteLibrary,settings');
+assert.equal(vm.runInContext('litePages().join(",")',ctx),'clients,tasks,siteLibrary,settings');
 assert.equal(vm.runInContext('liteSections().join(",")',ctx),'customerInfo,files,tasks,sites,credentials');
-vm.runInContext('normalizeLiteRoute()',ctx);assert.equal(ctx.page,'dashboard');assert.equal(ctx.section,'customerInfo');assert.equal(ctx.filter,'all');
+vm.runInContext('normalizeLiteRoute()',ctx);assert.equal(ctx.page,'clients');assert.equal(ctx.section,'customerInfo');assert.equal(ctx.filter,'all');
 vm.runInContext("page='documentStatus';section='documents';filter='review';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'documentStatus');assert.equal(ctx.section,'files');assert.equal(ctx.filter,'all');assert.equal(ctx.path.join(','),'Dokumente');assert.equal(vm.runInContext("customerSectionLabel('documents')",ctx),'liteDocuments');
 vm.runInContext("path=[];normalizeLiteRoute()",ctx);assert.equal(ctx.path.length,0,'File manager root remains reachable');
 assert(a.includes('return [details,fileView(c)]'));assert(a.includes("!liteDocumentClosed.has(c.id)?{open:''}"));assert(a.includes("section==='files'?(liteMode()?liteDocumentsView(c):fileView(c))"));assert(a.includes('function liteDashboard()'));assert(a.includes('if(liteMode())return liteDashboard()'));
@@ -33,3 +33,5 @@ assert(a.includes("if(globalThis.CLIENTORA_FIREFOX&&!isPanel)document.addEventLi
 
 // Firefox must request native sidebar opening before any asynchronous work.
 (async()=>{const src=w.slice(w.indexOf('function firefoxPanelGesture('),w.indexOf('chrome.action.onClicked.addListener(tab=>panelAction'));const calls=[];const browser={sidebarAction:{open:()=>{calls.push('sidebar');return Promise.resolve()},close:()=>{calls.push('close');return Promise.resolve()}}};const fn=new Function('globalThis','urlOK','browser','openDashboard','panelCustomerTab','console',src+'\nreturn panelAction')({CLIENTORA_FIREFOX:true},u=>/^https?:/.test(u),browser,()=>{calls.push('dashboard');return Promise.resolve()},()=>{throw Error('Must not await lookup before Firefox gesture')},console);const tab={url:'https://example.com',cookieStoreId:'firefox-container-1'};const opening=fn(tab);assert.deepEqual(calls,['sidebar']);await opening;calls.length=0;await fn({url:'moz-extension://abc/index.html',cookieStoreId:'firefox-container-1'});assert.deepEqual(calls,['close','dashboard']);calls.length=0;await fn({url:'https://example.com',cookieStoreId:'firefox-default'});assert.deepEqual(calls,['close','dashboard']);calls.length=0;browser.sidebarAction.open=()=>{calls.push('sidebar');return Promise.reject(Error('gesture unavailable'))};await fn(tab);assert.deepEqual(calls,['sidebar'],'No dashboard fallback from a customer web tab');console.log('PASS: Firefox toolbar gesture opens sidebar directly; management retains dashboard routing')})().catch(e=>{console.error(e);process.exitCode=1});
+
+vm.runInContext("data.settings.viewMode='lite';page='dashboard';filter='all';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'clients');assert(a.includes("else if(page==='clients')content=liteMode()?liteDashboard():"));assert(a.includes("return [h(t('clients'),'h1'),metrics,clientsList()]"));
