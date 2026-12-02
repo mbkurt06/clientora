@@ -17,5 +17,5 @@ assert.equal(iso(b.clockRepeat(b.clockInput('2026-10-24T09:00'),'daily')),'2026-
 assert.equal(b.clockDayKey(Date.parse('2026-12-01T23:30:00Z')),'2026-12-02');
 assert.equal(+b.clockAddDays(b.clockDayStart(Date.parse('2026-03-29T12:00Z')),1)- +b.clockDayStart(Date.parse('2026-03-29T12:00Z')),23*3600000);
 b.setClientClock('local');assert.equal(b.clientTimeZone(),new Intl.DateTimeFormat().resolvedOptions().timeZone);assert.equal(b.clockInput('2026-01-15T09:00'),+new Date(2026,0,15,9));
-assert(!a.includes('datetime(x.due||Date.now()+3600000)'));assert(a.includes("choiceSetting('clockMode'"));
+assert(!a.includes('datetime(x.due||Date.now()+3600000)'));assert(!a.includes("choiceSetting('clockMode'"));assert(a.includes("setClientClock(data.settings.clockMode)"));
 console.log('PASS: Berlin winter/summer time, DST gap/fold, recurring reminders, day boundaries, computer clock');

@@ -51,7 +51,7 @@ function taskRouteHash(cid,taskId){return '#task:'+encodeURIComponent(cid)+':'+e
 function parseTaskRoute(hash){const m=/^task:([^:]+):([^:]+)$/.exec(hash.replace(/^#/,''));if(!m)return null;try{return {cid:decodeURIComponent(m[1]),taskId:decodeURIComponent(m[2])}}catch{return null}}
 function openCustomerTask(c,x){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+taskRouteHash(c.id,x.id)})}
 function dashboardRoute(){taskFocus=parseTaskRoute(location.hash);taskFocusPending=!!taskFocus;if(taskFocus){section='tasks';filter='all';path=[];return taskFocus.cid}const hash=decodeURIComponent(location.hash.slice(1));section=hash.startsWith('reminder:')?'reminders':'general';return (section==='reminders'?hash.slice(9):hash)||null}
-function navigate(p){taskFocus=null;taskFocusPending=false;page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id,newTab=false){if(newTab){chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#'+id});return}taskFocus=null;taskFocusPending=false;cid=id;section=liteMode()?'customerInfo':'general';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
+function navigate(p){taskFocus=null;taskFocusPending=false;page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id,newTab=false){if(newTab){chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#'+id});return}taskFocus=null;taskFocusPending=false;cid=id;section='customerInfo';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
 let refreshGeneration=0;
 async function refresh(){const generation=++refreshGeneration,next=await api('get');if(!next.vault)next.vault=await api('vaultLocal');if(generation!==refreshGeneration)return;await Vault.sync(next.vault);if(generation!==refreshGeneration)return;data=next;setLang(data.settings.lang);setClientClock(data.settings.clockMode);document.documentElement.dataset.theme=data.settings.theme==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):data.settings.theme;render()}
 /* Clientora date/time picker: shared by Chrome and Firefox, never uses a native date control. */
@@ -225,7 +225,7 @@ function documentMetricButtons(clients,onOpen){
  return ['outstanding','review'].map(k=>el('button',{type:'button',class:'metric doc-metric doc-'+k,onclick:()=>onOpen(k)},div('number',String(counts[k])),small(t(k==='outstanding'?'docOutstanding':'docReview'))));
 }
 function openDocumentDashboard(mode='all'){navigate('documentStatus');filter=mode;render()}
-function openCustomerDocuments(c){if(cid!==c.id)detail(c.id);if(typeof liteMode==='function'&&liteMode()){liteDocumentClosed.delete(c.id);if(section!=='files')path=['Dokumente'];section='files';filter='all';render();document.getElementById('lite-document-status')?.scrollIntoView({block:'nearest'});return}section='documents';filter='all';render()}
+function openCustomerDocuments(c){if(cid!==c.id)detail(c.id);liteDocumentClosed.delete(c.id);if(section!=='files')path=['Dokumente'];section='files';filter='all';render();document.getElementById('lite-document-status')?.scrollIntoView({block:'nearest'})}
 function documentDashboard(){
  const cs=active(),groups=documentGroups(cs,filter),labels={all:'all',outstanding:'docOutstanding',review:'docReview',verified:'verified'};
  const select=el('select',{'aria-label':t('filter'),onchange:e=>{filter=e.target.value;render()}},...Object.keys(labels).map(k=>el('option',{value:k},t(labels[k]))));select.value=Object.hasOwn(labels,filter)?filter:'all';
@@ -239,7 +239,7 @@ function liteDashboard(){const cs=active(),tasks=cs.flatMap(c=>openItems(c,'task
 function liteMode(){return true}
 function litePages(){return ['clients','tasks','siteLibrary','settings']}
 function liteSections(){return ['customerInfo','files','tasks','sites','credentials']}
-function customerSectionLabel(k){return t(liteMode()&&k==='customerInfo'?'customerInfo':liteMode()&&k==='credentials'?'litePasswords':liteMode()&&k==='documents'?'liteDocuments':k)}
+function customerSectionLabel(k){return t(k==='credentials'?'litePasswords':k==='documents'?'liteDocuments':k)}
 function normalizeLiteRoute(){if(!litePages().includes(page)&&page!=='documentStatus'){page='clients';filter='all'}if(section==='documents'){section='files';path=['Dokumente'];filter='all'}if(!liteSections().includes(section)){section='customerInfo';filter='all'}if(filter==='progress'||filter==='waiting')filter='all'}
 /* Shared customer heading, actions and metrics across all full-page sections. */
 function selectCustomerSection(k){taskFocus=null;taskFocusPending=false;section=k;filter='all';if(k==='files')path=['Dokumente'];render()}

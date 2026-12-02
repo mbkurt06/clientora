@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clientora Chrome",
-  "version": "0.1.91",
+  "version": "0.1.92",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -11,13 +11,11 @@
     "alarms",
     "downloads",
     "contextMenus",
-    "scripting",
-    "identity"
+    "scripting"
   ],
   "optional_host_permissions": [
     "https://*/*",
-    "http://*/*",
-    "https://www.googleapis.com/*"
+    "http://*/*"
   ],
   "background": {
     "service_worker": "worker.js"

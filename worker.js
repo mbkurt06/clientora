@@ -41,7 +41,7 @@ function clockRepeat(value,repeat){
  return clockResolve(d,true);
 }
 /* End shared civil clock. */
-if(typeof importScripts==='function')importScripts('files.js','google-calendar.js','vault.js');
+if(typeof importScripts==='function')importScripts('files.js','vault.js');
 /* Clientora customer container colors: stable, shared palette. */
 const CLIENT_COLORS=Object.freeze({"blue":"#37adff","orange":"#ff9f00","turquoise":"#00c79a","purple":"#af51f5","green":"#51cd00","red":"#ff613d","pink":"#ff4bda","yellow":"#ffcb00"});
 function validClientColor(color){return typeof color==='string'&&Object.hasOwn(CLIENT_COLORS,color)}
@@ -66,145 +66,12 @@ function ensureClientColors(clients){
  return changed;
 }
 /* End Clientora customer container colors. */
-/* Activity records: customer-scoped, versioned schema snapshots, explicit import. */
-const ACT_FIELD_TYPES=['text','textarea','date','time','number','url','email','select','checkbox','file'];
-const ACT_ID=/^[a-zA-Z0-9_-]{1,80}$/;
-const ACT_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function actFail(k='actInvalid'){throw Error(k)}
-function actText(v,max=2000){if(typeof v!=='string'||v.length>max)actFail();return v.trim()}
-function actObject(v){return v&&typeof v==='object'&&!Array.isArray(v)}
-function actTypeName(type){return type.label||type.id}
-function actDefaults(){
- const field=(id,label,kind='text',required=false,options=[])=>({id,label,kind,required,options});
- const channel=()=>field('channel','Kontaktweg','select',false,['E-Mail','Online','Telefon','Persönlich','Post']);
- const outcome=()=>field('outcome','Ergebnis','select',false,['Offen','Gesendet','Bestätigt','Einladung','Zusage','Absage','Erledigt']);
- const link=()=>field('link','Webseite','url');
- const person=()=>field('person','Ansprechpartner');
- const type=(id,label,fields)=>({id,label,fields,archived:false,version:1});
- return [
- type('job','Bewerbung',[field('employer','Unternehmen','text',true),field('position','Stellenbezeichnung','text',true),person(),channel(),link(),outcome()]),
- type('housing','Wohnungsbewerbung',[field('provider','Anbieter','text',true),field('address','Adresse'),field('rent','Warmmiete (€)','number'),field('rooms','Zimmer','number'),person(),channel(),link(),outcome()]),
- type('email','E-Mail',[field('recipient','Empfänger','text',true),field('email','E-Mail-Adresse','email'),field('message','Nachricht','textarea'),outcome()]),
- type('call','Telefonat',[field('recipient','Gesprächspartner','text',true),field('phone','Telefon'),field('result','Gesprächsergebnis','textarea')]),
- type('authority','Behördenkontakt',[field('office','Behörde','text',true),person(),channel(),field('reference','Aktenzeichen'),outcome()]),
- type('request','Antrag',[field('recipient','Empfänger','text',true),field('reference','Aktenzeichen'),channel(),outcome()]),
- type('other','Sonstiges',[field('recipient','Empfänger'),channel(),outcome()])
- ];
-}
-function actInit(s){
- let changed=false;
- if(!Array.isArray(s.activityTypes)){s.activityTypes=actDefaults();changed=true}
- for(const c of s.clients||[])if(!Array.isArray(c.activities)){c.activities=[];changed=true}
- return changed;
-}
-function actGetType(s,typeId){const t=s.activityTypes.find(t=>t.id===typeId);if(!t)actFail('actTypeMissing');return t}
-function actTypeSave(s,input){
- if(!actObject(input)||!Array.isArray(input.fields)||input.fields.length>50)actFail();
- const existing=input.id?s.activityTypes.find(t=>t.id===input.id):null;
- if(input.id&&!existing)actFail('actTypeMissing');
- if(existing&&input.version!==existing.version)actFail('actConflict');
- const label=actText(input.label,100);if(!label)actFail('actRequired');
- if(s.activityTypes.some(t=>t!==existing&&t.label.toLocaleLowerCase()===label.toLocaleLowerCase()))actFail('actDuplicateType');
- if(!existing&&s.activityTypes.length>=100)actFail('actLimit');
- const seen=new Set(),labels=new Set();
- const fields=input.fields.map(f=>{
-  if(!actObject(f)||!ACT_FIELD_TYPES.includes(f.kind))actFail();
-  const fid=f.id||id(),label=actText(f.label,100);
-  if(!ACT_ID.test(fid)||seen.has(fid)||!label||labels.has(label.toLocaleLowerCase()))actFail();
-  const old=existing?.fields.find(x=>x.id===fid);
-  if(f.id&&!old)actFail();
-  if(old&&old.kind!==f.kind)actFail('actFieldTypeLocked');
-  seen.add(fid);labels.add(label.toLocaleLowerCase());
-  let options=[];
-  if(f.kind==='select'){if(!Array.isArray(f.options)||f.options.length>50)actFail();options=[...new Set(f.options.map(x=>actText(x,100)).filter(Boolean))];if(!options.length)actFail('actRequired')}
-  return {id:fid,label,kind:f.kind,required:f.required===true,options};
- });
- const next={id:existing?.id||id(),label,fields,archived:existing?.archived||false,version:(existing?.version||0)+1};
- if(existing)s.activityTypes[s.activityTypes.indexOf(existing)]=next;else s.activityTypes.push(next);
- return next;
-}
-function actAttachmentNames(v){
- if(!Array.isArray(v)||v.length>30)actFail();
- return [...new Set(v.map(name=>{if(typeof name!=='string'||!validName(name))actFail();return name}))];
-}
-function actFieldValue(f,v,importing=false){
- if(v===undefined||v===null||v===''){if(f.required&&!(importing&&f.kind==='file'))actFail('actRequired');return null}
- if(f.kind==='file'){if(importing)actFail('actImportFiles');const files=actAttachmentNames(v);if(f.required&&!files.length)actFail('actRequired');return files}
- if(f.kind==='checkbox'){if(typeof v!=='boolean')actFail();return v}
- if(f.kind==='number'){if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1e12)actFail();return v}
- const str=actText(v,f.kind==='textarea'?20000:2000);if(!str&&f.required)actFail('actRequired');
- if(f.kind==='select'&&!f.options.includes(str))actFail('actOption');
- if(f.kind==='date'){if(!/^\d{4}-\d{2}-\d{2}$/.test(str))actFail();const d=new Date(str+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==str)actFail()}
- if(f.kind==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(str))actFail();
- if(f.kind==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str))actFail();
- if(f.kind==='url'){let u;try{u=new URL(str)}catch{actFail()}if(!['http:','https:'].includes(u.protocol)||u.username||u.password)actFail()}
- return str;
-}
-function actBuild(s,c,input,old=null,importing=false){
- if(!actObject(input)||!actObject(input.values))actFail();
- const type=old?old.schema:actGetType(s,input.typeId);
- if(!old&&(type.archived||input.schemaVersion!==type.version))actFail('actConflict');
- if(old&&(input.typeId!==old.typeId||input.revision!==old.revision))actFail('actConflict');
- const title=actText(input.title,250);if(!title)actFail('actRequired');
- const dateOnly=typeof input.at==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.at)?input.at:null;
- const at=dateOnly?clockInput(dateOnly+'T00:00'):typeof input.at==='number'&&!importing?input.at:typeof input.at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.at)?clockInput(input.at,old?.at):NaN;
- if(!Number.isSafeInteger(at)||at< -2208988800000||at>4102444800000)actFail('actDate');
- if(Object.keys(input.values).some(k=>!type.fields.some(f=>f.id===k)))actFail('actUnknownField');
- const values=Object.fromEntries(type.fields.map(f=>[f.id,actFieldValue(f,input.values[f.id],importing)]));
- const sourceUrl=input.sourceUrl?actFieldValue({kind:'url',required:false},input.sourceUrl):'';
- const attachments=importing?[]:actAttachmentNames(input.attachments||[]);
- if(importing&&input.attachments)actFail('actImportFiles');
- const rid=old?.id||input.id||id();if(!ACT_UUID.test(rid))actFail();
- const now=Date.now();
- return {id:rid,typeId:type.id,schema:structuredClone(type),title,at,dateOnly,sourceUrl,values,notes:actText(input.notes||'',20000),attachments,source:old?.source||(importing?'import':input.source==='tab'?'tab':'manual'),archived:old?.archived||false,created:old?.created||now,updated:now,revision:(old?.revision||0)+1};
-}
-function actKey(r){return JSON.stringify([r.typeId,r.title.trim().toLocaleLowerCase(),r.dateOnly||r.at,Object.entries(r.values).filter(([,v])=>v!==null&&v!=='').sort(([a],[b])=>a.localeCompare(b)),r.notes])}
-function actImportPlan(s,c,packet){
- if(!actObject(packet)||packet.format!=='clientora.activities.v1'||!Array.isArray(packet.records)||!packet.records.length||packet.records.length>200||JSON.stringify(packet).length>2000000)actFail('actImportInvalid');
- if(Object.keys(packet).some(k=>!['format','records'].includes(k)))actFail('actImportInvalid');
- const seen=new Set((c.activities||[]).map(actKey));
- const rows=packet.records.map((item,index)=>{
-  try{
-   if(!actObject(item)||Object.keys(item).some(k=>!['typeId','schemaVersion','title','at','sourceUrl','values','notes'].includes(k)))actFail('actImportInvalid');
-   const record=actBuild(s,c,item,null,true),key=actKey(record),duplicate=seen.has(key);seen.add(key);
-   return {index,record,duplicate};
-  }catch(e){return {index,error:e.message}}
- });
- return rows;
-}
-function actOperate(s,c,q){
- if(q.type==='actTypeSave')return actTypeSave(s,q.item);
- if(q.type==='actTypeArchive'){const type=actGetType(s,q.typeId);if(q.version!==type.version)actFail('actConflict');type.archived=q.archived===true;type.version++;return true}
- if(!c||c.archived)actFail('actCustomerArchived');
- if(q.type==='actPreviewImport'||q.type==='actImport'){
-  const rows=actImportPlan(s,c,q.packet);
-  if(q.type==='actPreviewImport')return rows;
-  if(rows.some(r=>r.error))actFail('actImportInvalid');
-  const added=rows.filter(r=>!r.duplicate).map(r=>r.record);
-  if(c.activities.length+added.length>10000)actFail('actLimit');
-  c.activities.unshift(...added);if(added.length)log(s,c.id,'Aktivitäten – importiert: '+added.length);return {added:added.length,duplicates:rows.length-added.length};
- }
- if(q.type==='actSave'){
-  const old=q.item?.id?c.activities.find(r=>r.id===q.item.id):null;
-  if(q.item?.revision&&!old)actFail('actConflict');
-  if(old?.archived)actFail('actConflict');
-  if(!old&&c.activities.length>=10000)actFail('actLimit');
-  if(old&&q.item.revision!==old.revision)actFail('actConflict');
-  const next=actBuild(s,c,q.item,old);if(old)c.activities[c.activities.indexOf(old)]=next;else c.activities.unshift(next);
-  log(s,c.id,'Aktivität – '+(old?'geändert: ':'hinzugefügt: ')+next.title.slice(0,200));return next;
- }
- if(q.type==='actArchive'){
-  const record=c.activities.find(r=>r.id===q.recordId);if(!record)actFail('actConflict');
-  record.archived=q.archived===true;record.revision++;record.updated=Date.now();log(s,c.id,'Aktivität – '+(record.archived?'archiviert: ':'reaktiviert: ')+record.title.slice(0,200));return true;
- }
- actFail();
-}
-/* End activity records. */
+
 
 const BASE={clients:[],next:1,settings:{viewMode:'lite',lang:'de',theme:'auto',clockMode:'berlin',detail:'newTab',panel:true,autoBackupEnabled:true,panelEdge:false,customerReports:true,downloads:'auto',relative:false,dashboardView:'today',notificationsEnabled:false,notifyAppointments:true,notifyTasks:true,notifyStandalone:true,backgroundNotifications:false},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
 let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
-async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=actInit(s);if(s.settings.viewMode!=='lite'||s.settings.detail!=='newTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='newTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)||typeof c.firstName!=='string'||typeof c.lastName!=='string'||!Array.isArray(c.emails)||!Array.isArray(c.phones)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(!s.demoTasksReduced){reduceDemoOpenTasks(s);s.demoTasksReduced=true;changed=true}if(changed)await save(s);return s}
+async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(s.settings.viewMode!=='lite'||s.settings.detail!=='newTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='newTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)||typeof c.firstName!=='string'||typeof c.lastName!=='string'||!Array.isArray(c.emails)||!Array.isArray(c.phones)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(!s.demoTasksReduced){reduceDemoOpenTasks(s);s.demoTasksReduced=true;changed=true}if(changed)await save(s);return s}
 async function maps(){if(globalThis.CLIENTORA_FIREFOX)return ffWindowContexts();return (await chrome.storage.session.get('windows')).windows||{}}
 async function save(s){
  setClientClock(s.settings.clockMode);ensureClientColors(s.clients);
@@ -229,7 +96,6 @@ const norm=v=>String(v||'').trim().normalize('NFKC').toLowerCase();
 const requiredText=(v,max=300)=>{const t=String(v||'').trim();if(!t||t.length>max)throw Error('Invalid name or title');return t};
 function fieldDef(x){return {label:requiredText(x.label,100),type:fieldTypes.includes(x.type)?x.type:'text'}}
 function appendField(a,x,withValue=false){const d=fieldDef(x);let old=a.find(y=>norm(y.label)===norm(d.label));if(!old){old={id:id(),...d,...(withValue?{value:''}:{})};a.push(old)}return old}
-function normalizeTemplate(t){return {...t,fields:Array.isArray(t.fields)?t.fields:[],tasks:Array.isArray(t.tasks)?t.tasks.map(x=>typeof x==='string'?{title:x}:x):[],sites:Array.isArray(t.sites)?t.sites.map(x=>typeof x==='string'?{title:x,url:x}:x):[],documents:Array.isArray(t.documents)?t.documents:[],folders:Array.isArray(t.folders)?t.folders:[],assets:Array.isArray(t.assets)?t.assets:[],notes:Array.isArray(t.notes)?t.notes:[],events:Array.isArray(t.events)?t.events:[],reminders:Array.isArray(t.reminders)?t.reminders:[]}}
 /* Keep legacy primary fields for existing integrations and backup compatibility. */
 function splitClientName(name){const parts=String(name??'').trim().split(/\s+/).filter(Boolean);return parts.length>1?[parts.slice(0,-1).join(' '),parts.at(-1)]:[parts[0]||'','']}
 function contactValues(value){return [...new Set((Array.isArray(value)?value:[value]).map(x=>String(x??'').trim()).filter(Boolean))]}
@@ -253,64 +119,16 @@ function applyClientContactPatch(c,p){
 }
 function normalizeClient(c){normalizeClientContacts(c);c.activities=Array.isArray(c.activities)?c.activities:[];c.fields=Array.isArray(c.fields)?c.fields:[];c.documents=Array.isArray(c.documents)?c.documents:[];c.templateIds=Array.isArray(c.templateIds)?c.templateIds:[];if(!c.templateSections||typeof c.templateSections!=='object'||Array.isArray(c.templateSections))c.templateSections=Object.fromEntries(c.templateIds.map(id=>[id,['fields','tasks','documents','sites','files']]));c.templateAssets=Array.isArray(c.templateAssets)?c.templateAssets:[];c.folders=Array.isArray(c.folders)?c.folders:[];return c}
 const uiText=(l,en,de,tr)=>{if(l==='auto')l=(chrome.i18n?.getUILanguage?.()||'de').slice(0,2);return l==='en'?en:l==='tr'?tr:de};
-function builtInTemplates(language='de'){const T=(en,de,tr)=>language==='en'?en:language==='tr'?tr:de;
-const make=(id,name,fields,documents,sites,tasks,folders)=>normalizeTemplate({id,name,fields:fields.map(([label,type])=>({label,type})),documents:documents.map(title=>({title})),sites:sites.map(([title,url])=>({title,url})),tasks:tasks.map(title=>({title})),folders,assets:[]});
-return [
-make('preset-jobcenter',T('Jobcenter / benefits','Jobcenter / Bürgergeld','Jobcenter / sosyal yardım'),[[T('Client reference number','Kundennummer','Müşteri numarası'),'text'],[T('BG number','BG-Nummer','BG numarası'),'text']], [T('Identity document','Ausweisdokument','Kimlik belgesi'),T('Rental contract','Mietvertrag','Kira sözleşmesi'),T('Income evidence','Einkommensnachweise','Gelir belgeleri'),T('Bank statements','Kontoauszüge','Banka dökümleri')],[['Jobcenter','https://www.jobcenter.digital/'],['Arbeitsagentur','https://www.arbeitsagentur.de/'],['BundID','https://id.bund.de/']],[T('Confirm required documents','Benötigte Unterlagen prüfen','Gerekli belgeleri doğrula'),T('Prepare application','Antrag vorbereiten','Başvuruyu hazırla'),T('Follow up','Bearbeitungsstand prüfen','Sonucu takip et')],[]),
-make('preset-job',T('Job search','Arbeitssuche','İş arama'),[[T('Desired job','Wunschberuf','Hedef meslek'),'text'],[T('Qualifications','Qualifikationen','Nitelikler'),'textarea'],[T('Availability','Verfügbarkeit','Çalışmaya uygunluk'),'text'],[T('Preferred location','Wunschort','Tercih edilen bölge'),'text']], [T('CV','Lebenslauf','Özgeçmiş'),T('Certificates','Zeugnisse','Diploma ve sertifikalar'),T('Cover letter','Anschreiben','Ön yazı')],[['BA Jobsuche','https://www.arbeitsagentur.de/jobsuche/'],['Indeed','https://de.indeed.com/'],['StepStone','https://www.stepstone.de/'],['LinkedIn','https://www.linkedin.com/jobs/']],[T('Review CV','Lebenslauf prüfen','Özgeçmişi kontrol et'),T('Find matching vacancies','Passende Stellen suchen','Uygun ilanları bul'),T('Track applications','Bewerbungen verfolgen','Başvuruları takip et')],[]),
-make('preset-home',T('Housing search','Wohnungssuche','Ev arama'),[[T('Household size','Haushaltsgröße','Hane kişi sayısı'),'number'],[T('Rooms','Zimmeranzahl','Oda sayısı'),'number'],[T('Maximum warm rent','Maximale Warmmiete','Azami sıcak kira'),'number'],[T('Preferred area','Wunschgebiet','Tercih edilen bölge'),'text'],[T('Move-in date','Einzugsdatum','Taşınma tarihi'),'date']], [T('Income evidence','Einkommensnachweise','Gelir belgeleri'),T('Tenant self-disclosure','Mieterselbstauskunft','Kiracı bilgi formu'),T('WBS if applicable','WBS falls erforderlich','Gerekiyorsa WBS')],[['ImmoScout24','https://www.immobilienscout24.de/'],['Immowelt','https://www.immowelt.de/'],['Kleinanzeigen','https://www.kleinanzeigen.de/']],[T('Define search criteria','Suchkriterien festlegen','Arama kriterlerini belirle'),T('Contact landlords','Vermieter kontaktieren','Ev sahipleriyle iletişime geç'),T('Track viewings','Besichtigungen verfolgen','Ev randevularını takip et')],[]),
-make('preset-residence',T('Residence permit','Aufenthaltstitel','Oturum izni'),[[T('Permit expiry','Ablaufdatum','Geçerlilik sonu'),'date'],[T('Reference number','Aktenzeichen','Dosya numarası'),'text']],[T('Passport','Reisepass','Pasaport'),T('Current permit','Aktueller Aufenthaltstitel','Mevcut oturum kartı'),T('Appointment confirmation','Terminbestätigung','Randevu onayı')],[['BAMF','https://www.bamf.de/'],['Service-BW','https://www.service-bw.de/']],[T('Check authority requirements','Anforderungen der Behörde prüfen','Kurumun şartlarını kontrol et'),T('Prepare appointment','Termin vorbereiten','Randevuyu hazırla')],[])
-]}
 function upgradeSchema(s){
- actInit(s);initSiteLibrary(s);
+ initSiteLibrary(s);
  s.defaultFields=Array.isArray(s.defaultFields)?s.defaultFields:[];
  if(!s.defaultFieldsMigrated){for(const [label,type] of standardFields)appendField(s.defaultFields,{label,type});for(const c of [...s.clients,...(s.trash||[]).filter(x=>x.kind==='client').map(x=>x.item)]){normalizeClient(c);for(const [label,type] of standardFields)appendField(c.fields,{label,type},true)}s.defaultFieldsMigrated=true}
- s.templates=(s.templates||[]).map(normalizeTemplate);
- if(!s.templatePresetsInitialized){s.templatePresetsInitialized=true;for(const t of builtInTemplates())if(!s.templates.some(x=>x.id===t.id))s.templates.push(t)}
+ // Keep stored templates and customer records for backup and report compatibility.
+ s.templates=Array.isArray(s.templates)?s.templates:[];
+ s.templatePresetsInitialized=true;
  for(const c of s.clients)normalizeClient(c);
  return s;
 }
-function addTemplateEntry(t,kind,x){
- if(kind==='fields'){appendField(t.fields,x);return}
- if(kind==='sites'){const url=requiredText(x.url,2000);if(!urlOK(url))throw Error('Invalid URL');if(!t.sites.some(y=>y.url===url))t.sites.push({title:requiredText(x.title||url),url,openOnStartup:x.openOnStartup!==false});return}
- if(kind==='tasks'||kind==='documents'){const title=requiredText(x.title);if(!t[kind].some(y=>norm(y.title)===norm(title)))t[kind].push({title});return}
- if(kind==='notes'){const title=requiredText(x.title);if(!t.notes.some(y=>norm(y.title)===norm(title)))t.notes.push({title,description:String(x.description||'').slice(0,5000)});return}
- if(kind==='events'||kind==='reminders'){const title=requiredText(x.title);const days=Number(x.days??1),time=String(x.time||'09:00');if(!Number.isInteger(days)||days<0||days>3650||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Invalid template schedule');if(!t[kind].some(y=>norm(y.title)===norm(title)))t[kind].push({title,days,time});return}
- if(kind==='folders'){const name=requiredText(x.name,100);if(!validTemplateName(name))throw Error('Invalid folder name');if(!t.folders.includes(name))t.folders.push(name);return}
- if(kind==='assets'){const name=requiredText(x.name,170);if(!validTemplateName(name))throw Error('Invalid file name');if(!t.assets.some(y=>y.name===name))t.assets.push({name});return}
- throw Error('Invalid template item');
-}
-function validTemplateName(n){return typeof n==='string'&&n.trim()===n&&n.length>0&&n.length<180&&!/[\\/:*?"<>|\x00-\x1f]/.test(n)&&!['.','..'].includes(n)&&!/[. ]$/.test(n)&&!/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(n)}
-
-const templateScopes=['fields','tasks','documents','sites','files','notes','events','reminders'];
-function applyTemplate(c,t,scope='all',baseDate){
- normalizeClient(c);t=normalizeTemplate(t);
- if(scope!=='all'&&!templateScopes.includes(scope))throw Error('Invalid template section');
- const use=k=>scope==='all'||scope===k;
- const applicable=k=>k==='files'?t.folders.length+t.assets.length>0:t[k].length>0;
- if(scope!=='all'&&!applicable(scope))throw Error('Empty template section');
- const scheduled=['events','reminders'].some(k=>use(k)&&t[k].length);
- let base=null;
- if(scheduled){if(baseDate!==undefined&&baseDate!==null&&baseDate!==''){if(!/^\d{4}-\d{2}-\d{2}$/.test(baseDate))throw Error('Invalid template schedule');base=new Date(clockInput(baseDate+'T00:00'))}else{base=clockDayStart()}}
- const makeDate=x=>{const d=clockCivil(base);const days=Number(x.days??1),time=String(x.time||'09:00');if(!Number.isInteger(days)||days<0||days>3650||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Invalid template schedule');const [h,m]=time.split(':').map(Number);d.setUTCDate(d.getUTCDate()+days);d.setUTCHours(h,m,0,0);return clockResolve(d,true)};
- const add=(k,x,fields)=>{if(!c[k].some(y=>norm(y.title)===norm(x.title)))c[k].push({id:id(),title:x.title,created:Date.now(),...fields})};
- if(use('fields'))for(const x of t.fields)appendField(c.fields,x,true);
- if(use('tasks'))for(const x of t.tasks)add('tasks',x,{status:'todo',priority:'normal'});
- if(use('documents'))for(const x of t.documents)add('documents',x,{status:'missing'});
- if(use('sites'))for(const x of t.sites)if(urlOK(x.url)&&!c.sites.some(y=>y.url===x.url))c.sites.push({id:id(),title:x.title,url:x.url,openOnStartup:x.openOnStartup!==false,created:Date.now()});
- if(use('files')){
-  for(const n of t.folders)if(validTemplateName(n)&&!c.folders.includes(n))c.folders.push(n);
-  for(const x of t.assets)if(validTemplateName(x.name)&&!c.templateAssets.some(y=>y.templateId===t.id&&y.name===x.name))c.templateAssets.push({templateId:t.id,name:x.name});
- }
- if(use('notes'))for(const x of t.notes)add('notes',x,{description:x.description||''});
- for(const k of ['events','reminders'])if(use(k))for(const x of t[k])add(k,x,{due:makeDate(x),description:'',...(k==='reminders'?{before:0,repeat:'none',done:false,fired:false}:{})});
- const applied=templateScopes.filter(k=>use(k)&&applicable(k));
- if(applied.length){if(!c.templateIds.includes(t.id))c.templateIds.push(t.id);c.templateSections[t.id]=[...new Set([...(c.templateSections[t.id]||[]),...applied])]}
-}
-function getTemplate(s,tid){const t=s.templates.find(x=>x.id===tid);if(!t)throw Error('Template not found');return t}
-function templateTargets(s,tids,legacy,optional=false){const values=tids===undefined?(legacy?[legacy]:[]):tids;if(!Array.isArray(values)||values.length>1000||values.some(x=>typeof x!=='string'||!x))throw Error('templateSelectRequired');const ids=[...new Set(values)];if(!optional&&!ids.length)throw Error('templateSelectRequired');return ids.map(tid=>getTemplate(s,tid))}
-
-
 /* Reduce only original, unchanged sample tasks. Real customer tasks are never touched. */
 function reduceDemoOpenTasks(s,now=Date.now()){
  const plans={
@@ -413,10 +231,9 @@ async function openWorkspace(c,s){
  m[w.id]=c.id;await chrome.storage.session.set({windows:m});await markPanel(w.id,true);
  await chrome.action.setBadgeText({text:String(c.number),tabId:w.tabs?.[0]?.id}).catch(()=>{});return w.id;
 }
-async function dispatch(q){if(q.type==='hubConnect'){await startHubWatch();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),snapshot=hubProjection(s,q.cid);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='googleStatus')return gcStatus();if(q.type==='googleConnect')return gcConnect();if(q.type==='googleDisconnect')return gcDisconnect();if(q.type==='googleList')return gcList();if(q.type==='googleSyncOne')return gcSyncOne(await state(),q.cid,q.itemId);if(q.type==='googleImport')return gcImport(await state(),q.cid,q.remoteId);if(q.type==='googleUnlink')return gcUnlink(q.cid,q.itemId);if(q.type==='googleSyncAll')return gcSyncAll(await state());if(q.type==='ffNewTab'){if(!globalThis.CLIENTORA_FIREFOX)throw Error('Unsupported browser');return ffNewClientTab(q.windowId,q.cid)}if(q.type==='context'){const owner=globalThis.CLIENTORA_FIREFOX?await ffContext(q.windowId,q.tabId):null;const [tab]=await chrome.tabs.query({windowId:q.windowId,active:true});if(!tab||q.tabId!=null&&tab.id!==q.tabId||!await panelCustomerTab(tab))return null;if(globalThis.CLIENTORA_FIREFOX)return owner&&await ffContext(q.windowId,tab.id)===owner?owner:null;const m=await maps();return m[q.windowId]||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
-if(['actTypeSave','actTypeArchive','actSave','actArchive','actPreviewImport','actImport'].includes(q.type)){if(q.windowId!=null&&(!c||!globalThis.CLIENTORA_FIREFOX||await ffContext(q.windowId)!==c.id))throw Error('Workspace mismatch');const value=actOperate(s,c,q);if(q.type!=='actPreviewImport')await save(s);return value}
+async function dispatch(q){if(q.type==='hubConnect'){await startHubWatch();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),snapshot=hubProjection(s,q.cid);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='ffNewTab'){if(!globalThis.CLIENTORA_FIREFOX)throw Error('Unsupported browser');return ffNewClientTab(q.windowId,q.cid)}if(q.type==='context'){const owner=globalThis.CLIENTORA_FIREFOX?await ffContext(q.windowId,q.tabId):null;const [tab]=await chrome.tabs.query({windowId:q.windowId,active:true});if(!tab||q.tabId!=null&&tab.id!==q.tabId||!await panelCustomerTab(tab))return null;if(globalThis.CLIENTORA_FIREFOX)return owner&&await ffContext(q.windowId,tab.id)===owner?owner:null;const m=await maps();return m[q.windowId]||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
 switch(q.type){case 'demo':{if(!s.clients.some(c=>c.demo)&&!s.trash.some(t=>t.kind==='client'&&t.item.demo))seedDemo(s);break}
-case 'create':{const name=(Object.hasOwn(q,'firstName')||Object.hasOwn(q,'lastName'))?[String(q.firstName??'').trim(),String(q.lastName??'').trim()].filter(Boolean).join(' '):String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],events:[],reminders:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);applyClientContactPatch(c,q);for(const x of s.defaultFields)appendField(c.fields,x,true);for(const t of templateTargets(s,q.tids,q.template,true))applyTemplate(c,t,'all',q.baseDate);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
+case 'create':{const name=(Object.hasOwn(q,'firstName')||Object.hasOwn(q,'lastName'))?[String(q.firstName??'').trim(),String(q.lastName??'').trim()].filter(Boolean).join(' '):String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],events:[],reminders:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);applyClientContactPatch(c,q);for(const x of s.defaultFields)appendField(c.fields,x,true);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':if(Object.hasOwn(q.patch,'containerColor')){if(!validClientColor(q.patch.containerColor))throw Error('Invalid item');c.containerColor=q.patch.containerColor;c.color=CLIENT_COLORS[c.containerColor]}applyClientContactPatch(c,q.patch);for(const k of ['street','postalCode','city','country','status','tags','info','favorite','archived','restore'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
 case 'archiveClient':case 'deleteClient':{if(!c.archived){c.archived=true;c.archivedAt=Date.now();log(s,c.id,'Kunde archiviert');}break}
 case 'reactivateClient':{if(c.archived){c.archived=false;c.reactivatedAt=Date.now();if(c.status==='done')c.status='active';log(s,c.id,'Kunde reaktiviert');}break}
@@ -434,12 +251,6 @@ case 'settings':{
 case 'vaultLocal':if(!s.vault)await switchVaultMode(s,'local');result=s.vault;break;
 case 'vaultMode':{if(q.mode!=='local')throw Error('Invalid vault mode');if(q.revision!==Vault.revisionOf(s.vault))throw Error('vaultChanged');await switchVaultMode(s,'local',q.oldPassword);result=true;break}
 case 'siteGroupCreate':case 'siteGroupRename':case 'siteGroupDelete':case 'siteLibraryAdd':case 'siteLibraryEdit':case 'siteLibraryRemove':case 'siteLibraryAssign':{result=siteLibraryOperation(s,q);break}
-case 'template':{const t=normalizeTemplate({id:id(),name:requiredText(q.item.name,100)});for(const kind of ['fields','tasks','documents','sites','folders','notes','events','reminders'])for(const x of q.item[kind]||[])addTemplateEntry(t,kind,kind==='folders'?{name:x}:kind==='tasks'||kind==='documents'?(typeof x==='string'?{title:x}:x):kind==='sites'?(typeof x==='string'?{url:x,title:x}:x):x);s.templates.push(t);result=t;break}
-case 'templateApply':{for(const t of templateTargets(s,q.tids,q.tid)){applyTemplate(c,t,q.scope||'all',q.baseDate);log(s,c.id,'Vorlage angewendet: '+t.name+(q.scope&&q.scope!=='all'?' – '+({fields:'Kundeninformationen',tasks:'Aufgaben',documents:'Unterlagen-Checkliste',sites:'Webseiten',files:'Dokumente',notes:'Notizen',events:'Termine',reminders:'Erinnerungen'}[q.scope]||q.scope):''));}result=c;break}
-case 'templateEntry':{for(const t of templateTargets(s,q.tids,q.tid))addTemplateEntry(t,q.kind,q.item);break}
-case 'templateAssetBatch':{if(!Array.isArray(q.entries)||!q.entries.length||q.entries.length>1000)throw Error('templateSelectRequired');const entries=q.entries.map(x=>({t:getTemplate(s,x.tid),name:x.name}));for(const x of entries)addTemplateEntry(x.t,'assets',{name:x.name});break}
-case 'templateRename':getTemplate(s,q.tid).name=requiredText(q.name,100);break;
-case 'templateRemoveEntry':{const t=getTemplate(s,q.tid);if(!['fields','tasks','documents','sites','folders','assets','notes','events','reminders'].includes(q.kind)||!Number.isInteger(q.index)||q.index<0||q.index>=t[q.kind].length)throw Error('Invalid item');t[q.kind].splice(q.index,1);break}
 case 'fieldAdd':{const field=appendField(c.fields,q.item,true);if(q.item.value!==undefined&&!field.value)field.value=String(q.item.value).slice(0,20000);if(q.defaultField)appendField(s.defaultFields,field);result=field;break}
 case 'fieldValue':{const field=c.fields.find(x=>x.id===q.fieldId);if(!field)throw Error('Field not found');field.value=String(q.value??'').slice(0,20000);break}
 case 'fieldDefault':{const field=c.fields.find(x=>x.id===q.fieldId);if(!field)throw Error('Field not found');appendField(s.defaultFields,field);break}
@@ -492,11 +303,7 @@ function migrateGermanContent(s){
   for(const k of ['demoSubject','info'])c[k]=translateDemoText(c[k]);
   for(const k of ['tasks','notes','events','reminders','sites'])for(const item of c[k]||[])for(const prop of ['title','description'])if(item[prop])item[prop]=translateDemoText(item[prop]);
  }
- const german=builtInTemplates('de'),english=builtInTemplates('en'),turkish=builtInTemplates('tr');
- for(const t of s.templates){const de=german.find(x=>x.id===t.id),en=english.find(x=>x.id===t.id),tr=turkish.find(x=>x.id===t.id);if(!de)continue;
-  if([en.name,tr.name].includes(t.name))t.name=de.name;
-  for(const kind of ['fields','tasks','documents','sites']){const prop=kind==='fields'?'label':'title';for(const item of t[kind]||[]){const idx=en[kind].findIndex((x,i)=>[x[prop],tr[kind][i]?.[prop]].includes(item[prop])&&(kind!=='sites'||x.url===item.url));if(idx>=0)item[prop]=de[kind][idx][prop]}}
- }
+
 }
 
 function cleanWorkspaceURL(raw,strip=false){

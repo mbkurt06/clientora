@@ -3,7 +3,7 @@ const root=path.resolve(__dirname,'..'),w=fs.readFileSync(path.join(root,'worker
 const workspaceURLs=new Function(w.slice(w.indexOf('function workspaceURLs('),w.indexOf('async function openWorkspace('))+'\nreturn workspaceURLs')();
 const c={id:'a',sites:[{id:'one',url:'https://a.example/'},{id:'two',url:'https://b.example/',openOnStartup:false},{id:'three',url:'https://c.example/',openOnStartup:true},{url:'javascript:alert(1)'},{url:'https://u:p@a.example/'},{url:'https://a.example/'}]};
 assert.equal(workspaceURLs(c,true).join(','),'https://a.example/,https://c.example/');assert.equal(workspaceURLs({sites:[c.sites[1]]})[0],'https://b.example/');
-const startup=a.slice(a.indexOf('async function openIsolatedWorkspace('),a.indexOf('function overdueReminderBanner('));
+const startup=a.slice(a.indexOf('async function openIsolatedWorkspace('),a.indexOf('async function hubNative('));
 assert(startup.includes('filter(x=>x.openOnStartup!==false)'));assert(ff.includes('urls=workspaceURLs(c,true)'));
 const code=ff.slice(ff.indexOf('async function ffOpenPanelSite('),ff.indexOf('async function ffNewClientTab('));
 (async()=>{let owner='a',tabId=0,tabs=[],updates=[],removed=[],store='firefox-container-1';const browser={tabs:{create:async o=>{const t={...o,id:++tabId,cookieStoreId:store};tabs.push(t);return t},update:async(id,o)=>{updates.push({id,...o});return o},remove:async id=>removed.push(id)}};

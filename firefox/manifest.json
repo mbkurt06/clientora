@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clientora Firefox",
-  "version": "0.1.91",
+  "version": "0.1.92",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "permissions": [
     "storage",
@@ -10,21 +10,18 @@
     "downloads",
     "contextMenus",
     "scripting",
-    "identity",
     "contextualIdentities",
     "cookies"
   ],
   "optional_host_permissions": [
     "https://*/*",
-    "http://*/*",
-    "https://www.googleapis.com/*"
+    "http://*/*"
   ],
   "background": {
     "scripts": [
       "platform.js",
       "files.js",
       "firefox-files.js",
-      "google-calendar.js",
       "vault.js",
       "firefox-workspace.js",
       "worker.js"
