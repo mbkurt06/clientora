@@ -295,3 +295,21 @@ body:not(.panel) .compact-file-name small{flex:0 0 auto;white-space:nowrap}
 .panel .panel-customer-name>button{display:block;text-align:left;width:100%;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;padding:0;overflow-wrap:anywhere;white-space:normal}
 .panel .panel-customer-name>button:hover{text-decoration:underline;color:var(--accent)}
 .panel .panel-customer-name>button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* Form-ready customer data: individually copyable fields and repeatable contacts. */
+.customer-info-row.customer-copy-row{grid-template-columns:minmax(155px,230px) minmax(0,1fr) 32px;gap:8px}
+.customer-info-row.customer-contact-group{grid-template-columns:minmax(155px,230px) minmax(0,1fr);align-items:start;gap:8px}
+.customer-contact-values,.contact-form-rows{display:grid;gap:5px;min-width:0}
+.customer-contact-line,.contact-form-line{display:flex;align-items:center;gap:5px;min-width:0}
+.customer-contact-line input,.contact-form-line input{flex:1;min-width:0}
+.customer-contact-line>.credential-icon,.customer-copy-row>.credential-icon,.customer-custom-copy-row>.credential-icon{width:30px;height:30px;min-width:30px;flex:0 0 30px;padding:4px}
+.customer-contact-line .contact-remove{padding:4px 8px;color:var(--danger);min-width:28px}
+.contact-add{justify-self:start;color:var(--accent);font-size:12px;padding:4px 7px}
+.contact-form-group{display:grid;gap:5px;margin:6px 0}
+.contact-form-group>button{justify-self:start}
+.customer-field-row.customer-custom-copy-row{grid-template-columns:minmax(155px,230px) minmax(0,1fr) 32px 34px}
+.panel .customer-copy-row,.panel .customer-contact-group{grid-template-columns:minmax(0,1fr) 32px;gap:4px}
+.panel .customer-copy-row>.customer-field-label,.panel .customer-contact-group>.customer-field-label,.panel .customer-contact-group>.customer-contact-values{grid-column:1/-1}
+.panel .customer-copy-row>input,.panel .customer-copy-row>textarea{grid-column:1}
+.panel .customer-copy-row>.credential-icon{grid-column:2}
+@media(max-width:650px){.customer-info-row.customer-copy-row,.customer-info-row.customer-contact-group{grid-template-columns:minmax(0,1fr) 32px;gap:4px}.customer-copy-row>.customer-field-label,.customer-contact-group>.customer-field-label,.customer-contact-group>.customer-contact-values{grid-column:1/-1}.customer-field-row.customer-custom-copy-row{grid-template-columns:minmax(0,1fr) 32px 34px}.customer-custom-copy-row>.customer-field-label{grid-column:1/-1}.customer-custom-copy-row>.field-more{grid-column:3}}

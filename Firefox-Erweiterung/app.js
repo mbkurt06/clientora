@@ -106,7 +106,14 @@ function cpPicker(type,attrs={}){
 function field(key,type='text',value='',opts){if(!opts&&cpIsType(type))return div('cp-field',el('span',{class:'cp-label'},t(key)),cpPicker(type,{name:key,value,'aria-label':t(key)}));let control;if(opts){control=el('select',{name:key});for(const [v,l] of opts.map(x=>Array.isArray(x)?x:[x,t(x)]))control.append(el('option',{value:v},l));control.value=value}else if(type==='textarea')control=el('textarea',{name:key},value||'');else control=el('input',{name:key,type,value:value??'',...(type==='password'?{autocomplete:'new-password'}:{})});return el('label',{},t(key),control)}
 function form(title,fields,submit,button='save'){dialog.replaceChildren(h(title),el('form',{},fields,row(sp(),b(t('cancel'),()=>dialog.close()),el('button',{class:'primary',type:'submit'},t(button)))));const f=dialog.querySelector('form');f.querySelectorAll('button').forEach(x=>{if(x.className!=='primary')x.type='button'});f.addEventListener('submit',async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(f));const btn=f.querySelector('[type=submit]');btn.disabled=true;try{await submit(values);dialog.close()}catch(e){err(e);btn.disabled=false}});if(!dialog.open)dialog.showModal()}
 function datetime(n){return n?clockInputString(n):''}
-async function createClient(){const picker=liteMode()?null:templateMultiPicker(data.templates);form(t('newClient'),[field('name'),field('email','email'),field('phone','tel'),field('street'),field('postalCode'),field('city'),field('country'),...(picker?[picker.node,field('templateStartDate','date',localDateInput())]:[])],async v=>{if(data.clients.some(c=>c.name.toLowerCase()===v.name.trim().toLowerCase())&&!confirm(t('duplicate')))return;const c=await mutate('create',{...v,tids:picker?.ids()||[],baseDate:v.templateStartDate});try{if(await FS.get())await FS.client(c)}catch(e){toast(e.message)}detail(c.id)})}
+function contactFormFields(key,type,values=[]){
+ const rows=div('contact-form-rows');let serial=0;
+ const add=(value='')=>{const input=el('input',{type,name:key+'_'+serial++,'aria-label':t(key),autocomplete:'off',value});const line=div('contact-form-line',input,b('×',()=>{line.remove();if(!rows.children.length)add()},'danger compact'));rows.append(line);return input};
+ for(const value of values.length?values:[''])add(value);
+ return div('contact-form-group',small(t(key)),rows,b('+ '+t(key),()=>add().focus(),'compact'))
+}
+function readContactForm(v){const out={...v,emails:[],phones:[]};for(const [k,value] of Object.entries(v)){if(k.startsWith('email_')){out.emails.push(value);delete out[k]}else if(k.startsWith('phone_')){out.phones.push(value);delete out[k]}}return out}
+async function createClient(){const picker=liteMode()?null:templateMultiPicker(data.templates);form(t('newClient'),[field('firstName'),field('lastName'),contactFormFields('email','email'),contactFormFields('phone','tel'),field('street'),field('postalCode'),field('city'),field('country'),...(picker?[picker.node,field('templateStartDate','date',localDateInput())]:[])],async v=>{const patch=readContactForm(v),name=[v.firstName.trim(),v.lastName.trim()].filter(Boolean).join(' ');if(!name)throw Error('Name required');if(data.clients.some(c=>c.name.toLowerCase()===name.toLowerCase())&&!confirm(t('duplicate')))return;const c=await mutate('create',{...patch,name,tids:picker?.ids()||[],baseDate:v.templateStartDate});try{if(await FS.get())await FS.client(c)}catch(e){toast(e.message)}detail(c.id)})}
 const CLIENT_COLORS=Object.freeze({"blue":"#37adff","orange":"#ff9f00","turquoise":"#00c79a","purple":"#af51f5","green":"#51cd00","red":"#ff613d","pink":"#ff4bda","yellow":"#ffcb00"});
 function clientColorHex(c){return Object.hasOwn(CLIENT_COLORS,c.containerColor)?CLIENT_COLORS[c.containerColor]:/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:CLIENT_COLORS.blue}
 function clientColorTitle(c,tag='h1'){return el(tag,{class:'client-color-title',style:'--client-color:'+clientColorHex(c)},c.name)}
@@ -115,7 +122,7 @@ function clientColorField(c){
  const select=el('select',{name:'containerColor','aria-label':t('color'),onchange:e=>{swatch.style.background=CLIENT_COLORS[e.target.value]}},...Object.keys(CLIENT_COLORS).map(k=>el('option',{value:k},t('clientColor_'+k))));select.value=selected;
  return el('label',{},t('color'),div('client-color-select',swatch,select))
 }
-function editClient(c){form(t('edit'),[field('name','text',c.name),field('email','email',c.email),field('phone','tel',c.phone),field('street','text',c.street||''),field('postalCode','text',c.postalCode||''),field('city','text',c.city||''),field('country','text',c.country||''),field('status','text',c.status,['active','progress','waiting','missing','done']),field('tags','text',c.tags),field('custom','textarea',c.info),clientColorField(c)],v=>mutate('edit',{cid:c.id,patch:{...v,info:v.custom}}))}
+function editClient(c){form(t('edit'),[field('firstName','text',c.firstName),field('lastName','text',c.lastName),contactFormFields('email','email',c.emails||[]),contactFormFields('phone','tel',c.phones||[]),field('street','text',c.street||''),field('postalCode','text',c.postalCode||''),field('city','text',c.city||''),field('country','text',c.country||''),field('status','text',c.status,['active','progress','waiting','missing','done']),field('tags','text',c.tags),field('custom','textarea',c.info),clientColorField(c)],v=>mutate('edit',{cid:c.id,patch:{...readContactForm(v),info:v.custom}}))}
 function browserBrand(){return globalThis.CLIENTORA_FIREFOX?'Clientora Firefox':'Clientora Chrome'}
 async function ffLaunch(c,itemId=null){
  // Do not open the sidebar in the dashboard window before launching.
@@ -170,7 +177,7 @@ function customerFilterMatch(c,key){return key==='archive'?!!c.archived:key==='a
 function customerListFilters(){const keys=[['all','active'],['favorite','clientFilterFavorites'],['archive','archive'],['allClients','all']];return div('customer-list-filters',...keys.map(([key,label])=>el('button',{type:'button',class:'customer-filter-tab'+(filter===key?' active':''),'aria-pressed':String(filter===key),onclick:()=>{filter=key;render()}},t(label)+' ('+data.clients.filter(c=>customerFilterMatch(c,key)).length+')')))}
 function workspaceListIcon(){const svg=settingsListIcon('workspace');svg.classList.add('workspace-browser-icon');return svg}
 function clientsList(){
- let list=data.clients.filter(c=>customerFilterMatch(c,filter)).filter(c=>!query||JSON.stringify([c.name,c.email,c.phone,c.street,c.postalCode,c.city,c.country,c.tags,c.info,c.tasks,c.notes,c.fields,c.documents]).toLowerCase().includes(query.toLowerCase()));
+ let list=data.clients.filter(c=>customerFilterMatch(c,filter)).filter(c=>!query||JSON.stringify([c.name,c.firstName,c.lastName,c.email,c.phone,c.emails,c.phones,c.street,c.postalCode,c.city,c.country,c.tags,c.info,c.tasks,c.notes,c.fields,c.documents]).toLowerCase().includes(query.toLowerCase()));
  list.sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.created-a.created);
  return card(row(h(t('clients')),sp(),b('+ '+t('newClient'),createClient,'primary')),customerListFilters(),...list.map(c=>{
  const open=()=>detail(c.id,true);
@@ -780,14 +787,39 @@ function fieldOptions(c,x){
  if(!dialog.open)dialog.showModal();
 }
 const liteBasicDrafts=new Map();
+function customerCopyButton(c,label,getValue){
+ const btn=credentialIconButton('copy',label+' · '+t('clipboardCopy'),async()=>{
+  if(current()?.id!==c.id||section!=='customerInfo')throw Error('Workspace mismatch');
+  if(isPanel&&(await api('context',{windowId:wid})!==c.id||current()?.id!==c.id||section!=='customerInfo'))throw Error('Workspace mismatch');
+  const value=String(getValue()??'');if(!value.trim())return;await navigator.clipboard.writeText(value);toast(t('clipboardCopied'))
+ });
+ btn.disabled=!String(getValue()??'').trim();return btn
+}
 function liteBasicInfo(c){
  const draft=liteBasicDrafts.get(c.id)||new Map();liteBasicDrafts.set(c.id,draft);
- const defs=[['name','name','text'],['email','email','email'],['phone','phone','tel'],['street','street','text'],['postalCode','postalCode','text'],['city','city','text'],['country','country','text'],['tags','tags','text'],['info','custom','textarea']];
- const save=el('button',{type:'submit',class:'primary compact',disabled:!draft.size},t('save'));
- const pending=small(draft.size?t('unsavedFields'):'');
- const controls=defs.map(([key,label,type])=>{const value=draft.has(key)?draft.get(key):String(c[key]??'');const attrs={name:key,'aria-label':t(label),oninput:e=>{const v=e.target.value;if(v===String(c[key]??''))draft.delete(key);else draft.set(key,v);save.disabled=!draft.size;pending.textContent=draft.size?t('unsavedFields'):''}};const input=type==='textarea'?el('textarea',attrs,value):el('input',{...attrs,type,value,...(key==='name'?{required:''}:{})});return div('customer-info-row',el('span',{class:'customer-field-label'},t(label)),input)});
- const frm=el('form',{onsubmit:async e=>{e.preventDefault();if(!draft.size)return;const patch=Object.fromEntries(draft);if('name' in patch){patch.name=patch.name.trim();if(!patch.name){err(Error('Name required'));return}}save.disabled=true;const submitted=[...draft];try{await api('edit',{cid:c.id,patch});for(const [k,v] of submitted)if(draft.get(k)===v)draft.delete(k);await refresh();toast(t('saved'))}catch(e){save.disabled=false;err(e)}}},div('customer-info-list',...controls),row(pending,sp(),save));
- return card(row(h(t('customerInfo')),sp(),!isPanel?b(t('liteMoreSettings'),()=>editClient(c),'compact'):null),frm);
+ const defs=[['firstName','firstName','text'],['lastName','lastName','text'],['emails','email','email'],['phones','phone','tel'],['street','street','text'],['postalCode','postalCode','text'],['city','city','text'],['country','country','text'],['tags','tags','text'],['info','custom','textarea']];
+ const save=el('button',{type:'submit',class:'primary compact',disabled:!draft.size},t('save')),pending=small(draft.size?t('unsavedFields'):'');
+ const original=key=>['emails','phones'].includes(key)?(Array.isArray(c[key])?c[key]:[]):String(c[key]??'');
+ const get=key=>draft.has(key)?draft.get(key):original(key);
+ const update=(key,value)=>{if(JSON.stringify(value)===JSON.stringify(original(key)))draft.delete(key);else draft.set(key,value);save.disabled=!draft.size;pending.textContent=draft.size?t('unsavedFields'):''};
+ const controls=defs.map(([key,label,type])=>{
+  if(['emails','phones'].includes(key)){
+   const values=[...get(key)];if(!values.length)values.push('');
+   const list=div('customer-contact-values');
+   const draw=()=>{list.replaceChildren(...values.map((value,i)=>{
+    const title=t(label)+(values.length>1?' '+(i+1):''),input=el('input',{type,value,autocomplete:'off','aria-label':title,oninput:e=>{values[i]=e.target.value;update(key,[...values]);copy.disabled=!input.value.trim()}});
+    const copy=customerCopyButton(c,title,()=>input.value);
+    return div('customer-contact-line',input,copy,values.length>1?el('button',{type:'button',class:'contact-remove',title:t('remove'),'aria-label':t('remove')+' '+title,onclick:()=>{values.splice(i,1);update(key,[...values]);draw()}},'×'):null);
+   }),b('+ '+t(label),()=>{values.push('');update(key,[...values]);draw();list.querySelectorAll('input')[values.length-1]?.focus()},'compact contact-add'))};
+   draw();return div('customer-info-row customer-contact-group',el('span',{class:'customer-field-label'},t(label)),list)
+  }
+  const value=String(get(key)??''),attrs={name:key,'aria-label':t(label),autocomplete:'off',oninput:e=>{update(key,e.target.value);copy.disabled=!input.value.trim()}};
+  const input=type==='textarea'?el('textarea',attrs,value):el('input',{...attrs,type,value});
+  const copy=customerCopyButton(c,t(label),()=>input.value);
+  return div('customer-info-row customer-copy-row',el('span',{class:'customer-field-label'},t(label)),input,copy)
+ });
+ const frm=el('form',{onsubmit:async e=>{e.preventDefault();if(!draft.size)return;const patch=Object.fromEntries(draft);if(!String(get('firstName')).trim()&&!String(get('lastName')).trim()){err(Error('Name required'));return}save.disabled=true;const submitted=[...draft];try{await api('edit',{cid:c.id,patch});for(const [k,v] of submitted)if(draft.get(k)===v)draft.delete(k);await refresh();toast(t('saved'))}catch(e){save.disabled=false;err(e)}}},div('customer-info-list',...controls),row(pending,sp(),save));
+ return card(row(h(t('customerInfo')),sp(),!isPanel?b(t('liteMoreSettings'),()=>editClient(c),'compact'):null),frm)
 }
 function panelCustomFields(c){
  const fields=(c.fields||[]).filter(x=>String(x.value??'').trim()!=='');
@@ -803,7 +835,7 @@ function customerInfoView(c){
   const attrs={'aria-label':customLabel(x),placeholder:t('enterFieldValue'),oninput:e=>{const v=e.target.value;if(v===String(x.value??''))drafts.delete(x.id);else drafts.set(x.id,v);save.disabled=!drafts.size;pending.textContent=drafts.size?t('unsavedFields'):''}};
   const control=cpIsType(x.type)?cpPicker(x.type,{...attrs,value}):x.type==='textarea'?el('textarea',attrs,value):el('input',{...attrs,type:x.type,value});
   const more=el('button',{type:'button',class:'field-more',title:t('fieldOptions'),'aria-label':t('fieldOptions')+': '+customLabel(x),onclick:()=>fieldOptions(c,x)},'⋯');
-  return div('customer-field-row',el('span',{class:'customer-field-label'},customLabel(x)),control,more);
+  const copy=customerCopyButton(c,customLabel(x),()=>drafts.has(x.id)?drafts.get(x.id):x.value);control.addEventListener('input',()=>{copy.disabled=!String(drafts.has(x.id)?drafts.get(x.id):x.value??'').trim()});return div('customer-field-row customer-custom-copy-row',el('span',{class:'customer-field-label'},customLabel(x)),control,copy,more);
  });
  const pending=el('span',{class:'muted','aria-live':'polite'},drafts.size?t('unsavedFields'):'');
  return [liteMode()?liteBasicInfo(c):card(row(h(t('customerInfo')),sp(),sectionTemplateButton(c,'fields'),b(t('edit'),()=>editClient(c),'primary compact')),div('customer-info-list',...rows.map(([k,v])=>div('customer-info-row',el('span',{class:'customer-field-label'},t(k)),el('span',{class:'customer-info-value'},v||'—'))))),
