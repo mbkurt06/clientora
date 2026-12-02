@@ -1,3 +1,5 @@
+> **Clientora Lite (ab 0.1.92):** Firefox ist der bevorzugte Browser. Chrome bleibt vorerst kompatibel. Die früheren Full-Funktionen (Kalender, Vorlagenverwaltung, Aktivitäten und Hintergrundbenachrichtigungen) sind nicht mehr verfügbar. Historische Daten und Sicherungen bleiben erhalten. Ältere Abschnitte dieser Dokumentation beschreiben frühere Versionen.
+
 # Clientora v0.1.36 – Lokale Kundenverwaltung
 
 Clientora ist eine experimentelle Chrome-Erweiterung für Kundenverwaltung, Aufgaben, Termine, Erinnerungen, Dokumente und Browser-Arbeitsbereiche. Vor dem Einsatz mit echten Kundendaten bitte mit fiktiven Daten testen.
