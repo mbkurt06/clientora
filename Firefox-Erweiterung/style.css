@@ -379,3 +379,5 @@ html[data-theme=dark] .panel .panel-fixed .customer-header-metrics>.doc-review .
 .document-focused-row{background:var(--soft);border:1px solid var(--accent)!important;border-radius:7px;outline:none}
 body:not(.panel) .customer-page-scroll .document-status-row{scroll-margin-top:var(--customer-scroll-offset,165px)}
 @media(max-width:400px){.document-dashboard-row{grid-template-columns:minmax(0,1fr) minmax(88px,110px);gap:6px}}
+
+.credential-reuse{display:grid;gap:7px;border-top:1px solid var(--line);padding-top:10px;margin-top:3px;min-width:0}.credential-reuse[hidden]{display:none}.credential-reuse select{width:100%;min-width:0}.credential-reuse>.row{flex-wrap:wrap;gap:5px}.credential-reuse>.row>button{flex:1 1 auto;white-space:normal}

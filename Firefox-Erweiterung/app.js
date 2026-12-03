@@ -468,23 +468,80 @@ function credentialInlineEditor(c,x,draft,ensure){
  }},t('save'));
  return div('credential-entry credential-editing',el('strong',{},t('edit')),conflict?small(t('credentialEditConflict')):null,title.label,origin.label,user.label,div('credential-edit-field',small(t('password')),div('credential-line',password.input,eye)),generate,historyBox,row(cancel,save));
 }
+function credentialEmailChoices(c){
+ return [...new Set([...(Array.isArray(c.emails)?c.emails:[]),c.email].filter(v=>typeof v==='string').map(v=>v.trim()).filter(Boolean))];
+}
 async function newCredential(c){
- let secret={};const epoch=Vault.epoch,revision=Vault.revision;
- if(isPanel)try{const tab=await currentWorkspaceTab(c);secret={origin:tab.origin,user:c.email||''}}catch{}
+ const emails=credentialEmailChoices(c);
+ let secret={user:emails.length===1?emails[0]:''};const epoch=Vault.epoch,revision=Vault.revision;
+ if(isPanel)try{const tab=await currentWorkspaceTab(c);secret={...secret,origin:tab.origin,title:tab.title||new URL(tab.origin).hostname}}catch{}
  if(!Vault.key||Vault.epoch!==epoch||Vault.revision!==revision||current()?.id!==c.id||section!=='credentials')return;
  if(isPanel&&await api('context',{windowId:wid})!==c.id)return;
- if(!Vault.key||Vault.epoch!==epoch||Vault.revision!==revision||current()?.id!==c.id)return;
+ if(!Vault.key||Vault.epoch!==epoch||Vault.revision!==revision||current()?.id!==c.id||section!=='credentials')return;
  credentialForm(c,null,secret);
 }
+// Recheck the live customer, encrypted record and form after every asynchronous operation.
+function credentialFormGuard(c,revision,epoch,formNode){
+ return async (record=null)=>{
+  const check=()=>{
+   const owner=current();
+   if(!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||owner?.id!==c.id||owner.archived||section!=='credentials'||!formNode.isConnected||!dialog.open||dialog.querySelector('form')!==formNode)throw Error('vaultChanged');
+   if(record&&!owner.credentials.some(x=>x.id===record.id&&x.cipher===record.cipher&&x.iv===record.iv))throw Error('credentialEditConflict');
+  };
+  check();
+  if(isPanel&&await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');
+  check();
+ };
+}
 function credentialForm(c,x,secret={}){
- const pass=field('password','password',secret.password||''),input=pass.querySelector('input');
+ const revision=Vault.revision,epoch=Vault.epoch;
+ const pass=field('password','password',secret.password||''),input=pass.querySelector('input'),userField=field('user','text',secret.user||''),userInput=userField.querySelector('input');
  const generate=el('button',{type:'button',class:'compact',onclick:()=>{input.value=generateClientPassword(20);input.type='text'}},t('vaultGenerate'));
  const reveal=credentialIconButton('eye',t('vaultShowHide'),()=>{input.type=input.type==='password'?'text':'password';reveal.replaceChildren(credentialIcon(input.type==='password'?'eye':'eyeOff'))});
- form(t('credentials'),[field('title','text',secret.title||''),field('origin','url',secret.origin||''),field('user','text',secret.user||''),pass,row(generate,reveal)],async v=>{
-  if(isPanel&&(current()?.id!==c.id||await api('context',{windowId:wid})!==c.id))throw Error('Workspace mismatch');
-  const vaultRevision=Vault.revision,record=await Vault.encrypt(normalizeCredentialInput(v),c.id);
-  await mutate(x?'update':'add',{cid:c.id,kind:'credentials',itemId:x?.id,item:record,vaultRevision});
+ const emails=credentialEmailChoices(c);
+ const emailPicker=emails.length?el('select',{'aria-label':t('credentialChooseEmail'),onchange:e=>{if(e.target.value)userInput.value=e.target.value;e.target.value=''}},el('option',{value:''},t('credentialChooseEmail')),...emails.map(email=>el('option',{value:email},email))):null;
+ const reuse=div('credential-reuse');reuse.hidden=true;
+ let guard,formNode;
+ form(t('credentials'),[field('title','text',secret.title||''),field('origin','url',secret.origin||''),userField,emailPicker,pass,row(generate,reveal),reuse],async v=>{
+  await guard();
+  const record=await Vault.encrypt(normalizeCredentialInput(v),c.id);
+  await guard();
+  await mutate(x?'update':'add',{cid:c.id,kind:'credentials',itemId:x?.id,item:record,vaultRevision:revision});
  });
+ formNode=dialog.querySelector('form');guard=credentialFormGuard(c,revision,epoch,formNode);
+ if(x||!c.credentials.length)return;
+ // Only labels are retained by the picker. Passwords are decrypted again on explicit use.
+ const records=new Map();
+ const picker=el('select',{'aria-label':t('credentialReuse')},el('option',{value:''},t('credentialChooseLogin')));
+ const apply=async mode=>{
+  const selected=records.get(picker.value);if(!selected)return;
+  try{
+   await guard(selected);
+   const value=await Vault.decrypt(selected,c.id);
+   await guard(selected);
+   if(picker.value!==selected.id)return;
+   if(mode==='user'||mode==='both')userInput.value=value.user||'';
+   if(mode==='password'||mode==='both'){
+    input.value=value.password||'';input.type='password';
+    reveal.replaceChildren(credentialIcon('eye'));
+   }
+   Vault.touch();
+  }catch(e){err(e)}
+ };
+ const controls=['user','password','both'].map(mode=>el('button',{type:'button',class:'compact',disabled:true,onclick:()=>apply(mode)},t('credentialUse_'+mode)));
+ picker.addEventListener('change',()=>{for(const button of controls)button.disabled=!records.has(picker.value)});
+ (async()=>{
+  try{
+   await guard();
+   for(const record of c.credentials){
+    await guard(record);const value=await Vault.decrypt(record,c.id);await guard(record);
+    records.set(record.id,record);
+    picker.append(el('option',{value:record.id},[value.title||value.origin,value.user].filter(Boolean).join(' · ')));
+   }
+   if(!records.size)return;
+   await guard();reuse.replaceChildren(el('strong',{},t('credentialReuse')),picker,row(...controls));reuse.hidden=false;
+  }catch(e){if(formNode.isConnected&&dialog.open)console.warn('Clientora login reuse:',e.message)}
+ })();
 }
 function credentialTrustKey(c,x){return 'clientora-fill-trust:'+c.id+':'+x.id}
 // Cache only the browser's permission result, not credentials. Recheck a known
@@ -857,7 +914,7 @@ async function currentWorkspaceTab(c){
  if(!isPanel||c.archived||await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');
  const [tab]=await chrome.tabs.query({windowId:wid,active:true});
  if(!tab?.url||!/^https:\/\//i.test(tab.url))throw Error(t('formHttps'));if(globalThis.CLIENTORA_FIREFOX&&await api('context',{windowId:wid,tabId:tab.id})!==c.id)throw Error('Workspace mismatch');
- return {id:tab.id,origin:new URL(tab.url).origin};
+ return {id:tab.id,origin:new URL(tab.url).origin,title:typeof tab.title==='string'?tab.title.trim().slice(0,250):''};
 }
 function requiredPermissionsCard(compact=false){
  const permission=globalThis.CLIENTORA_FIREFOX?{permissions:['privacy'],origins:['https://*/*']}:{origins:['https://*/*']},status=small(t('permissionUnknown'));

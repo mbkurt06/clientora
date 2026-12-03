@@ -82,3 +82,25 @@ console.log('Chrome and Firefox: website terminology PASS');
 }
 
 }
+
+(async()=>{
+ for(const folder of ['', 'Firefox-Erweiterung']){
+  const a=fs.readFileSync(path.join(root,folder,'app.js'),'utf8');
+  const source=a.slice(a.indexOf('function credentialEmailChoices('),a.indexOf('function credentialTrustKey('));
+  let owner={id:'a',emails:['first@example.invalid','second@example.invalid'],email:'first@example.invalid',credentials:[{id:'one',cipher:'encrypted',iv:'iv'}]},context='a',tab={origin:'https://example.invalid',title:'Example Login'},captured=null;
+  const vault={key:true,revision:'rev',epoch:1},node={isConnected:true},dialog={open:true,querySelector:()=>node};
+  const make=new Function('Vault','current','section','isPanel','api','wid','currentWorkspaceTab','dialog','URL',source+'\nreturn {credentialEmailChoices,newCredential,credentialFormGuard}');
+  const testSource=source.slice(0,source.indexOf('function credentialForm(c,x,secret={}'));
+  const api=async()=>context;
+  const helper=new Function('Vault','current','section','isPanel','api','wid','currentWorkspaceTab','dialog','URL','credentialForm',testSource+'\nreturn {credentialEmailChoices,newCredential,credentialFormGuard}')(vault,()=>owner,'credentials',true,api,1,async()=>tab,dialog,URL,(_c,_x,v)=>{captured=v});
+  assert.deepEqual(helper.credentialEmailChoices(owner),owner.emails);
+  await helper.newCredential(owner);assert.deepEqual(captured,{user:'',origin:tab.origin,title:tab.title});
+  owner={...owner,emails:['second@example.invalid'],email:'second@example.invalid'};await helper.newCredential(owner);assert.equal(captured.user,'second@example.invalid');
+  const guard=helper.credentialFormGuard(owner,'rev',1,node),record=owner.credentials[0];await guard(record);
+  context='b';await assert.rejects(()=>guard(record),/Workspace mismatch/);context='a';
+  owner={...owner,credentials:[]};await assert.rejects(()=>guard(record),/credentialEditConflict/);
+  node.isConnected=false;await assert.rejects(()=>guard(),/vaultChanged/);
+  assert(a.includes("input.type='password'"));assert(a.includes("const value=await Vault.decrypt(selected,c.id);"));assert(a.includes("if(picker.value!==selected.id)return;"));assert(a.includes("title:typeof tab.title==='string'"));
+ }
+ console.log('PASS: active tab title, multiple emails, live customer and vault form guards in both browsers');
+})().catch(e=>{console.error(e);process.exitCode=1});
