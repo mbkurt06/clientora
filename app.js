@@ -51,7 +51,7 @@ function taskRouteHash(cid,taskId){return '#task:'+encodeURIComponent(cid)+':'+e
 function parseTaskRoute(hash){const m=/^task:([^:]+):([^:]+)$/.exec(hash.replace(/^#/,''));if(!m)return null;try{return {cid:decodeURIComponent(m[1]),taskId:decodeURIComponent(m[2])}}catch{return null}}
 function openCustomerTask(c,x){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+taskRouteHash(c.id,x.id)})}
 function dashboardRoute(){taskFocus=parseTaskRoute(location.hash);taskFocusPending=!!taskFocus;if(taskFocus){section='tasks';filter='all';path=[];return taskFocus.cid}const hash=decodeURIComponent(location.hash.slice(1));section=hash.startsWith('reminder:')?'reminders':'general';return (section==='reminders'?hash.slice(9):hash)||null}
-function navigate(p){taskFocus=null;taskFocusPending=false;page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id,newTab=false){if(newTab){chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#'+id});return}taskFocus=null;taskFocusPending=false;cid=id;section='customerInfo';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
+function navigate(p){taskFocus=null;taskFocusPending=false;page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id){taskFocus=null;taskFocusPending=false;cid=id;section='customerInfo';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
 let refreshGeneration=0;
 async function refresh(){const generation=++refreshGeneration,next=await api('get');if(!next.vault)next.vault=await api('vaultLocal');if(generation!==refreshGeneration)return;await Vault.sync(next.vault);if(generation!==refreshGeneration)return;data=next;setLang(data.settings.lang);setClientClock(data.settings.clockMode);document.documentElement.dataset.theme=data.settings.theme==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):data.settings.theme;render()}
 /* Clientora date/time picker: shared by Chrome and Firefox, never uses a native date control. */
@@ -199,7 +199,7 @@ function clientsList(){
  let list=data.clients.filter(c=>customerFilterMatch(c,filter)).filter(c=>!query||JSON.stringify([c.name,c.firstName,c.lastName,c.email,c.phone,c.emails,c.phones,c.street,c.postalCode,c.city,c.country,c.tags,c.info,c.tasks,c.notes,c.fields,c.documents]).toLowerCase().includes(query.toLowerCase()));
  list.sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.created-a.created);
  return card(row(h(t('clients')),sp(),b('+ '+t('newClient'),createClient,'primary')),customerListFilters(),...list.map(c=>{
- const open=()=>detail(c.id,true);
+ const open=()=>detail(c.id);
  const favorite=el('button',{type:'button',class:'customer-favorite-button',title:t('favorite'),'aria-label':t('favorite')+': '+c.name,'aria-pressed':String(!!c.favorite),onclick:()=>mutate('edit',{cid:c.id,patch:{favorite:!c.favorite}}).catch(err)},c.favorite?'★':'☆');
  const name=el('button',{type:'button',class:'compact-client-name',title:t('open')+': '+c.name,onclick:open},c.name);
  const session=c.archived?b(t('reactivateClient'),()=>changeArchive(c,false)):customerWorkspaceButton(c);

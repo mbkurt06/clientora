@@ -42,13 +42,13 @@ const compactVault=a.slice(a.indexOf('function credentialCard('),a.indexOf('func
 
 assert(!a.includes('vaultSettingsCard'));assert(!a.includes("t('vaultLocalOn')"));assert(!a.includes("t('vaultMasterOn')"));assert(!a.includes("field('master','password')"));assert(!a.includes('Vault.unlock('));assert(a.includes("mode:'local',oldPassword:v.legacyPassword"));assert(w.includes("if(q.mode!=='local')throw Error('Invalid vault mode')"));assert(a.includes("field('backupPassword','password')"));assert(a.includes("small(t('vaultLegacyNotice'))"));
 
-assert(w.includes("s.settings.viewMode='lite';s.settings.detail='newTab'"));assert(a.includes("const open=()=>detail(c.id,true)"));const liteSettingsSource=a.slice(a.indexOf('function liteSettings('),a.indexOf('async function importBackup('));for(const unwanted of ['viewModeCard','edgePanelSetting','pairCompanionDialog','defaultFieldsCard','profileAutofillCard','downloads','firefoxAutofillCard','sitePermissionCard'])assert(!liteSettingsSource.includes(unwanted));assert(liteSettingsSource.includes('requiredPermissionsCard(true)'));assert(a.includes("permissions:['privacy'],origins:['https://*/*']"));const backupSource=fs.readFileSync('files.js','utf8');assert(backupSource.includes("format:'clientora-plain'"));assert(backupSource.includes("autoBackupEnabled===false"));assert(a.includes("blob.version===1&&blob.salt"));assert(a.includes("blob.version===2&&blob.format==='clientora-plain'"));
+assert(w.includes("s.settings.viewMode='lite';s.settings.detail='sameTab'"));assert(a.includes("const open=()=>detail(c.id)"));const liteSettingsSource=a.slice(a.indexOf('function liteSettings('),a.indexOf('async function importBackup('));for(const unwanted of ['viewModeCard','edgePanelSetting','pairCompanionDialog','defaultFieldsCard','profileAutofillCard','downloads','firefoxAutofillCard','sitePermissionCard'])assert(!liteSettingsSource.includes(unwanted));assert(liteSettingsSource.includes('requiredPermissionsCard(true)'));assert(a.includes("permissions:['privacy'],origins:['https://*/*']"));const backupSource=fs.readFileSync('files.js','utf8');assert(backupSource.includes("format:'clientora-plain'"));assert(backupSource.includes("autoBackupEnabled===false"));assert(a.includes("blob.version===1&&blob.salt"));assert(a.includes("blob.version===2&&blob.format==='clientora-plain'"));
 
 assert(!a.includes('clientFormData(c):'));assert(!a.includes('...customerInfoView(c),clientFormData(c)'));assert(!a.includes("['general','formData','customerInfo','tasks'"));
 
 const fileUI=a.slice(a.indexOf('function fileView('),a.indexOf('async function uploadFiles('));assert(fileUI.includes("folderState==='ready'?null:"));assert(fileUI.includes("t('searchFiles')"));assert(fileUI.includes("()=>importLocalFiles(c)"));assert(fileUI.includes("()=>createDocumentForm(c)"));assert(fileUI.includes("await uploadFiles(c,[...e.dataTransfer.files])"));assert(fileUI.includes("fileActions(c,handle,entry)"));assert(css.includes('.panel .lite-documents-layout{grid-template-columns:minmax(0,1fr)'));assert(a.includes("t('shortDocument_'+s)"));assert(a.includes("t('plainBackupShortWarning')"));assert(a.includes("t('requiredPermissionsShort')"));
 
-const customerMetrics=a.slice(a.indexOf('function customerHeaderMetrics('),a.indexOf('function customerPageHeader('));assert(customerMetrics.includes("['tasks'].map"));assert(!a.includes("checkboxSetting('panel')"));assert(!a.includes("field('panel','text'"));assert(!a.includes('c.panel??data.settings.panel'));assert(w.includes("s.settings.panel=true"));assert(w.includes("viewMode:'lite',detail:'newTab',panel:true,notificationsEnabled:false,backgroundNotifications:false"));assert(a.includes("kinds.slice(1).filter(k=>k!=='documents'&&k!=='sites')"));
+const customerMetrics=a.slice(a.indexOf('function customerHeaderMetrics('),a.indexOf('function customerPageHeader('));assert(customerMetrics.includes("['tasks'].map"));assert(!a.includes("checkboxSetting('panel')"));assert(!a.includes("field('panel','text'"));assert(!a.includes('c.panel??data.settings.panel'));assert(w.includes("s.settings.panel=true"));assert(w.includes("viewMode:'lite',detail:'sameTab',panel:true,notificationsEnabled:false,backgroundNotifications:false"));assert(a.includes("kinds.slice(1).filter(k=>k!=='documents'&&k!=='sites')"));
 
 const dashboardUI=a.slice(a.indexOf('function liteDashboard('),a.indexOf('/* Lite view helpers'));assert(!dashboardUI.includes("'overdue'"));assert(dashboardUI.includes('const cs=active()'));const getActive=new Function('data',a.slice(a.indexOf('const active='),a.indexOf(';const openItems='))+';return active()');assert.equal(getActive({clients:[{id:1,archived:false},{id:2,archived:true},{id:3,status:'done'}]}).length,2);assert(css.includes('.lite-documents-layout{display:grid;grid-template-columns:minmax(0,1fr)'));assert(a.includes("div('document-status-grid',...items"));assert(css.includes('.document-status-grid{display:grid;grid-template-columns:repeat(2'));assert(a.includes("div('document-navigation-tools'"));
 
@@ -122,3 +122,19 @@ const sessionSource=a.slice(a.indexOf('function customerWorkspaceButton('),a.ind
  assert(a.includes("mutate('addTestCustomers',{})"));
  console.log('PASS: opt-in test customers, no duplicates, existing data and website groups unchanged');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const source=a.slice(a.indexOf('function detail(id){'),a.indexOf('\n',a.indexOf('function detail(id){')));
+ const events=[],state=new Function('history','render','isPanel',"let taskFocus=null,taskFocusPending=false,cid=null,section='general',path=[],filter='all';"+source+";return {detail,state:()=>({cid,section,filter,path})}")({replaceState:(_a,_b,url)=>events.push(url)},()=>events.push('render'),false);
+ state.detail('customer-1');
+ assert.deepEqual(state.state(),{cid:'customer-1',section:'customerInfo',filter:'all',path:[]});
+ assert.deepEqual(events,['#customer-1','render']);
+ assert(!source.includes('chrome.tabs.create'));
+ const list=a.slice(a.indexOf('function clientsList('),a.indexOf('function allItems('));
+ assert(list.includes('const open=()=>detail(c.id);'));
+ assert(list.includes('onclick:open'));
+ assert(list.includes("if(!e.target.closest('button'))open()"));
+ assert(list.includes('customerWorkspaceButton(c)'));
+ assert(w.includes("settings.detail!=='sameTab'"));
+ console.log('PASS: customer list opens details in same tab; separate session button preserved');
+}
