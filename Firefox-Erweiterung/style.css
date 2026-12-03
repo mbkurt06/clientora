@@ -338,6 +338,22 @@ button.task-title-link:hover{text-decoration:underline;color:var(--accent)}
 .customer-page-actions .customer-workspace-button,.compact-client-actions .customer-workspace-button{font-size:13px;font-weight:550;padding:7px 10px;min-height:34px;white-space:nowrap}
 @media(max-width:500px){.customer-page-actions .customer-workspace-button,.compact-client-actions .customer-workspace-button{white-space:normal}}
 
-/* Keep only the customer identity visible below the main navigation while scrolling. */
-body:not(.panel) .customer-page-scroll>.customer-title-row{position:sticky;top:var(--customer-title-top,0px);z-index:1;align-self:start;background:var(--bg);box-shadow:0 4px 0 var(--bg)}
+/* Compact two-row customer controls stay visible below the main navigation. */
+body:not(.panel) .customer-page-scroll>.customer-page-header{position:sticky;top:var(--customer-title-top,0px);z-index:1;background:var(--bg);padding:8px 0 0;margin:0 0 12px;gap:8px;box-shadow:0 4px 0 var(--bg)}
 body:not(.panel) .customer-page-scroll>.customer-page-body{min-width:0;margin-top:4px}
+
+body:not(.panel) .customer-page-header>.customer-title-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center}
+body:not(.panel) .customer-title-row>.customer-back{width:34px;height:36px;padding:0;font-size:25px;line-height:1}
+body:not(.panel) .customer-title-main h1{font-size:21px;line-height:1.2}
+body:not(.panel) .customer-title-main>small{font-size:11px;line-height:1.2}
+body:not(.panel) .customer-title-row>.customer-header-metrics{grid-template-columns:repeat(3,minmax(72px,auto));gap:5px;margin:0}
+body:not(.panel) .customer-title-row .customer-header-metrics>.metric{min-height:44px;padding:4px 9px;text-align:center;border-radius:8px}
+body:not(.panel) .customer-title-row .customer-header-metrics>.metric .number{font-size:18px;line-height:1}
+body:not(.panel) .customer-title-row .customer-header-metrics>.metric small{font-size:11px;line-height:1.2;margin-top:3px;white-space:nowrap}
+body:not(.panel) .customer-title-row>.customer-page-actions{padding:0;border:0;gap:6px;flex-wrap:nowrap}
+body:not(.panel) .customer-page-actions>.panel-more{min-width:34px;width:34px;height:34px;padding:3px}
+body:not(.panel) .customer-page-header>.customer-section-nav{flex-wrap:nowrap;overflow-x:auto;padding:0 0 7px;gap:5px}
+body:not(.panel) .customer-page-header>.customer-section-nav button{flex:0 0 auto;white-space:nowrap}
+body:not(.panel) .customer-page-scroll :is(#lite-document-status,.task-focused-row){scroll-margin-top:var(--customer-scroll-offset,165px)}
+@media(max-width:850px){body:not(.panel) .customer-page-header>.customer-title-row{grid-template-columns:auto minmax(0,1fr) auto;gap:6px}body:not(.panel) .customer-title-row>.customer-header-metrics{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:400px){body:not(.panel) .customer-title-main h1{font-size:17px}body:not(.panel) .customer-title-row>.customer-page-actions{gap:3px}body:not(.panel) .customer-page-actions .customer-workspace-button{font-size:11px;padding:4px 6px}}

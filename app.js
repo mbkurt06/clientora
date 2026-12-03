@@ -126,7 +126,7 @@ function clientColorField(c){
  const select=el('select',{name:'containerColor','aria-label':t('color'),onchange:e=>{swatch.style.background=CLIENT_COLORS[e.target.value]}},...Object.keys(CLIENT_COLORS).map(k=>el('option',{value:k},t('clientColor_'+k))));select.value=selected;
  return el('label',{},t('color'),div('client-color-select',swatch,select))
 }
-function editClient(c){form(t('edit'),[field('firstName','text',c.firstName),field('lastName','text',c.lastName),contactFormFields('email','email',c.emails||[]),contactFormFields('phone','tel',c.phones||[]),field('street','text',c.street||''),field('postalCode','text',c.postalCode||''),field('city','text',c.city||''),field('country','text',c.country||''),field('status','text',c.status,['active','progress','waiting','missing','done']),field('tags','text',c.tags),field('custom','textarea',c.info),clientColorField(c)],v=>mutate('edit',{cid:c.id,patch:{...readContactForm(v),info:v.custom}}))}
+function editClient(c){form(t('edit'),[field('firstName','text',c.firstName),field('lastName','text',c.lastName),contactFormFields('email','email',c.emails||[]),contactFormFields('phone','tel',c.phones||[]),field('street','text',c.street||''),field('postalCode','text',c.postalCode||''),field('city','text',c.city||''),field('country','text',c.country||''),field('tags','text',c.tags),field('custom','textarea',c.info),clientColorField(c)],v=>mutate('edit',{cid:c.id,patch:{...readContactForm(v),info:v.custom}}))}
 function browserBrand(){return globalThis.CLIENTORA_FIREFOX?'Clientora Firefox':'Clientora Chrome'}
 async function ffLaunch(c,itemId=null){
  // Do not open the sidebar in the dashboard window before launching.
@@ -220,9 +220,12 @@ function documentCounts(clients){
 function documentGroups(clients,mode='all'){
  return clients.map(c=>({c,counts:documentCounts([c]),items:(c.documents||[]).filter(d=>mode==='all'||documentBucket(d)===mode)})).filter(g=>mode==='all'||g.items.length>0);
 }
-function documentMetricButtons(clients,onOpen){
+function documentMetricButtons(clients,onOpen,compact=false){
  const counts=documentCounts(clients);
- return ['outstanding','review'].map(k=>el('button',{type:'button',class:'metric doc-metric doc-'+k,onclick:()=>onOpen(k)},div('number',String(counts[k])),small(t(k==='outstanding'?'docOutstanding':'docReview'))));
+ return ['outstanding','review'].map(k=>{
+  const label=t(k==='outstanding'?'docOutstanding':'docReview');
+  return el('button',{type:'button',class:'metric doc-metric doc-'+k,title:label,'aria-label':counts[k]+' '+label,onclick:()=>onOpen(k)},div('number',String(counts[k])),small(compact?t(k==='outstanding'?'shortDocument_missing':'shortDocument_received'):label));
+ });
 }
 function openDocumentDashboard(mode='all'){navigate('documentStatus');filter=mode;render()}
 function openCustomerDocuments(c){if(cid!==c.id)detail(c.id);liteDocumentClosed.delete(c.id);if(section!=='files')path=['Dokumente'];section='files';filter='all';render();document.getElementById('lite-document-status')?.scrollIntoView({block:'nearest'})}
@@ -243,9 +246,9 @@ function customerSectionLabel(k){return t(k==='credentials'?'litePasswords':k===
 function normalizeLiteRoute(){if(!litePages().includes(page)&&page!=='documentStatus'){page='clients';filter='all'}if(section==='documents'){section='files';path=['Dokumente'];filter='all'}if(!liteSections().includes(section)){section='customerInfo';filter='all'}if(filter==='progress'||filter==='waiting')filter='all'}
 /* Shared customer heading, actions and metrics across all full-page sections. */
 function selectCustomerSection(k){taskFocus=null;taskFocusPending=false;section=k;filter='all';if(k==='files')path=['Dokumente'];render()}
-function customerHeaderMetrics(c){
+function customerHeaderMetrics(c,compact=false){
  const items=['tasks'].map(k=>el('button',{type:'button',class:'metric'+(section===k?' customer-metric-selected':''),'aria-pressed':String(section===k),onclick:()=>selectCustomerSection(k)},div('number',k==='tasks'||k==='reminders'?openItems(c,k).length:c[k].length),small(t(k==='sites'?'panelSites':k))));
- const docs=documentMetricButtons([c],()=>openCustomerDocuments(c));
+ const docs=documentMetricButtons([c],()=>openCustomerDocuments(c),compact);
  for(const btn of docs){const selected=section==='files';btn.setAttribute('aria-pressed',String(selected));if(selected)btn.classList.add('customer-metric-selected')}
  return div('dashboard-metrics unified-overview-metrics customer-header-metrics',...items,...docs);
 }
@@ -253,33 +256,36 @@ function customerHeaderMetrics(c){
 
 function customerPageHeader(c){
  const tabs=liteSections();
+ const actions=[b(t('edit'),()=>editClient(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived)),!globalThis.CLIENTORA_FIREFOX&&!c.archived?b(t('hubPairCode'),()=>issueHubCode(c)):null].filter(Boolean);
  return div('customer-page-header',
-  row(b('‹ '+t('clients'),()=>navigate('clients'),'customer-back')),
-  div('customer-title-row',div('customer-title-main',clientColorTitle(c),small('#'+String(c.number).padStart(6,'0'))),pill(c.archived?'archive':c.status)),
-  div('customer-page-actions',!c.archived?customerWorkspaceButton(c):null,!globalThis.CLIENTORA_FIREFOX&&!c.archived?b(t('hubPairCode'),()=>issueHubCode(c)):null,b(t('edit'),()=>editClient(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived))),
-  c.archived?div('archive-notice',t('archiveNotice'),c.archivedAt?' · '+stamp(c.archivedAt):''):null,
-  customerHeaderMetrics(c),
+  div('customer-title-row',
+   el('button',{type:'button',class:'customer-back',title:t('clients'),'aria-label':t('clients'),onclick:()=>navigate('clients')},'‹'),
+   div('customer-title-main',clientColorTitle(c),small('#'+String(c.number).padStart(6,'0'))),
+   customerHeaderMetrics(c,true),
+   div('customer-page-actions',!c.archived?customerWorkspaceButton(c):null,panelMenu(actions,t('customerOptions')))),
   el('nav',{class:'customer-section-nav','aria-label':t('section')},...tabs.map(k=>el('button',{type:'button',class:section===k?'active':'','aria-current':section===k?'page':'false',onclick:()=>selectCustomerSection(k)},customerSectionLabel(k)))));
 }
 /* End shared customer heading. */
 function detailView(c){
  if(isPanel)return panelDetail(c);
- const heading=customerPageHeader(c);
- heading.classList.add('customer-page-scroll');
- heading.append(div('customer-page-body',liteCustomerContent(c)));
- return heading;
+ return div('customer-page-scroll',customerPageHeader(c),div('customer-page-body',c.archived?div('archive-notice',t('archiveNotice'),c.archivedAt?' · '+stamp(c.archivedAt):''):null,liteCustomerContent(c)));
 }
-// The main navigation can wrap when the window is narrow. Use its actual height.
+// Account for the actual height of both responsive navigation rows.
 let customerTitleObserver;
 function updateCustomerTitleOffset(head,title){
  customerTitleObserver?.disconnect();
  customerTitleObserver=null;
  if(!head||!title)return;
- const measure=()=>{title.style.setProperty('--customer-title-top',Math.ceil(head.getBoundingClientRect().height)+'px')};
+ const measure=()=>{
+  const top=Math.ceil(head.getBoundingClientRect().height);
+  title.style.setProperty('--customer-title-top',top+'px');
+  title.parentElement?.style.setProperty('--customer-scroll-offset',Math.ceil(top+title.getBoundingClientRect().height+8)+'px');
+ };
  measure();
  if(typeof ResizeObserver==='function'){
   customerTitleObserver=new ResizeObserver(measure);
   customerTitleObserver.observe(head);
+  customerTitleObserver.observe(title);
  }
 }
 function liteCustomerContent(c){return section==='customerInfo'?customerInfoView(c):section==='files'?liteDocumentsView(c):section==='credentials'?vaultView(c):section==='tasks'?liteTaskList(c):compactSitesView(c)}
@@ -512,7 +518,7 @@ function fillLoginFields(origin,user,password,mode='both'){
 
 let panelScrollKey=null;
 function renderPanelShell(head,heading,body,key){const previous=app.querySelector('.panel-scroll');const top=panelScrollKey===key&&previous?previous.scrollTop:0;const scroll=div('wrap panel-scroll',...body);app.classList.add('panel-shell');app.replaceChildren(div('panel-fixed',head,heading),scroll);panelScrollKey=key;scroll.scrollTop=top}
-function render(){if(!data)return;updateCustomerTitleOffset(null,null);normalizeLiteRoute();if(isPanel&&!dialog.open&&!credentialDraft)panelRefreshPending=false;fileGeneration++;const c=current();if(credentialDraft&&(!Vault.key||Vault.epoch!==credentialDraft.epoch||Vault.revision!==credentialDraft.revision||c?.id!==credentialDraft.cid||section!=='credentials'||!c.credentials.some(x=>x.id===credentialDraft.id)))credentialDraft=null;const nav=el('nav',{},...litePages().map(k=>b(t(k),()=>navigate(k),!cid&&(page===k||k==='clients'&&page==='documentStatus')?'active':'')));const search=el('input',{placeholder:t('search'),value:query,style:'max-width:280px',oninput:e=>{query=e.target.value;if(cid){cid=null;page='clients';history.replaceState(null,'',location.pathname)}if(page!=='clients'&&page!=='dashboard'&&page!=='siteLibrary')page='clients';const focused=e.target;render();const next=$('#global-search');next?.focus();next?.setSelectionRange(focused.selectionStart,focused.selectionEnd)}});search.id='global-search';const head=el('header',{},el('span',{class:'brand'},isPanel?'◈ Clientora':'◈ '+(globalThis.CLIENTORA_FIREFOX?'Clientora':browserBrand())),!isPanel?nav:null,sp(),!isPanel?search:null,isPanel&&c?el('button',{type:'button',class:'panel-hide',title:t('hidePanel'),'aria-label':t('hidePanel'),onclick:()=>hideClientPanel(c).catch(err)},globalThis.CLIENTORA_FIREFOX?'‹':'›'):null);let content;if(isPanel&&!c)content=card(t('noContext'),globalThis.CLIENTORA_FIREFOX?null:b(t('hubConnectProfile'),()=>pairCompanionDialog(),'primary'),b(t('clients'),()=>openManagementFromPanel(null)));else if(c)content=detailView(c);else if(page==='documentStatus')content=documentDashboard();else if(page==='clients')content=liteDashboard();else if(page==='tasks')content=liteTaskList(null);else if(page==='siteLibrary')content=siteLibraryView();else content=liteSettings();if(isPanel&&!c&&globalThis.CLIENTORA_FIREFOX){content=card(small(t('panelOutsideWorkspace')),b(t('hidePanel'),()=>browser.sidebarAction.close()),b(t('clients'),()=>openManagementFromPanel(null)));}if(isPanel&&c){renderPanelShell(globalThis.CLIENTORA_FIREFOX?null:head,content[0],content.slice(1),JSON.stringify([cid,section]));return}app.classList.remove('panel-shell');panelScrollKey=null;app.replaceChildren(...(isPanel&&globalThis.CLIENTORA_FIREFOX?[]:[head]),div('wrap',!isPanel&&!cid&&page!=='settings'&&['missing','permission'].includes(folderState)?storageCard():null,content));if(!isPanel&&c)updateCustomerTitleOffset(head,content.querySelector('.customer-title-row'));revealFocusedTask()}
+function render(){if(!data)return;updateCustomerTitleOffset(null,null);normalizeLiteRoute();if(isPanel&&!dialog.open&&!credentialDraft)panelRefreshPending=false;fileGeneration++;const c=current();if(credentialDraft&&(!Vault.key||Vault.epoch!==credentialDraft.epoch||Vault.revision!==credentialDraft.revision||c?.id!==credentialDraft.cid||section!=='credentials'||!c.credentials.some(x=>x.id===credentialDraft.id)))credentialDraft=null;const nav=el('nav',{},...litePages().map(k=>b(t(k),()=>navigate(k),!cid&&(page===k||k==='clients'&&page==='documentStatus')?'active':'')));const search=el('input',{placeholder:t('search'),value:query,style:'max-width:280px',oninput:e=>{query=e.target.value;if(cid){cid=null;page='clients';history.replaceState(null,'',location.pathname)}if(page!=='clients'&&page!=='dashboard'&&page!=='siteLibrary')page='clients';const focused=e.target;render();const next=$('#global-search');next?.focus();next?.setSelectionRange(focused.selectionStart,focused.selectionEnd)}});search.id='global-search';const head=el('header',{},el('span',{class:'brand'},isPanel?'◈ Clientora':'◈ '+(globalThis.CLIENTORA_FIREFOX?'Clientora':browserBrand())),!isPanel?nav:null,sp(),!isPanel?search:null,isPanel&&c?el('button',{type:'button',class:'panel-hide',title:t('hidePanel'),'aria-label':t('hidePanel'),onclick:()=>hideClientPanel(c).catch(err)},globalThis.CLIENTORA_FIREFOX?'‹':'›'):null);let content;if(isPanel&&!c)content=card(t('noContext'),globalThis.CLIENTORA_FIREFOX?null:b(t('hubConnectProfile'),()=>pairCompanionDialog(),'primary'),b(t('clients'),()=>openManagementFromPanel(null)));else if(c)content=detailView(c);else if(page==='documentStatus')content=documentDashboard();else if(page==='clients')content=liteDashboard();else if(page==='tasks')content=liteTaskList(null);else if(page==='siteLibrary')content=siteLibraryView();else content=liteSettings();if(isPanel&&!c&&globalThis.CLIENTORA_FIREFOX){content=card(small(t('panelOutsideWorkspace')),b(t('hidePanel'),()=>browser.sidebarAction.close()),b(t('clients'),()=>openManagementFromPanel(null)));}if(isPanel&&c){renderPanelShell(globalThis.CLIENTORA_FIREFOX?null:head,content[0],content.slice(1),JSON.stringify([cid,section]));return}app.classList.remove('panel-shell');panelScrollKey=null;app.replaceChildren(...(isPanel&&globalThis.CLIENTORA_FIREFOX?[]:[head]),div('wrap',!isPanel&&!cid&&page!=='settings'&&['missing','permission'].includes(folderState)?storageCard():null,content));if(!isPanel&&c)updateCustomerTitleOffset(head,content.querySelector('.customer-page-header'));revealFocusedTask()}
 function clearTaskHighlight(){
  if(!taskFocus)return;
  taskFocus=null;taskFocusPending=false;
@@ -766,10 +772,10 @@ function siteLibraryAssignForm(c=null,gid=null,siteId=null,all=false){
 }
 
 /* Compact panel: keep text independent from action buttons. */
-function panelMenu(actions){
- const trigger=el('button',{type:'button',class:'panel-more','aria-label':t('fieldOptions'),title:t('fieldOptions'),onclick:()=>{
+function panelMenu(actions,label=t('fieldOptions')){
+ const trigger=el('button',{type:'button',class:'panel-more','aria-label':label,title:label,onclick:()=>{
   const menu=div('field-menu',...actions.map(action=>{const label=action.textContent;return b(label==='×'?t('remove'):label,()=>{dialog.close();action.click()},action.classList.contains('danger')?'danger':'')}));
-  dialog.replaceChildren(h(t('fieldOptions')),menu,b(t('cancel'),()=>dialog.close()));if(!dialog.open)dialog.showModal()
+  dialog.replaceChildren(h(label),menu,b(t('cancel'),()=>dialog.close()));if(!dialog.open)dialog.showModal()
  }},'⋯');return trigger;
 }
 async function openManagementFromPanel(c){if(globalThis.CLIENTORA_FIREFOX){try{await browser.sidebarAction.close()}catch(e){console.warn('Clientora sidebar:',e.message)}}return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+(c?'#'+c.id:'')})}

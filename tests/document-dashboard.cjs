@@ -11,46 +11,57 @@ assert.equal(p.documentGroups([c1,c2,c3],'verified')[0].items[0].title,'Checked'
 c1.documents[0].status='received';assert.equal(p.documentCounts([c1]).outstanding,1);assert.equal(p.documentCounts([c1]).review,2);
 const clicks=[];const el=(tag,props,...children)=>({tag,props,children}),div=(cls,...children)=>el('div',{class:cls},...children),small=x=>el('small',{},x);
 const buttons=new Function('el','div','small','t',code+'\nreturn documentMetricButtons')(el,div,small,x=>x)([c1,c2],k=>clicks.push(k));assert.equal(buttons.length,2);buttons[0].props.onclick();buttons[1].props.onclick();assert.equal(clicks.join(','),'outstanding,review');
-assert(a.includes("documentMetricButtons(cs,openDocumentDashboard)"));assert(a.includes("documentMetricButtons([c],()=>openCustomerDocuments(c))"));assert(a.includes("documentMetricButtons([s],()=>{selected='documents';refresh()})"));assert(a.includes("else if(page==='documentStatus')content=documentDashboard()"));
+assert(a.includes("documentMetricButtons(cs,openDocumentDashboard)"));assert(a.includes("documentMetricButtons([c],()=>openCustomerDocuments(c),compact)"));assert(a.includes("documentMetricButtons([s],()=>{selected='documents';refresh()})"));assert(a.includes("else if(page==='documentStatus')content=documentDashboard()"));
 console.log('PASS: document status buckets, customer aggregation, live counts and overview drill-down wiring');
 
 const header=a.slice(a.indexOf('/* Shared customer heading'),a.indexOf('/* End shared customer heading. */'));
 assert(header.includes("div('dashboard-metrics unified-overview-metrics customer-header-metrics'"));
-assert(header.indexOf('customerHeaderMetrics(c),')<header.indexOf("el('nav',{class:'customer-section-nav'"));
-assert(a.includes("heading.append(div('customer-page-body',liteCustomerContent(c)))"));
+assert(header.indexOf('customerHeaderMetrics(c,true),')<header.indexOf("el('nav',{class:'customer-section-nav'"));
+assert(a.includes("return div('customer-page-scroll',customerPageHeader(c),div('customer-page-body'"));
 assert(!a.includes('function clientOverview('));
 console.log('PASS: Lite document and overview metrics grouped before details');
 
 const headerNodes=(tag,props,...children)=>({tag,props:props||{},children:children.filter(x=>x!=null),setAttribute(k,v){this.props[k]=v},classList:{add(){}}});
-const deps={el:headerNodes,div:(cls,...x)=>headerNodes('div',{class:cls},...x),row:(...x)=>headerNodes('div',{},...x),small:x=>headerNodes('small',{},x),t:x=>x,b:(label,onclick,cls='')=>headerNodes('button',{onclick,class:cls},label),pill:x=>headerNodes('span',{},x),clientColorTitle:x=>headerNodes('h1',{},x.name),openItems:(c,k)=>c[k].filter(x=>!x.done&&x.status!=='done'),render:()=>{},navigate:()=>{},workspace:()=>{},customerWorkspaceButton:c=>headerNodes('button',{class:'customer-workspace-button'},'openSession'),issueHubCode:()=>{},applyTemplateForm:()=>{},editClient:()=>{},changeArchive:()=>{},stamp:()=>'',section:'files',filter:'all',path:[]};
+const deps={el:headerNodes,div:(cls,...x)=>headerNodes('div',{class:cls},...x),row:(...x)=>headerNodes('div',{},...x),small:x=>headerNodes('small',{},x),t:x=>x,b:(label,onclick,cls='')=>headerNodes('button',{onclick,class:cls},label),pill:x=>headerNodes('span',{},x),clientColorTitle:x=>headerNodes('h1',{},x.name),openItems:(c,k)=>c[k].filter(x=>!x.done&&x.status!=='done'),render:()=>{},navigate:()=>{},workspace:()=>{},customerWorkspaceButton:c=>headerNodes('button',{class:'customer-workspace-button'},'openSession'),issueHubCode:()=>{},applyTemplateForm:()=>{},editClient:()=>{},changeArchive:()=>{},panelMenu:(actions,label)=>headerNodes('button',{class:'customer-menu',label},...actions),stamp:()=>'',section:'files',filter:'all',path:[]};
 const lite=a.slice(a.indexOf('/* Lite view helpers'),a.indexOf('/* Shared customer heading'));const build=new Function(...Object.keys(deps),code+'\n'+lite+'\n'+header+'\nreturn customerPageHeader')(...Object.values(deps));
 const full={...c1,number:1,status:'active',tasks:[],notes:[],events:[],reminders:[],sites:[]};
-const root=build(full);
-assert.equal(root.children.find(n=>n.props.class?.includes('customer-header-metrics')).children.length,3);
-assert.equal(root.children.find(n=>n.props.class==='customer-section-nav').children.find(n=>n.props['aria-current']==='page').children[0],'files');
-assert.equal(root.children.find(n=>n.props.class==='customer-page-actions').children.filter(n=>n.props.class==='customer-workspace-button').length,1);
-assert(!build({...full,archived:true}).children.find(n=>n.props.class==='customer-page-actions').children.some(n=>n.props.class==='customer-workspace-button'));
-console.log('PASS: shared heading across sections, three Lite metrics, active navigation, shared workspace action, archive guard');
+const root=build(full),first=root.children[0],nav=root.children[1];
+assert.equal(root.children.length,2);
+assert.equal(first.props.class,'customer-title-row');
+assert.equal(first.children.find(n=>n.props.class?.includes('customer-header-metrics')).children.length,3);
+assert.equal(nav.props.class,'customer-section-nav');
+assert.equal(nav.children.find(n=>n.props['aria-current']==='page').children[0],'files');
+const actions=first.children.find(n=>n.props.class==='customer-page-actions');
+assert.equal(actions.children.filter(n=>n.props.class==='customer-workspace-button').length,1);
+assert(actions.children.find(n=>n.props.class==='customer-menu').children.some(n=>n.children[0]==='edit'));
+assert(actions.children.find(n=>n.props.class==='customer-menu').children.some(n=>n.children[0]==='archiveClient'));
+assert(!build({...full,archived:true}).children[0].children.find(n=>n.props.class==='customer-page-actions').children.some(n=>n.props.class==='customer-workspace-button'));
+assert(!a.includes("pill(c.archived?'archive':c.status)"));
+assert(!a.includes("field('status','text',c.status"));
+assert.equal(first.children.find(n=>n.props.class?.includes('customer-header-metrics')).children[1].children[1].children[0],'shortDocument_missing');
+console.log('PASS: two-row header, compact counts, active navigation, options, archive guard, no customer work status');
 
-// The sticky title is a direct child of the same scroll-spanning wrapper as the page body.
+// Both rows are fixed as one unit; the content is a sibling, not inside the header.
 const css=fs.readFileSync(path.resolve(__dirname,'../style.css'),'utf8');
-assert(css.includes('.customer-page-scroll>.customer-title-row{position:sticky;top:var(--customer-title-top,0px)'));
+assert(css.includes('.customer-page-scroll>.customer-page-header{position:sticky;top:var(--customer-title-top,0px)'));
 assert(css.includes('.customer-page-scroll>.customer-page-body'));
+assert(!css.includes('.customer-page-scroll>.customer-title-row{position:sticky'));
 const detailSource=a.slice(a.indexOf('function detailView(c){'),a.indexOf('function liteCustomerContent(c){'));
-let calls=[],height=72;
-class Observer{constructor(fn){this.fn=fn;calls.push(this)}observe(node){this.node=node}disconnect(){this.closed=true}}
-const wrapper={classes:[],children:[],classList:{add(x){wrapper.classes.push(x)}},append(x){wrapper.children.push(x)}};
-const stubPanel={panel:true},main={id:'customer'};
+let calls=[],height=72,panelHeight=95;
+class Observer{constructor(fn){this.fn=fn;calls.push(this);this.nodes=[]}observe(node){this.nodes.push(node)}disconnect(){this.closed=true}}
+const heading={heading:true},stubPanel={panel:true},main={id:'customer'};
 const buildSticky=new Function('isPanel','panelDetail','customerPageHeader','div','liteCustomerContent','ResizeObserver',detailSource+'\nreturn {detailView,updateCustomerTitleOffset}');
-const desktop=buildSticky(false,()=>stubPanel,()=>wrapper,(cls,body)=>({cls,body}),c=>c,Observer);
-assert.equal(desktop.detailView(main),wrapper);
-assert(wrapper.classes.includes('customer-page-scroll'));
-assert.equal(wrapper.children[0].cls,'customer-page-body');
-assert.equal(wrapper.children[0].body,main);
-const offsets=[],head={getBoundingClientRect:()=>({height})},title={style:{setProperty:(key,value)=>offsets.push([key,value])}};
+const desktop=buildSticky(false,()=>stubPanel,()=>heading,(cls,...children)=>({cls,children}),c=>c,Observer);
+const wrapper=desktop.detailView(main);
+assert.equal(wrapper.cls,'customer-page-scroll');
+assert.equal(wrapper.children[0],heading);
+assert.equal(wrapper.children[1].cls,'customer-page-body');
+assert.equal(wrapper.children[1].children.at(-1),main);
+const offsets=[],head={getBoundingClientRect:()=>({height})},title={getBoundingClientRect:()=>({height:panelHeight}),style:{setProperty:(key,value)=>offsets.push([key,value])},parentElement:{style:{setProperty:(key,value)=>offsets.push([key,value])}}};
 desktop.updateCustomerTitleOffset(head,title);
-assert.deepEqual(offsets.at(-1),['--customer-title-top','72px']);
-height=113.2;calls[0].fn();assert.deepEqual(offsets.at(-1),['--customer-title-top','114px']);
+assert.deepEqual(offsets.slice(-2),[['--customer-title-top','72px'],['--customer-scroll-offset','175px']]);
+assert.equal(calls[0].nodes.length,2);
+height=113.2;panelHeight=120;calls[0].fn();assert.deepEqual(offsets.slice(-2),[['--customer-title-top','114px'],['--customer-scroll-offset','242px']]);
 desktop.updateCustomerTitleOffset(null,null);assert(calls[0].closed);
-assert.equal(buildSticky(true,()=>stubPanel,()=>wrapper,()=>{},()=>{},Observer).detailView(main),stubPanel);
-console.log('PASS: customer title sticky wrapper, responsive navigation offset and unchanged panel');
+assert.equal(buildSticky(true,()=>stubPanel,()=>heading,()=>{},()=>{},Observer).detailView(main),stubPanel);
+console.log('PASS: complete sticky two-row header, responsive offset and unchanged browser sidebar');

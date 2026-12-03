@@ -145,7 +145,7 @@ function customerReportRows(c,s,files=[]){
  const lines=[],heading=text=>lines.push({kind:'heading',text}),body=text=>lines.push({kind:'body',text:String(text??'')}),sub=text=>lines.push({kind:'sub',text:String(text??'')});
  const value=(label,x)=>body(label+': '+(x===undefined||x===null||x===''?'—':String(x))),list=(xs,fn)=>{if(!xs?.length)body('Keine Einträge.');else xs.forEach(fn)};
  const tasks=c.tasks||[],docs=c.documents||[],reminders=c.reminders||[],events=c.events||[];
- heading('1. Kundenübersicht');value('Name',c.name);value('Kundennummer',String(c.number??'').padStart(6,'0'));value('Status',c.archived?'Archiviert':reportLabel(c.status));value('Kunde seit',reportDate(c.created));value('E-Mail',c.email);value('Telefon',c.phone);value('Anschrift',[c.street,[c.postalCode,c.city].filter(Boolean).join(' '),c.country].filter(Boolean).join(', '));value('Stichwörter',c.tags);value('Allgemeine Informationen',c.info);
+ heading('1. Kundenübersicht');value('Name',c.name);value('Kundennummer',String(c.number??'').padStart(6,'0'));if(c.archived)value('Status','Archiviert');value('Kunde seit',reportDate(c.created));value('E-Mail',c.email);value('Telefon',c.phone);value('Anschrift',[c.street,[c.postalCode,c.city].filter(Boolean).join(' '),c.country].filter(Boolean).join(', '));value('Stichwörter',c.tags);value('Allgemeine Informationen',c.info);
  for(const x of c.fields||[])value(reportLabel(x.label),x.value);
  heading('2. Bearbeitungsstand und nächste Schritte');
  value('Erledigte Aufgaben',tasks.filter(x=>x.status==='done').length+' / '+tasks.length);
