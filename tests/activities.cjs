@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const w=fs.readFileSync('worker.js','utf8'),a=fs.readFileSync('app.js','utf8'),f=fs.readFileSync('files.js','utf8');
-const code=w.slice(w.indexOf('function upgradeSchema('),w.indexOf('/* Reduce only original, unchanged sample tasks.'));
+const code=w.slice(w.indexOf('function upgradeSchema('),w.indexOf('/* Explicit customer-data reset;'));
 const contacts=w.slice(w.indexOf('function splitClientName('),w.indexOf('const uiText='));
 const upgrade=new Function('initSiteLibrary','standardFields','appendField',contacts+'\n'+code+'\nreturn upgradeSchema')(()=>{},[],()=>{});
 const record={id:'legacy',schema:{label:'Application'},values:{employer:'Example'}};

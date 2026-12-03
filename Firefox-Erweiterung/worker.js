@@ -71,7 +71,7 @@ function ensureClientColors(clients){
 const BASE={clients:[],next:1,settings:{viewMode:'lite',lang:'de',theme:'auto',clockMode:'berlin',detail:'newTab',panel:true,autoBackupEnabled:true,panelEdge:false,customerReports:true,downloads:'auto',relative:false,dashboardView:'today',notificationsEnabled:false,notifyAppointments:true,notifyTasks:true,notifyStandalone:true,backgroundNotifications:false},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
 let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
-async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(s.settings.viewMode!=='lite'||s.settings.detail!=='newTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='newTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;if(!s.clients.length&&!s.trash.length&&s.next===1)seedDemo(s);changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)||typeof c.firstName!=='string'||typeof c.lastName!=='string'||!Array.isArray(c.emails)||!Array.isArray(c.phones)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(!s.demoTasksReduced){reduceDemoOpenTasks(s);s.demoTasksReduced=true;changed=true}if(changed)await save(s);return s}
+async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(s.settings.viewMode!=='lite'||s.settings.detail!=='newTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='newTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)||typeof c.firstName!=='string'||typeof c.lastName!=='string'||!Array.isArray(c.emails)||!Array.isArray(c.phones)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
 async function maps(){if(globalThis.CLIENTORA_FIREFOX)return ffWindowContexts();return (await chrome.storage.session.get('windows')).windows||{}}
 async function save(s){
  setClientClock(s.settings.clockMode);ensureClientColors(s.clients);
@@ -129,47 +129,17 @@ function upgradeSchema(s){
  for(const c of s.clients)normalizeClient(c);
  return s;
 }
-/* Reduce only original, unchanged sample tasks. Real customer tasks are never touched. */
-function reduceDemoOpenTasks(s,now=Date.now()){
- const plans={
-  'Michael Weber':[['Leistungsbescheid prüfen','todo'],['Kunden anrufen','todo']],
-  'Julia Schneider':[['Antragsformular ausfüllen','waiting'],['Vermieterbescheinigung anfordern','todo'],['Bei der Behörde nachfragen','todo']],
-  'Thomas Fischer':[['Versicherungsnachweis sammeln','waiting'],['Bearbeitungsstand prüfen','todo'],['Termin bestätigen','todo']],
-  'Anna Hoffmann':[['Entwurf der Steuererklärung vorbereiten','todo'],['Unterlagen mit dem Kunden besprechen','todo']]
- };
- for(const c of s.clients||[]){
-  if(c.demo!==true||c.archived||!c.demoSubject||!Object.hasOwn(plans,c.name))continue;
-  for(const [title,status] of plans[c.name]){
-   const x=(c.tasks||[]).find(x=>x.title===title&&x.description==='DEMO — '+c.demoSubject&&x.status===status&&!x.completed&&x.created<=c.created&&x.created>=c.created-4);
-   if(x){x.status='done';x.completed=now}
-  }
- }
-}
-function seedDemo(s){
- const cases=[
- ['Michael Weber','Jobcenter','progress','#4f46e5','Bürgergeld Weiterbewilligung','Rücksprache mit dem Jobcenter',
- [['Jobcenter','https://www.jobcenter.digital/'],['Arbeitsagentur','https://www.arbeitsagentur.de/'],['BundID','https://id.bund.de/'],['Esslingen','https://www.esslingen.de/'],['Bundesportal','https://verwaltung.bund.de/']],
- ['Antragseingang prüfen','Kontoauszüge sammeln','Fehlende Unterlagen nachreichen','Leistungsbescheid prüfen','Kunden anrufen']],
- ['Julia Schneider','Wohngeld','missing','#d97706','Wohngeldantrag','Termin bei der Wohngeldstelle',
- [['Informationen zum Wohngeld','https://www.bmwsb.bund.de/'],['Esslingen','https://www.esslingen.de/'],['Service-BW','https://www.service-bw.de/'],['Bundesportal','https://verwaltung.bund.de/'],['BundID','https://id.bund.de/']],
- ['Mietvertrag prüfen','Einkommensnachweise sammeln','Antragsformular ausfüllen','Vermieterbescheinigung anfordern','Bei der Behörde nachfragen']],
- ['Thomas Fischer','Aufenthalt','waiting','#0891b2','Verlängerung des Aufenthaltstitels','Beratung zum Aufenthaltstitel',
- [['BAMF','https://www.bamf.de/'],['Esslingen','https://www.esslingen.de/'],['Service-BW','https://www.service-bw.de/'],['Bundesportal','https://verwaltung.bund.de/'],['Auswärtiges Amt','https://www.auswaertiges-amt.de/']],
- ['Gültigkeit des Reisepasses prüfen','Checkliste für den Termin vorbereiten','Versicherungsnachweis sammeln','Bearbeitungsstand prüfen','Termin bestätigen']],
- ['Anna Hoffmann','Steuer','active','#16a34a','Vorbereitung der Steuererklärung','Steuerunterlagen prüfen',
- [['ELSTER','https://www.elster.de/'],['Finanzverwaltung BW','https://finanzamt-bw.fv-bwl.de/'],['BZSt','https://www.bzst.de/'],['Bundesfinanzministerium','https://www.bundesfinanzministerium.de/'],['Gesetze im Internet','https://www.gesetze-im-internet.de/']],
- ['Lohnsteuerbescheinigungen sammeln','Absetzbare Ausgaben sortieren','Steuer-ID prüfen','Entwurf der Steuererklärung vorbereiten','Unterlagen mit dem Kunden besprechen']],
- ['Daniel Wagner','Familienkasse','done','#db2777','Kindergeldantrag','Kindergeldvorgang prüfen',
- [['Familienkasse','https://www.arbeitsagentur.de/familie-und-kinder'],['Familienportal','https://familienportal.de/'],['BundID','https://id.bund.de/'],['Bundesportal','https://verwaltung.bund.de/'],['Service-BW','https://www.service-bw.de/']],
- ['Antragsbestätigung prüfen','Nachweise prüfen','Entscheidung dokumentieren','Schriftverkehr ablegen','Abschlusstermin vereinbaren']]
- ];
- const now=Date.now(), day=(offset,hour=10)=>{const d=clockCivil(now);d.setUTCDate(d.getUTCDate()+offset);d.setUTCHours(hour,0,0,0);return clockResolve(d,true)};
- const item=(x)=>({id:id(),created:now,...x});
- for(const [i,[name,tag,status,color,subject,appointment,sites,tasks]] of cases.entries()){
- const number=s.next++,c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:'demo'+(i+1)+'@example.invalid',phone:'',street:'DEMO Musterstraße '+(i+1),postalCode:'00000',city:'DEMO Musterstadt',country:'Deutschland',status,tags:'DEMO, '+tag,info:'DEMO / TEST — Fiktive Beispieldaten. '+subject+'. Keine echte Person und kein echtes Konto.',favorite:i===0,archived:false,demo:true,demoSubject:subject,color,tasks:tasks.map((title,j)=>item({title,description:'DEMO — '+subject,status:j===0||i===4&&j<4?'done':j===1?'progress':j===2?'waiting':'todo',priority:j===2?'high':'normal',due:day(j===0?-3:j===1?-1:j===2?0:j===3?i+1:7),completed:j===0||i===4&&j<4?now:null})),notes:[item({title:'Erstberatung',description:'DEMO — '+subject+'. Erste Angaben wurden aufgenommen. Vor einer Einreichung alle Anforderungen prüfen.'}),item({title:'Verlaufsnotiz',description:'DEMO — '+tasks[2]+'. Es wurde kein echter Antrag gestellt.'}),item({title:'Unterlagen-Checkliste',description:'DEMO — Beispieldateien stehen nach Auswahl des Speicherordners im Kundenordner bereit.'})],events:[item({title:appointment,description:'DEMO — Simulierter Termin, keine echte Buchung.',due:day(i===0?0:i,9+i)}),item({title:'Unterlagen prüfen',description:'DEMO — Simulierte Wiedervorlage.',due:day(i+7,14)})],reminders:[item({title:'DEMO — '+tasks[4],description:'Beispielerinnerung, keine echte Handlung erforderlich.',due:day(i+1,11),before:15,repeat:'none',done:false,fired:false}),item({title:'DEMO — Wöchentliche Vorgangsprüfung',description:'Beispiel für eine wiederkehrende Erinnerung.',due:day(i+7,15),before:0,repeat:'weekly',done:false,fired:false})],sites:sites.map(([title,url])=>item({title,url})),credentials:[],lastTabs:[],folders:[],created:now+i};
- normalizeClient(c);for(const x of s.defaultFields||[])appendField(c.fields,x,true);s.clients.push(c);log(s,c.id,'Demokunde erstellt');
- }
- reduceDemoOpenTasks(s,now);return true;
+/* Explicit customer-data reset; preserve the website catalogue and public saved URLs. */
+function resetCustomerData(s){
+ const customers=[...s.clients,...s.trash.filter(x=>x.kind==='client').map(x=>x.item)];
+ for(const c of customers)for(const site of c.sites||[])collectClientWebsite(s,site);
+ for(const entry of s.trash)if(entry.kind==='sites'&&entry.item)collectClientWebsite(s,entry.item);
+ const count=s.clients.length;
+ s.clients=[];s.trash=[];s.history=[];s.templates=[];s.activityTypes=[];
+ s.defaultFields=[];for(const [label,type] of standardFields)appendField(s.defaultFields,{label,type});
+ s.defaultFieldsMigrated=true;s.demoInitialized=true;s.demoTasksReduced=true;s.templatePresetsInitialized=true;
+ // Do not reuse existing on-disk customer numbers/folders or change settings and vault keys.
+ return {removed:count};
 }
 
 function nextDate(r){return clockRepeat(r.due,r.repeat)}
@@ -232,7 +202,7 @@ async function openWorkspace(c,s){
  await chrome.action.setBadgeText({text:String(c.number),tabId:w.tabs?.[0]?.id}).catch(()=>{});return w.id;
 }
 async function dispatch(q){if(q.type==='hubConnect'){await startHubWatch();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),snapshot=hubProjection(s,q.cid);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='ffNewTab'){if(!globalThis.CLIENTORA_FIREFOX)throw Error('Unsupported browser');return ffNewClientTab(q.windowId,q.cid)}if(q.type==='context'){const owner=globalThis.CLIENTORA_FIREFOX?await ffContext(q.windowId,q.tabId):null;const [tab]=await chrome.tabs.query({windowId:q.windowId,active:true});if(!tab||q.tabId!=null&&tab.id!==q.tabId||!await panelCustomerTab(tab))return null;if(globalThis.CLIENTORA_FIREFOX)return owner&&await ffContext(q.windowId,tab.id)===owner?owner:null;const m=await maps();return m[q.windowId]||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
-switch(q.type){case 'demo':{if(!s.clients.some(c=>c.demo)&&!s.trash.some(t=>t.kind==='client'&&t.item.demo))seedDemo(s);break}
+switch(q.type){case 'resetCustomerData':{if(q.confirmed!==true)throw Error('Permission denied');result=resetCustomerData(s);break}
 case 'create':{const name=(Object.hasOwn(q,'firstName')||Object.hasOwn(q,'lastName'))?[String(q.firstName??'').trim(),String(q.lastName??'').trim()].filter(Boolean).join(' '):String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],events:[],reminders:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);applyClientContactPatch(c,q);for(const x of s.defaultFields)appendField(c.fields,x,true);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':if(Object.hasOwn(q.patch,'containerColor')){if(!validClientColor(q.patch.containerColor))throw Error('Invalid item');c.containerColor=q.patch.containerColor;c.color=CLIENT_COLORS[c.containerColor]}applyClientContactPatch(c,q.patch);for(const k of ['street','postalCode','city','country','status','tags','info','favorite','archived','restore'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
 case 'archiveClient':case 'deleteClient':{if(!c.archived){c.archived=true;c.archivedAt=Date.now();log(s,c.id,'Kunde archiviert');}break}

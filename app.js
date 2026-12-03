@@ -348,7 +348,14 @@ function liteSettings(){
  permissions,
  settingsListRow('backup',t('autoBackupEnabled'),backupDetails,auto),
  settingsListRow('restore',t('import'),small(t('plainBackupShortWarning')),b(t('settingsChooseFile'),importBackup)),
+ settingsListRow('trash',t('resetCustomers'),small(t('resetCustomersHint')),b(t('resetCustomers'),resetCustomerRecords,'danger')),
  trash)];
+}
+async function resetCustomerRecords(){
+ if(!confirm(t('resetCustomersConfirm')))return;
+ await mutate('resetCustomerData',{confirmed:true});
+ customerFieldDrafts.clear();liteBasicDrafts.clear();liteDocumentClosed.clear();completedTaskGroups.clear();
+ navigate('clients');toast(t('resetCustomersDone'));
 }
 async function importBackup(){const [handle]=await showOpenFilePicker({multiple:false});const blob=JSON.parse(await (await handle.getFile()).text());const restore=async restored=>{if(!confirm(t('confirm')))return;Vault.clear();await mutate('import',{data:restored});try{if(await FS.get())await syncClientFolders()}catch(e){toast(e.message)}navigate('clients')};if(blob.version===2&&blob.format==='clientora-plain'&&blob.data)return restore(blob.data);if(blob.version===1&&blob.salt&&blob.iv&&blob.cipher){form(t('import'),[field('backupPassword','password')],async v=>{const key=await Vault.derive(v.backupPassword,Vault.unb64(blob.salt));const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:Vault.unb64(blob.iv)},key,Vault.unb64(blob.cipher));await restore(JSON.parse(Vault.dec.decode(plain)))});return}throw Error('Invalid backup')}
 function documentIcon(name){
