@@ -229,13 +229,41 @@ function documentMetricButtons(clients,onOpen,compact=false){
  });
 }
 function openDocumentDashboard(mode='all'){navigate('documentStatus');filter=mode;render()}
-function openCustomerDocuments(c){if(cid!==c.id)detail(c.id);liteDocumentClosed.delete(c.id);if(section!=='files')path=['Dokumente'];section='files';filter='all';render();document.getElementById('lite-document-status')?.scrollIntoView({block:'nearest'})}
+function documentRowId(c,d){return 'document-row-'+encodeURIComponent(c.id)+':'+encodeURIComponent(d.id)}
+function openCustomerDocuments(c,documentId=null){
+ if(cid!==c.id)detail(c.id);
+ liteDocumentClosed.delete(c.id);
+ if(section!=='files')path=['Dokumente'];
+ section='files';filter='all';render();
+ const target=documentId==null?null:document.getElementById(documentRowId(c,{id:documentId}));
+ if(target){
+  target.classList.add('document-focused-row');
+  target.setAttribute('tabindex','-1');
+  target.scrollIntoView({block:'center',behavior:'auto'});
+  target.focus({preventScroll:true});
+ }else document.getElementById('lite-document-status')?.scrollIntoView({block:'nearest'});
+}
+function documentStatusSelect(c,x){
+ const statuses=['missing','requested','received','verified'],status=statuses.includes(x.status)?x.status:'missing';
+ const select=el('select',{class:'document-status-select doc-status-'+status,'aria-label':t('status')+': '+x.title,onchange:async e=>{
+  const control=e.target,next=control.value;
+  if(!statuses.includes(next)||next===status){control.value=status;return}
+  control.disabled=true;
+  try{await mutate('update',{cid:c.id,kind:'documents',itemId:x.id,item:{status:next}})}
+  catch(error){control.value=status;err(error)}
+  finally{control.disabled=false}
+ }},...statuses.map(s=>el('option',{value:s},t('shortDocument_'+s))));
+ select.value=status;return select;
+}
+function documentDashboardRow(c,d){
+ return div('document-dashboard-row',el('button',{type:'button',class:'document-dashboard-link',title:t('open')+' · '+d.title,onclick:()=>openCustomerDocuments(c,d.id)},el('strong',{},d.title),d.description?small(d.description):null),documentStatusSelect(c,d));
+}
 function documentDashboard(){
  const cs=active(),groups=documentGroups(cs,filter),labels={all:'all',outstanding:'docOutstanding',review:'docReview',verified:'verified'};
  const select=el('select',{'aria-label':t('filter'),onchange:e=>{filter=e.target.value;render()}},...Object.keys(labels).map(k=>el('option',{value:k},t(labels[k]))));select.value=Object.hasOwn(labels,filter)?filter:'all';
  const counts=documentCounts(cs);
  const summary=div('document-dashboard-metrics',...documentMetricButtons(cs,mode=>{filter=mode;render()}),el('button',{type:'button',class:'metric doc-metric doc-verified',onclick:()=>{filter='verified';render()}},div('number',String(counts.verified)),small(t('verified'))));
- return [row(b('‹ '+t('clients'),()=>navigate('clients')),sp(),select),h(t('docDashboard'),'h1'),summary,...groups.map(({c,counts,items})=>card(row(clientColorTitle(c,'h2'),sp(),b(t('documents'),()=>openCustomerDocuments(c),'primary')),div('doc-group-counts',el('span',{class:'doc-count-outstanding'},counts.outstanding+' · '+t('docOutstanding')),el('span',{class:'doc-count-review'},counts.review+' · '+t('docReview')),el('span',{class:'doc-count-verified'},counts.verified+' · '+t('verified'))),...items.map(d=>row(div('spacer',el('strong',{},d.title),d.description?small(d.description):null),pill(d.status||'missing'))),!items.length?empty():null)),!groups.length?card(empty()):null];
+ return [row(b('‹ '+t('clients'),()=>navigate('clients')),sp(),select),h(t('docDashboard'),'h1'),summary,...groups.map(({c,counts,items})=>card(row(clientColorTitle(c,'h2'),sp(),b(t('documents'),()=>openCustomerDocuments(c),'primary')),div('doc-group-counts',el('span',{class:'doc-count-outstanding'},counts.outstanding+' · '+t('docOutstanding')),el('span',{class:'doc-count-review'},counts.review+' · '+t('docReview')),el('span',{class:'doc-count-verified'},counts.verified+' · '+t('verified'))),...items.map(d=>documentDashboardRow(c,d)),!items.length?empty():null)),!groups.length?card(empty()):null];
 }
 /* End document checklist dashboard metrics. */
 function liteDashboard(){const cs=active(),tasks=cs.flatMap(c=>openItems(c,'tasks'));const metrics=div('dashboard-metrics unified-overview-metrics',...[[cs.length,'clients','clients','all'],[tasks.length,'tasks','tasks','todo']].map(([n,k,target,f])=>el('button',{class:'metric',onclick:()=>{navigate(target);filter=f;render()}},div('number',n),small(t(k)))),...documentMetricButtons(cs,openDocumentDashboard));return [h(t('clients'),'h1'),metrics,clientsList()]}
@@ -547,10 +575,9 @@ function documentsView(c,embedded=false){
  const statuses=['missing','requested','received','verified'],title=embedded?t('liteDocumentStatus'):customerSectionLabel('documents');
  const add=()=>form(title,[field('title'),field('description','textarea'),field('status','text','missing',statuses)],v=>mutate('add',{cid:c.id,kind:'documents',item:{title:v.title,description:v.description,status:statuses.includes(v.status)?v.status:'missing'}}));
  const items=c.documents.map(x=>{
-  const status=statuses.includes(x.status)?x.status:'missing';
-  const select=el('select',{class:'document-status-select doc-status-'+status,'aria-label':t('status')+': '+x.title,onchange:e=>mutate('update',{cid:c.id,kind:'documents',itemId:x.id,item:{status:e.target.value}}).catch(err)},...statuses.map(s=>el('option',{value:s},t('shortDocument_'+s))));select.value=status;
+  const select=documentStatusSelect(c,x);
   const actions=[b(t('edit'),()=>form(title,[field('title','text',x.title),field('description','textarea',x.description||'')],v=>mutate('update',{cid:c.id,kind:'documents',itemId:x.id,item:v}))),b('×',()=>{if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:'documents',itemId:x.id})},'danger')];
-  return div('document-status-row',div('document-status-name',el('strong',{},x.title),x.description?small(x.description):null),select,panelMenu(actions));
+  return el('div',{class:'document-status-row',id:documentRowId(c,x)},div('document-status-name',el('strong',{},x.title),x.description?small(x.description):null),select,panelMenu(actions));
  });
  return div('card compact-document-status',div('document-status-toolbar',embedded?null:h(title),sp(),b('+ '+t('add'),add,'primary compact')),div('document-status-grid',...items,!items.length?empty():null));
 }

@@ -65,3 +65,29 @@ height=113.2;panelHeight=120;calls[0].fn();assert.deepEqual(offsets.slice(-2),[[
 desktop.updateCustomerTitleOffset(null,null);assert(calls[0].closed);
 assert.equal(buildSticky(true,()=>stubPanel,()=>heading,()=>{},()=>{},Observer).detailView(main),stubPanel);
 console.log('PASS: complete sticky two-row header, responsive offset and unchanged browser sidebar');
+
+(async()=>{
+ const docSource=a.slice(a.indexOf('function documentRowId('),a.indexOf('function documentDashboard(){'));
+ const events=[],errors=[],state={cid:null,section:'general',path:[],filter:'review'};
+ const node=(tag,props,...children)=>({tag,props,children:children.filter(x=>x!=null),value:'',disabled:false});
+ const target={classList:{add:k=>events.push(k)},setAttribute:(k,v)=>events.push([k,v]),scrollIntoView:o=>events.push(o.block),focus:o=>events.push(o.preventScroll)};
+ const document={getElementById:key=>{events.push(key);return target}};
+ const closed={delete:id=>events.push('expand:'+id)};
+ let fail=false;const changes=[];
+ const mutate=async(type,payload)=>{if(fail)throw Error('failed');changes.push([type,payload])};
+ const builder=new Function('el','div','small','t','mutate','err','document','liteDocumentClosed','state','events',
+ "let {cid,section,path,filter}=state;function detail(id){cid=id;section='customerInfo';events.push('customer:'+id)}function render(){events.push('render:'+section)}\n"+docSource+"\nreturn {documentDashboardRow,documentStatusSelect,documentRowId,openCustomerDocuments}");
+ const view=builder(node,(cls,...x)=>node('div',{class:cls},...x),x=>node('small',{},x),x=>x,mutate,e=>errors.push(e.message),document,closed,state,events);
+ const c={id:'customer:a'},d={id:'doc:1',title:'Passport',status:'received'};
+ const row=view.documentDashboardRow(c,d),button=row.children[0],select=row.children[1];
+ assert.equal(select.value,'received');
+ assert.deepEqual(select.children.map(x=>[x.props.value,x.children[0]]),[['missing','shortDocument_missing'],['requested','shortDocument_requested'],['received','shortDocument_received'],['verified','shortDocument_verified']]);
+ select.value='verified';await select.props.onchange({target:select});
+ assert.deepEqual(changes,[['update',{cid:c.id,kind:'documents',itemId:d.id,item:{status:'verified'}}]]);
+ assert(!select.disabled);
+ fail=true;select.value='missing';await select.props.onchange({target:select});assert.equal(select.value,'received');assert.deepEqual(errors,['failed']);assert(!select.disabled);
+ button.props.onclick();assert(events.includes('customer:customer:a'));assert(events.includes('expand:customer:a'));assert(events.includes('render:files'));assert(events.includes('document-row-customer%3Aa:doc%3A1'));assert(events.includes('document-focused-row'));assert(events.includes('center'));assert(events.includes(true));
+ assert(a.includes("...items.map(d=>documentDashboardRow(c,d))"));assert(a.includes("const select=documentStatusSelect(c,x);"));assert(a.includes("id:documentRowId(c,x)"));
+ assert(css.includes('.document-focused-row'));assert(css.includes('.document-dashboard-row .document-status-select'));
+ console.log('PASS: shared status labels, direct updates, error recovery, exact customer-document navigation');
+})().catch(e=>{console.error(e);process.exitCode=1});

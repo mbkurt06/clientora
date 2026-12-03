@@ -368,3 +368,14 @@ html[data-theme=dark] .panel .panel-fixed .customer-header-metrics>.doc-outstand
 html[data-theme=dark] .panel .panel-fixed .customer-header-metrics>.doc-review .number{color:#93c5fd}
 
 .library-unsaved-prompt{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--soft)}.library-unsaved-prompt[hidden]{display:none}.library-unsaved-prompt>.row{margin-top:8px;gap:6px;flex-wrap:wrap}
+
+/* Shared document status controls in the all-customer overview. */
+.document-dashboard-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,150px);align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--line);min-width:0}
+.document-dashboard-link{display:block;text-align:left;background:transparent;border:0;padding:4px 0;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.document-dashboard-link:hover strong{color:var(--accent);text-decoration:underline}
+.document-dashboard-link small{display:block;margin-top:3px}
+.document-dashboard-row .document-status-select{min-width:0;width:100%;font-size:12px;padding:5px 7px;border-radius:6px}
+.document-dashboard-row select option{color:var(--text);background:var(--surface)}
+.document-focused-row{background:var(--soft);border:1px solid var(--accent)!important;border-radius:7px;outline:none}
+body:not(.panel) .customer-page-scroll .document-status-row{scroll-margin-top:var(--customer-scroll-offset,165px)}
+@media(max-width:400px){.document-dashboard-row{grid-template-columns:minmax(0,1fr) minmax(88px,110px);gap:6px}}
