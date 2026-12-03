@@ -104,3 +104,22 @@ console.log('Chrome and Firefox: website terminology PASS');
  }
  console.log('PASS: active tab title, multiple emails, live customer and vault form guards in both browsers');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+ for(const folder of ['', 'Firefox-Erweiterung']){
+  const source=fs.readFileSync(path.join(root,folder,'app.js'),'utf8');
+  const short=source.slice(source.indexOf('function shortCredentialTitle('),source.indexOf('async function newCredential('));
+  const save=source.slice(source.indexOf('async function saveCurrentSite('),source.indexOf('const EDGE_ORIGINS='));
+  let captured;
+  const tab={id:1,title:'GMX – E-Mail, Cloud, Nachrichten & Freemail',url:'https://www.gmx.net/mail?secret=1#test'};
+  const build=new Function('URL','isPanel','api','wid','chrome','form','field','t','siteStartupField','small','toast',short+save+'\nreturn saveCurrentSite');
+  const formFn=build(URL,true,async()=> 'customer-1',1,{tabs:{query:async()=>[tab]}},(title,fields,submit)=>{captured={title,fields,submit}},(name,type,value)=>({name,type,value}),x=>x,()=>({startup:true}),x=>x,()=>{});
+  await formFn({id:'customer-1'});
+  assert.equal(captured.fields[0].value,'GMX');
+  assert.equal(captured.fields[1].value,'https://www.gmx.net/mail');
+  assert.equal(captured.fields[2].startup,true);
+  tab.url='https://www.immobilienscout24.de/';tab.title='ImmoScout24 – Mit über 6,5 Mio. Immobilien';
+  await formFn({id:'customer-1'});assert.equal(captured.fields[0].value,'ImmobilienScout24');
+ }
+ console.log('PASS: short website save title in both browsers, sanitized full URL and startup setting retained');
+})().catch(e=>{console.error(e);process.exitCode=1});

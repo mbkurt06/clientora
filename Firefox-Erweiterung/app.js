@@ -806,7 +806,7 @@ async function saveCurrentSite(c){
  if(!isPanel||await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');
  const [tab]=await chrome.tabs.query({active:true,windowId:wid});if(globalThis.CLIENTORA_FIREFOX&&await api('context',{windowId:wid,tabId:tab?.id})!==c.id)throw Error('Workspace mismatch');if(!tab?.url||!/^https?:\/\//i.test(tab.url)){toast(t('siteNotSupported'));return}
  const u=new URL(tab.url);u.username='';u.password='';u.search='';u.hash='';
- form(t('saveCurrentSite'),[field('title','text',tab.title||u.hostname),field('origin','url',u.href),siteStartupField(),small(t('saveSitePrivacy')),small(t('libraryAutoHint'))],async v=>{
+ form(t('saveCurrentSite'),[field('title','text',shortCredentialTitle({origin:u.origin,title:tab.title})),field('origin','url',u.href),siteStartupField(),small(t('saveSitePrivacy')),small(t('libraryAutoHint'))],async v=>{
  const result=await api('workspaceSaveSite',{windowId:wid,cid:c.id,title:v.title,url:v.origin,openOnStartup:v.openOnStartup==='yes'});section='sites';await refresh();toast(t(result.duplicate?'siteAlreadySaved':'saved')+(result.libraryAdded?' · '+t('libraryAutoSaved'):''));
  });
 }
