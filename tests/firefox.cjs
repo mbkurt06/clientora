@@ -56,3 +56,29 @@ for(const folder of ['', 'Firefox-Erweiterung']){
  assert(!worker.includes('Webseiten aus Bibliothek hinzugefügt: '));
 }
 console.log('Chrome and Firefox: website terminology PASS');
+
+{
+ const app=fs.readFileSync(path.join(root,'app.js'),'utf8'),worker=fs.readFileSync(path.join(root,'worker.js'),'utf8');
+
+{
+ const groups=[{id:'home',sites:[{id:'h1',title:'Home1',url:'https://one.example/'},{id:'h2',title:'Home2',url:'https://two.example/'}]},{id:'job',sites:[{id:'j1',title:'Job1',url:'https://three.example/'},{id:'j2',title:'Job2',url:'https://one.example/'}]},{id:'other',sites:[{id:'o1',title:'Other',url:'https://four.example/'}]}];
+ const src=app.slice(app.indexOf('function websiteAssignmentDraft('),app.indexOf('function siteLibraryAssignForm('));
+ const make=new Function(src+'\nreturn websiteAssignmentDraft')();
+ const draft=make(groups,'home',null,true);
+ assert.equal(draft.count(),2);draft.set('home','h2',false);draft.set('job','j1',true);draft.setGroup('other',true);draft.setGroup('other',false);
+ assert(draft.has('home','h1'));assert(!draft.has('home','h2'));assert(draft.has('job','j1'));
+ assert.deepEqual(draft.assignments(),[{gid:'home',siteIds:['h1']},{gid:'job',siteIds:['j1']}]);
+ const workerSource=worker.slice(worker.indexOf('function siteLibraryOperation('),worker.indexOf('function collectClientWebsite('));
+ let next=0;const operation=new Function('client','requiredText','libraryURL','cleanWorkspaceURL','id','log',workerSource+'\nreturn siteLibraryOperation')((s,id)=>s.clients.find(c=>c.id===id),s=>s,s=>s,s=>s,()=>String(++next),()=>{});
+ const initial={siteGroups:groups,clients:[{id:'a',sites:[{id:'old',url:'https://one.example/',description:'keep',openOnStartup:false}]},{id:'b',sites:[]}]};
+ const batch={type:'siteLibraryAssign',cid:'a',assignments:draft.assignments()};
+ const result=operation(initial,batch);assert.deepEqual(result,{added:1,skipped:1});assert.equal(initial.clients[0].sites[0].description,'keep');assert.equal(initial.clients[0].sites[0].openOnStartup,false);assert.equal(initial.clients[0].sites[1].url,'https://three.example/');assert.equal(initial.clients[1].sites.length,0);
+ const snapshot=JSON.stringify(initial);
+ assert.throws(()=>operation(initial,{type:'siteLibraryAssign',cid:'a',assignments:[{gid:'other',siteIds:['o1']},{gid:'job',siteIds:['missing']}]}),/siteLibraryMissing/);
+ assert.equal(JSON.stringify(initial),snapshot);
+ assert.deepEqual(operation(initial,{type:'siteLibraryAssign',cid:'b',gid:'other',siteIds:['o1']}),{added:1,skipped:0});
+ assert(app.includes("assignmentForm.clientoraDismiss="));assert(app.includes("assignmentForm.requestSubmit()"));assert(app.includes("if(outsideDown&&outside(e)&&dialog.open&&!busy())requestDialogDismiss()"));
+ console.log('PASS: cross-group assignment draft, one atomic batch, duplicate preservation, invalid batch rollback and close guard');
+}
+
+}

@@ -390,6 +390,26 @@ function siteLibraryOperation(s,q){
   if(groups.some(g=>norm(g.name)===norm(name)))throw Error('siteGroupDuplicate');
   const g={id:id(),name,sites:[]};groups.push(g);return g;
  }
+ if(q.type==='siteLibraryAssign'){
+  const c=client(s,q.cid);if(c.archived)throw Error('siteLibraryArchived');
+  const assignments=q.assignments===undefined?[{gid:q.gid,siteIds:q.siteIds}]:q.assignments;
+  if(!Array.isArray(assignments)||!assignments.length||assignments.length>1000)throw Error('siteLibrarySelect');
+  let total=0;const sites=[];
+  // Validate every group and website before touching any client state.
+  for(const entry of assignments){
+   if(!entry||!Array.isArray(entry.siteIds)||!entry.siteIds.length)throw Error('siteLibrarySelect');
+   total+=entry.siteIds.length;if(total>1000)throw Error('siteLibrarySelect');
+   const group=groups.find(g=>g.id===entry.gid);if(!group)throw Error('siteGroupMissing');
+   const ids=new Set(entry.siteIds),selected=group.sites.filter(x=>ids.has(x.id));
+   if(selected.length!==ids.size)throw Error('siteLibraryMissing');
+   for(const x of selected)sites.push({title:requiredText(x.title,250),url:libraryURL(x.url)});
+  }
+  const existing=new Set(c.sites.map(x=>{try{return cleanWorkspaceURL(x.url)}catch{return ''}}));
+  let added=0;
+  for(const x of sites){if(existing.has(x.url))continue;c.sites.push({id:id(),title:x.title,url:x.url,openOnStartup:true,description:'',created:Date.now()});existing.add(x.url);added++}
+  if(added)log(s,c.id,'Kunden-Webseiten hinzugefügt: '+added);
+  return {added,skipped:sites.length-added};
+ }
  const g=groups.find(x=>x.id===q.gid);
  if(!g)throw Error('siteGroupMissing');
  if(q.type==='siteGroupRename'){
@@ -406,19 +426,7 @@ function siteLibraryOperation(s,q){
   return {duplicate:false};
  }
  if(q.type==='siteLibraryRemove'){g.sites=g.sites.filter(x=>x.id!==q.siteId);return true}
- if(q.type==='siteLibraryAssign'){
-  const c=client(s,q.cid);if(c.archived)throw Error('siteLibraryArchived');
-  if(!Array.isArray(q.siteIds)||!q.siteIds.length||q.siteIds.length>1000)throw Error('siteLibrarySelect');
-  const ids=new Set(q.siteIds),selected=g.sites.filter(x=>ids.has(x.id));
-  if(selected.length!==ids.size)throw Error('siteLibraryMissing');
-  // Validate the entire selection before changing client state.
-  const sites=selected.map(x=>({title:requiredText(x.title,250),url:libraryURL(x.url)}));
-  const existing=new Set(c.sites.map(x=>{try{return cleanWorkspaceURL(x.url)}catch{return ''}}));
-  let added=0;
-  for(const x of sites){if(existing.has(x.url))continue;c.sites.push({id:id(),title:x.title,url:x.url,openOnStartup:true,description:'',created:Date.now()});existing.add(x.url);added++}
-  if(added)log(s,c.id,'Kunden-Webseiten hinzugefügt: '+added);
-  return {added,skipped:sites.length-added};
- }
+
  throw Error('Unknown operation');
 }
 

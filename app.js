@@ -108,7 +108,8 @@ function cpPicker(type,attrs={}){
 }
 /* End Clientora date/time picker. */
 function field(key,type='text',value='',opts){if(!opts&&cpIsType(type))return div('cp-field',el('span',{class:'cp-label'},t(key)),cpPicker(type,{name:key,value,'aria-label':t(key)}));let control;if(opts){control=el('select',{name:key});for(const [v,l] of opts.map(x=>Array.isArray(x)?x:[x,t(x)]))control.append(el('option',{value:v},l));control.value=value}else if(type==='textarea')control=el('textarea',{name:key},value||'');else control=el('input',{name:key,type,value:value??'',...(type==='password'?{autocomplete:'new-password'}:{})});return el('label',{},t(key),control)}
-function form(title,fields,submit,button='save'){dialog.replaceChildren(h(title),el('form',{},fields,row(sp(),b(t('cancel'),()=>dialog.close()),el('button',{class:'primary',type:'submit'},t(button)))));const f=dialog.querySelector('form');f.querySelectorAll('button').forEach(x=>{if(x.className!=='primary')x.type='button'});f.addEventListener('submit',async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(f));const btn=f.querySelector('[type=submit]');btn.disabled=true;try{await submit(values);dialog.close()}catch(e){err(e);btn.disabled=false}});if(!dialog.open)dialog.showModal()}
+function requestDialogDismiss(){const current=dialog.querySelector('form');if(current?.querySelector('button[type=submit]:disabled'))return;if(current?.clientoraDismiss){current.clientoraDismiss();return}dialog.close()}
+function form(title,fields,submit,button='save'){dialog.replaceChildren(h(title),el('form',{},fields,row(sp(),b(t('cancel'),requestDialogDismiss),el('button',{class:'primary',type:'submit'},t(button)))));const f=dialog.querySelector('form');f.querySelectorAll('button').forEach(x=>{if(x.className!=='primary')x.type='button'});f.addEventListener('submit',async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(f));const btn=f.querySelector('[type=submit]');btn.disabled=true;try{await submit(values);dialog.close()}catch(e){err(e);btn.disabled=false}});if(!dialog.open)dialog.showModal()}
 function datetime(n){return n?clockInputString(n):''}
 function contactFormFields(key,type,values=[]){
  const rows=div('contact-form-rows');let serial=0;
@@ -534,7 +535,7 @@ function installTaskHighlightDismiss(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape')clearTaskHighlight()},{capture:true});
 }
 function revealFocusedTask(){if(!taskFocusPending||isPanel||section!=='tasks'||taskFocus?.cid!==cid)return;const node=app.querySelector('.task-focused-row');if(!node)return;taskFocusPending=false;node.scrollIntoView({block:'center',behavior:'auto'});node.focus({preventScroll:true})}
-function installDialogDismiss(){let outsideDown=false;const outside=e=>{if(e.target!==dialog)return false;const r=dialog.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};const busy=()=>!!dialog.querySelector('form button[type=submit]:disabled');dialog.addEventListener('pointerdown',e=>{outsideDown=outside(e)});dialog.addEventListener('click',e=>{if(outsideDown&&outside(e)&&dialog.open&&!busy())dialog.close();outsideDown=false});dialog.addEventListener('pointercancel',()=>{outsideDown=false});dialog.addEventListener('cancel',e=>{if(busy())e.preventDefault()});dialog.addEventListener('close',()=>{outsideDown=false;if(dialog.open)return;dialog.replaceChildren();if(isPanel&&panelRefreshPending&&!credentialDraft){panelRefreshPending=false;render()}})}
+function installDialogDismiss(){let outsideDown=false;const outside=e=>{if(e.target!==dialog)return false;const r=dialog.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};const busy=()=>!!dialog.querySelector('form button[type=submit]:disabled');dialog.addEventListener('pointerdown',e=>{outsideDown=outside(e)});dialog.addEventListener('click',e=>{if(outsideDown&&outside(e)&&dialog.open&&!busy())requestDialogDismiss();outsideDown=false});dialog.addEventListener('pointercancel',()=>{outsideDown=false});dialog.addEventListener('cancel',e=>{if(busy()){e.preventDefault();return}if(dialog.querySelector('form')?.clientoraDismiss){e.preventDefault();requestDialogDismiss()}});dialog.addEventListener('close',()=>{outsideDown=false;if(dialog.open)return;dialog.replaceChildren();if(isPanel&&panelRefreshPending&&!credentialDraft){panelRefreshPending=false;render()}})}
 async function init(){installDialogDismiss();installTaskHighlightDismiss();document.title=isPanel?'Clientora':browserBrand();if(globalThis.CLIENTORA_FIREFOX&&!isPanel)document.addEventListener('click',e=>{if(e.isTrusted)browser.sidebarAction.close().catch(()=>{})},{capture:true});if(!globalThis.CLIENTORA_FIREFOX&&await initCompanionView())return;const w=await chrome.windows.getCurrent();wid=w.id;cid=isPanel?await api('context',{windowId:wid}):dashboardRoute();if(isPanel)section='credentials';if(!isPanel&&cid?.startsWith('template-site:')){cid=null;page='clients';history.replaceState(null,'',location.pathname)}await refresh();if(isPanel){chrome.tabs.onActivated.addListener(info=>{if(info.windowId===wid){panelBrowserChanged().catch(err)}});chrome.tabs.onUpdated.addListener((id,change,tab)=>{if(tab.windowId===wid&&tab.active&&(change.url||change.status==='complete')){panelBrowserChanged().catch(err)}})}await readEdgePermission();await readStorageStatus();if(!isPanel){try{if(folderState==='ready')await syncClientFolders()}catch(e){console.warn('Clientora folder access:',e.message)}}render();scheduleBackup();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.data){refresh().catch(err);scheduleBackup()}if(isPanel&&globalThis.CLIENTORA_FIREFOX&&area==='local'&&changes.clientoraFirefoxContainers)panelBrowserChanged().catch(err);if(isPanel&&!globalThis.CLIENTORA_FIREFOX&&area==='session'&&changes.windows)panelBrowserChanged().catch(err)});window.addEventListener('hashchange',()=>{if(!isPanel){cid=dashboardRoute();render()}});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>refresh().catch(err));document.addEventListener('visibilitychange',()=>{if(!document.hidden&&section==='files')render()})}init().catch(err);
 
 function customLabel(x){return t(x.label)}
@@ -750,25 +751,55 @@ function siteLibraryView(){
  return div('card compact-library-group',div('library-group-heading',toggle,panelMenu(groupActions)),content);
  }),!visibleGroups.length?empty():null];
 }
+// A dialog-local draft retains selections independently for every website group.
+function websiteAssignmentDraft(groups,initialGid,siteId,all){
+ const selected=new Map(groups.map(g=>[g.id,new Set(g.id===initialGid?g.sites.filter(x=>all||x.id===siteId).map(x=>x.id):[])]));
+ return {
+  has:(gid,id)=>selected.get(gid)?.has(id)===true,
+  set(gid,id,checked){const ids=selected.get(gid);if(!ids)return;if(checked)ids.add(id);else ids.delete(id)},
+  setGroup(gid,checked){const g=groups.find(g=>g.id===gid);if(g)selected.set(gid,new Set(checked?g.sites.map(x=>x.id):[]))},
+  assignments:()=>groups.map(g=>({gid:g.id,siteIds:[...selected.get(g.id)]})).filter(g=>g.siteIds.length),
+  count:()=>[...selected.values()].reduce((sum,ids)=>sum+ids.size,0)
+ }
+}
 function siteLibraryAssignForm(c=null,gid=null,siteId=null,all=false){
  const groups=(data.siteGroups||[]).filter(g=>g.sites.length),clients=active();
  if(!groups.length){toast(t('libraryNoSites'));return}
  if(!c&&!clients.length){toast(t('libraryNoClients'));return}
- const gf=field('libraryGroup','text',groups.some(g=>g.id===gid)?gid:groups[0].id,groups.map(g=>[g.id,g.name+' ('+g.sites.length+')']));
- const select=gf.querySelector('select'),list=div('library-selection');let checks=[];
- const update=(initial=false)=>{
- const group=groups.find(g=>g.id===select.value);
- checks=group.sites.map(x=>({id:x.id,control:el('input',{type:'checkbox',checked:initial&&(all||siteId===x.id)}) ,site:x}));
- list.replaceChildren(...checks.map(({site,control})=>row(control,div('spacer',el('strong',{},site.title),div('muted',site.url)))));
+ const first=groups.some(g=>g.id===gid)?gid:groups[0].id;
+ const draft=websiteAssignmentDraft(groups,first,siteId,all);
+ const gf=field('libraryGroup','text',first,groups.map(g=>[g.id,g.name+' ('+g.sites.length+')']));
+ const select=gf.querySelector('select'),list=div('library-selection'),count=small('');
+ const updateCount=()=>{count.textContent=t('librarySelectedTotal')+': '+draft.count()};
+ const update=()=>{
+  const group=groups.find(g=>g.id===select.value);
+  list.replaceChildren(...group.sites.map(site=>{
+   const control=el('input',{type:'checkbox',checked:draft.has(group.id,site.id),'aria-label':site.title,onchange:e=>{draft.set(group.id,site.id,e.target.checked);updateCount()}});
+   return row(control,div('spacer',el('strong',{},site.title),div('muted',site.url)));
+  }));
+  updateCount();
  };
- select.addEventListener('change',()=>update(false));update(true);
+ select.addEventListener('change',update);update();
  const cf=c?null:field('clients','text',clients[0].id,clients.map(x=>[x.id,x.name]));
- form(t('libraryAssignGroup'),[c?small(c.name):cf,gf,row(b(t('librarySelectAll'),()=>checks.forEach(x=>x.control.checked=true)),b(t('librarySelectNone'),()=>checks.forEach(x=>x.control.checked=false))),list],async v=>{
- const ids=checks.filter(x=>x.control.checked).map(x=>x.id);
- if(!ids.length)throw Error(t('siteLibrarySelect'));
- const result=await mutate('siteLibraryAssign',{cid:c?.id||v.clients,gid:select.value,siteIds:ids});
- toast(t('libraryAdded')+': '+result.added+' · '+t('librarySkipped')+': '+result.skipped);
+ const prompt=div('library-unsaved-prompt');prompt.hidden=true;
+ const setAll=checked=>{draft.setGroup(select.value,checked);update()};
+ form(t('libraryAssignGroup'),[c?small(c.name):cf,gf,row(b(t('librarySelectAll'),()=>setAll(true)),b(t('librarySelectNone'),()=>setAll(false))),list,count,prompt],async v=>{
+  const assignments=draft.assignments();
+  if(!assignments.length)return;
+  const result=await mutate('siteLibraryAssign',{cid:c?.id||v.clients,assignments});
+  toast(t('libraryAdded')+': '+result.added+' · '+t('librarySkipped')+': '+result.skipped);
  });
+ const assignmentForm=dialog.querySelector('form');
+ const hidePrompt=()=>{prompt.hidden=true;prompt.replaceChildren()};
+ assignmentForm.clientoraDismiss=()=>{
+  if(!draft.count()){dialog.close();return}
+  if(!prompt.hidden)return;
+  prompt.hidden=false;
+  prompt.replaceChildren(el('strong',{},t('libraryUnsavedQuestion')),row(
+   b(t('save'),()=>{hidePrompt();assignmentForm.requestSubmit()},'primary'),
+   b(t('libraryDiscard'),()=>dialog.close(),'danger'),
+   b(t('cancel'),hidePrompt)));
+ };
 }
 
 /* Compact panel: keep text independent from action buttons. */

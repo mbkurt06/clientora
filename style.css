@@ -366,3 +366,5 @@ body:not(.panel) .customer-page-scroll :is(#lite-document-status,.task-focused-r
 .panel .panel-fixed .customer-header-metrics>.doc-review .number{color:#3b82f6}
 html[data-theme=dark] .panel .panel-fixed .customer-header-metrics>.doc-outstanding .number{color:#fbbf24}
 html[data-theme=dark] .panel .panel-fixed .customer-header-metrics>.doc-review .number{color:#93c5fd}
+
+.library-unsaved-prompt{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--soft)}.library-unsaved-prompt[hidden]{display:none}.library-unsaved-prompt>.row{margin-top:8px;gap:6px;flex-wrap:wrap}
