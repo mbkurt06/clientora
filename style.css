@@ -380,4 +380,17 @@ html[data-theme=dark] .panel .panel-fixed .customer-header-metrics>.doc-review .
 body:not(.panel) .customer-page-scroll .document-status-row{scroll-margin-top:var(--customer-scroll-offset,165px)}
 @media(max-width:400px){.document-dashboard-row{grid-template-columns:minmax(0,1fr) minmax(88px,110px);gap:6px}}
 
-.credential-reuse{display:grid;gap:7px;border-top:1px solid var(--line);padding-top:10px;margin-top:3px;min-width:0}.credential-reuse[hidden]{display:none}.credential-reuse select{width:100%;min-width:0}.credential-reuse>.row{flex-wrap:wrap;gap:5px}.credential-reuse>.row>button{flex:1 1 auto;white-space:normal}
+.credential-compact-form{display:grid;gap:8px}
+.credential-compact-form>label,.credential-compact-field{display:grid;gap:3px;min-width:0}
+.credential-field-caption{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:13px}
+.credential-compact-form input{padding:7px 8px;min-width:0}
+.credential-choose{width:100px;max-width:60%;min-width:0;padding:2px 4px;border:0;color:var(--accent);font-size:12px;background:var(--surface);cursor:pointer}
+.credential-choose option,.credential-choose optgroup{color:var(--text);background:var(--surface)}
+.credential-compact-password{display:flex;align-items:center;gap:5px;min-width:0}
+.credential-compact-password>input{flex:1;min-width:0}
+.credential-compact-password>.credential-icon{width:34px;height:34px;flex:0 0 34px}
+.credential-compact-form .credential-compact-actions{gap:5px;padding-top:8px;border-top:1px solid var(--line);margin:2px 0 0;flex-wrap:wrap}
+.credential-compact-footer{min-width:0;max-width:100%}
+.credential-compact-footer>.credential-choose{font-size:12px;width:160px;max-width:100%}
+.credential-compact-form [hidden]{display:none!important}
+@media(max-width:350px){.credential-compact-form .credential-compact-actions>.spacer{flex:1}.credential-compact-footer{flex-basis:100%}}

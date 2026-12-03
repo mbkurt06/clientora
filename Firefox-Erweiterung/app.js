@@ -405,6 +405,7 @@ function credentialIcon(name){
  const path=d=>{const p=document.createElementNS(ns,'path');p.setAttribute('d',d);svg.append(p)};
  if(name==='copy'){path('M8 8h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 1-2Z');path('M16 8V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3')}
  else if(name==='globe'){path('M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0');path('M2 12h20M12 2c5 5 5 15 0 20M12 2c-5 5-5 15 0 20')}
+ else if(name==='key'){path('M14 7a5 5 0 1 1-3.5 8.6L3 23v-5l7-7A5 5 0 0 1 14 7Z');path('M14 12h.01')}
  else if(name==='edit'){path('M12 20h9');path('M16.5 3.5a2.1 2.1 0 0 1 3 3L9 17l-4 1 1-4Z')}
  else{path('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z');const circle=document.createElementNS(ns,'circle');for(const [k,v] of Object.entries({cx:'12',cy:'12',r:'3'}))circle.setAttribute(k,v);svg.append(circle);if(name==='eyeOff')path('M3 3l18 18')}
  return svg;
@@ -471,10 +472,18 @@ function credentialInlineEditor(c,x,draft,ensure){
 function credentialEmailChoices(c){
  return [...new Set([...(Array.isArray(c.emails)?c.emails:[]),c.email].filter(v=>typeof v==='string').map(v=>v.trim()).filter(Boolean))];
 }
+function shortCredentialTitle(tab){
+ const host=new URL(tab.origin).hostname.replace(/^www\./i,'');
+ const brands={'immobilienscout24.de':'ImmobilienScout24','immoscout24.de':'ImmobilienScout24','immowelt.de':'Immowelt','kleinanzeigen.de':'Kleinanzeigen','wg-gesucht.de':'WG-Gesucht','gmx.net':'GMX','gmx.de':'GMX','web.de':'WEB.DE','arbeitsagentur.de':'Arbeitsagentur','jobcenter.digital':'Jobcenter','bund.de':'Bund'};
+ for(const [domain,brand] of Object.entries(brands))if(host===domain||host.endsWith('.'+domain))return brand;
+ const title=String(tab.title||'').trim();
+ const short=title.split(/\s+[–—|:-]\s+|\s*\|\s*/)[0].trim();
+ return short&&short.length<=36?short:host;
+}
 async function newCredential(c){
  const emails=credentialEmailChoices(c);
  let secret={user:emails.length===1?emails[0]:''};const epoch=Vault.epoch,revision=Vault.revision;
- if(isPanel)try{const tab=await currentWorkspaceTab(c);secret={...secret,origin:tab.origin,title:tab.title||new URL(tab.origin).hostname}}catch{}
+ if(isPanel)try{const tab=await currentWorkspaceTab(c);secret={...secret,origin:tab.origin,title:shortCredentialTitle(tab)}}catch{}
  if(!Vault.key||Vault.epoch!==epoch||Vault.revision!==revision||current()?.id!==c.id||section!=='credentials')return;
  if(isPanel&&await api('context',{windowId:wid})!==c.id)return;
  if(!Vault.key||Vault.epoch!==epoch||Vault.revision!==revision||current()?.id!==c.id||section!=='credentials')return;
@@ -495,54 +504,79 @@ function credentialFormGuard(c,revision,epoch,formNode){
 }
 function credentialForm(c,x,secret={}){
  const revision=Vault.revision,epoch=Vault.epoch;
- const pass=field('password','password',secret.password||''),input=pass.querySelector('input'),userField=field('user','text',secret.user||''),userInput=userField.querySelector('input');
- const generate=el('button',{type:'button',class:'compact',onclick:()=>{input.value=generateClientPassword(20);input.type='text'}},t('vaultGenerate'));
- const reveal=credentialIconButton('eye',t('vaultShowHide'),()=>{input.type=input.type==='password'?'text':'password';reveal.replaceChildren(credentialIcon(input.type==='password'?'eye':'eyeOff'))});
- const emails=credentialEmailChoices(c);
- const emailPicker=emails.length?el('select',{'aria-label':t('credentialChooseEmail'),onchange:e=>{if(e.target.value)userInput.value=e.target.value;e.target.value=''}},el('option',{value:''},t('credentialChooseEmail')),...emails.map(email=>el('option',{value:email},email))):null;
- const reuse=div('credential-reuse');reuse.hidden=true;
- let guard,formNode;
- form(t('credentials'),[field('title','text',secret.title||''),field('origin','url',secret.origin||''),userField,emailPicker,pass,row(generate,reveal),reuse],async v=>{
-  await guard();
+ const userInput=el('input',{name:'user',type:'text',value:secret.user||'',autocomplete:'off','aria-label':t('user')});
+ const input=el('input',{name:'password',type:'password',value:secret.password||'',autocomplete:'new-password','aria-label':t('password')});
+ let guard,formNode,version=0;
+ const conceal=()=>{input.type='password';reveal.replaceChildren(credentialIcon('eye'));reveal.setAttribute('aria-pressed','false')};
+ const generate=credentialIconButton('key',t('vaultGenerate'),async()=>{await guard();version++;input.value=generateClientPassword(20);conceal()});
+ const reveal=credentialIconButton('eye',t('vaultShowHide'),async()=>{await guard();input.type=input.type==='password'?'text':'password';reveal.replaceChildren(credentialIcon(input.type==='password'?'eye':'eyeOff'));reveal.setAttribute('aria-pressed',String(input.type==='text'))});
+ reveal.setAttribute('aria-pressed','false');
+ userInput.addEventListener('input',()=>{version++});input.addEventListener('input',()=>{version++});
+ // Select options contain only display labels and opaque identifiers, never passwords.
+ const records=new Map(),emails=credentialEmailChoices(c);
+ const emailGroup=el('optgroup',{label:t('credentialChooseEmail')},...emails.map((email,i)=>el('option',{value:'email:'+i},email)));
+ const savedUsers=el('optgroup',{label:t('credentialReuse')});
+ const apply=async(mode,picker)=>{
+  const token=picker.value,request=++version;
+  if(!token)return;
+  try{
+   if(mode==='user'&&token.startsWith('email:')){
+    await guard();
+    const email=emails[Number(token.slice(6))];
+    if(request===version&&picker.value===token&&credentialEmailChoices(current()).includes(email))userInput.value=email;
+    return;
+   }
+   const selected=records.get(token);if(!selected)return;
+   await guard(selected);
+   const value=await Vault.decrypt(selected,c.id);
+   await guard(selected);
+   if(request!==version||picker.value!==token)return;
+   if(mode==='user'||mode==='both')userInput.value=value.user||'';
+   if(mode==='password'||mode==='both'){input.value=value.password||'';conceal()}
+   Vault.touch();
+  }catch(e){err(e)}
+  finally{if(picker.value===token)picker.value=''}
+ };
+ const choose=(mode,label)=>{
+  const picker=el('select',{class:'credential-choose','aria-label':label,title:label,onchange:()=>apply(mode,picker)},el('option',{value:''},mode==='both'?t('credentialUseLogin'):t('credentialChoose')));
+  picker.disabled=true;return picker;
+ };
+ const users=choose('user',t('credentialUse_user')),passwords=choose('password',t('credentialUse_password')),both=choose('both',t('credentialUseLogin'));
+ if(emails.length){users.append(emailGroup);users.disabled=false}
+ users.append(savedUsers);
+ const userField=div('credential-compact-field',div('credential-field-caption',el('span',{},t('user')),users),userInput);
+ const passwordField=div('credential-compact-field',div('credential-field-caption',el('span',{},t('password')),passwords),div('credential-compact-password',input,reveal,generate));
+ const footer=div('credential-compact-footer',both);
+ form(t('credentials'),[field('title','text',secret.title||''),field('origin','url',secret.origin||''),userField,passwordField],async v=>{
+  version++;await guard();
   const record=await Vault.encrypt(normalizeCredentialInput(v),c.id);
   await guard();
   await mutate(x?'update':'add',{cid:c.id,kind:'credentials',itemId:x?.id,item:record,vaultRevision:revision});
  });
  formNode=dialog.querySelector('form');guard=credentialFormGuard(c,revision,epoch,formNode);
+ formNode.classList.add('credential-compact-form');
+ const buttons=formNode.lastElementChild;buttons.classList.add('credential-compact-actions');buttons.prepend(footer);
+ footer.hidden=true;passwords.hidden=true;users.hidden=!emails.length;
  if(x||!c.credentials.length)return;
- // Only labels are retained by the picker. Passwords are decrypted again on explicit use.
- const records=new Map();
- const picker=el('select',{'aria-label':t('credentialReuse')},el('option',{value:''},t('credentialChooseLogin')));
- const apply=async mode=>{
-  const selected=records.get(picker.value);if(!selected)return;
-  try{
-   await guard(selected);
-   const value=await Vault.decrypt(selected,c.id);
-   await guard(selected);
-   if(picker.value!==selected.id)return;
-   if(mode==='user'||mode==='both')userInput.value=value.user||'';
-   if(mode==='password'||mode==='both'){
-    input.value=value.password||'';input.type='password';
-    reveal.replaceChildren(credentialIcon('eye'));
-   }
-   Vault.touch();
-  }catch(e){err(e)}
- };
- const controls=['user','password','both'].map(mode=>el('button',{type:'button',class:'compact',disabled:true,onclick:()=>apply(mode)},t('credentialUse_'+mode)));
- picker.addEventListener('change',()=>{for(const button of controls)button.disabled=!records.has(picker.value)});
  (async()=>{
   try{
    await guard();
    for(const record of c.credentials){
     await guard(record);const value=await Vault.decrypt(record,c.id);await guard(record);
-    records.set(record.id,record);
-    picker.append(el('option',{value:record.id},[value.title||value.origin,value.user].filter(Boolean).join(' · ')));
+    const token='login:'+record.id;
+    records.set(token,record);
+    const label=[value.title||value.origin,value.user].filter(Boolean).join(' · ');
+    if(value.user)savedUsers.append(el('option',{value:token},label));
+    if(value.password){passwords.append(el('option',{value:token},label));both.append(el('option',{value:token},label))}
    }
-   if(!records.size)return;
-   await guard();reuse.replaceChildren(el('strong',{},t('credentialReuse')),picker,row(...controls));reuse.hidden=false;
+   await guard();
+   users.disabled=!emails.length&&!savedUsers.children.length;users.hidden=users.disabled;
+   passwords.disabled=passwords.options.length<2;passwords.hidden=passwords.disabled;
+   both.disabled=both.options.length<2;footer.hidden=both.disabled;
   }catch(e){if(formNode.isConnected&&dialog.open)console.warn('Clientora login reuse:',e.message)}
  })();
 }
+
 function credentialTrustKey(c,x){return 'clientora-fill-trust:'+c.id+':'+x.id}
 // Cache only the browser's permission result, not credentials. Recheck a known
 // grant before injection; a fresh request is made directly in a user gesture.
