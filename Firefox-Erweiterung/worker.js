@@ -130,6 +130,36 @@ function upgradeSchema(s){
  return s;
 }
 /* Explicit customer-data reset; preserve the website catalogue and public saved URLs. */
+async function addTestCustomers(s){
+ const examples=[
+  ['Michael Weber','Wohnungssuche',['Mietvertrag prüfen','Wohnungsanfrage vorbereiten','WBS beantragen'],['Personalausweis','SCHUFA-Auskunft','WBS','Einkommensnachweise','Mietvertrag'],[['ImmobilienScout24','https://www.immobilienscout24.de/'],['Immowelt','https://www.immowelt.de/'],['Kleinanzeigen','https://www.kleinanzeigen.de/'],['WG-Gesucht','https://www.wg-gesucht.de/'],['Esslingen','https://www.esslingen.de/']]],
+  ['Julia Schneider','Arbeitssuche',['Lebenslauf aktualisieren','Bewerbung vorbereiten','Rückmeldung prüfen'],['Lebenslauf','Arbeitszeugnis','Bewerbungsanschreiben'],[['Arbeitsagentur','https://www.arbeitsagentur.de/'],['Indeed','https://de.indeed.com/'],['StepStone','https://www.stepstone.de/'],['LinkedIn','https://www.linkedin.com/'],['XING','https://www.xing.com/']]],
+  ['Thomas Fischer','Aufenthalt',['Reisepass prüfen','Unterlagen sammeln','Termin vorbereiten'],['Reisepass','Aufenthaltstitel','Versicherungsnachweis'],[['BAMF','https://www.bamf.de/'],['Esslingen','https://www.esslingen.de/'],['Service-BW','https://www.service-bw.de/'],['Bundesportal','https://verwaltung.bund.de/'],['BundID','https://id.bund.de/']]],
+  ['Anna Hoffmann','Steuer',['Steuerunterlagen sammeln','Steuer-ID prüfen','Erklärung vorbereiten'],['Lohnsteuerbescheinigung','Steuer-ID','Belege'],[['ELSTER','https://www.elster.de/'],['Finanzverwaltung BW','https://finanzamt-bw.fv-bwl.de/'],['BZSt','https://www.bzst.de/'],['Bundesfinanzministerium','https://www.bundesfinanzministerium.de/'],['Gesetze im Internet','https://www.gesetze-im-internet.de/']]],
+  ['Daniel Wagner','Jobcenter',['Antrag prüfen','Nachweise nachreichen','Bescheid kontrollieren'],['Jobcenter-Bescheid','Kontoauszüge','Mietbescheinigung'],[['Jobcenter','https://www.jobcenter.digital/'],['Arbeitsagentur','https://www.arbeitsagentur.de/'],['BundID','https://id.bund.de/'],['Esslingen','https://www.esslingen.de/'],['Bundesportal','https://verwaltung.bund.de/']]]
+ ];
+ const existing=[...s.clients,...s.trash.filter(x=>x.kind==='client').map(x=>x.item)].filter(c=>c.demo===true);
+ const pending=examples.map((x,i)=>({x,i,key:'lite-test-'+(i+1)})).filter(({x,key})=>!existing.some(c=>c.demoKey===key||c.name===x[0]||c.name===x[0]+' (TEST)'));
+ if(!pending.length)return {added:0,credentials:0};
+ // Existing vault configuration is never changed. Legacy master-mode vaults get no fake logins.
+ const key=s.vault&&Vault.modeOf(s.vault)==='local'?await Vault.openKey(s.vault):null;
+ const now=Date.now(),item=x=>({id:id(),created:now,...x}),created=[];
+ let next=s.next,credentials=0;
+ for(const {x:[name,tag,tasks,documents,sites],i,key:demoKey} of pending){
+  const number=next++,display=name+' (TEST)',email='demo'+(i+1)+'@example.invalid',email2='demo'+(i+1)+'.alt@example.invalid';
+  const c={id:id(),number,name:display,folder:String(number).padStart(6,'0')+'_'+clean(display),emails:[email,email2],email,phones:[],phone:'',street:'DEMO Musterstraße '+(i+1),postalCode:'00000',city:'DEMO Musterstadt',country:'Deutschland',status:'active',tags:'DEMO, '+tag,info:'Fiktive Testdaten – keine echten Personen oder Konten.',favorite:i===0,archived:false,demo:true,demoKey,tasks:tasks.map((title,j)=>item({title,description:'DEMO – '+tag,status:j===2?'done':'todo',priority:'normal',due:now+(j-1)*86400000,completed:j===2?now:null})),documents:documents.map((title,j)=>item({title,description:'DEMO',status:['missing','requested','received','verified'][j%4]})),notes:[],events:[],reminders:[],sites:sites.map(([title,url])=>item({title,url,openOnStartup:false,description:''})),credentials:[],lastTabs:[],folders:[],created:now+i};
+  c.containerColor=chooseClientColor([...s.clients,...created]);c.color=CLIENT_COLORS[c.containerColor];
+  normalizeClient(c);for(const field of s.defaultFields||[])appendField(c.fields,field,true);
+  if(key)for(const [j,user] of [email,email2].entries()){
+   const value={title:j===0?'TEST Mail':'TEST Portal',origin:j===0?'https://mail.example.invalid':'https://portal.example.invalid',user,password:'DEMO-ONLY-'+(i+1)+'-'+(j+1)+'!',passwordHistory:[]};
+   c.credentials.push(item(await Vault.encryptWith(key,value,c.id)));credentials++;
+  }
+  created.push(c);
+ }
+ s.next=next;s.clients.push(...created);for(const c of created)log(s,c.id,'Testkunde erstellt');
+ return {added:created.length,credentials};
+}
+
 function resetCustomerData(s){
  const customers=[...s.clients,...s.trash.filter(x=>x.kind==='client').map(x=>x.item)];
  for(const c of customers)for(const site of c.sites||[])collectClientWebsite(s,site);
@@ -202,7 +232,7 @@ async function openWorkspace(c,s){
  await chrome.action.setBadgeText({text:String(c.number),tabId:w.tabs?.[0]?.id}).catch(()=>{});return w.id;
 }
 async function dispatch(q){if(q.type==='hubConnect'){await startHubWatch();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),snapshot=hubProjection(s,q.cid);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='panelHidden'){const m=await maps();if(!m[q.windowId]||m[q.windowId]!==q.cid)throw Error('Workspace mismatch');const result=await markPanel(q.windowId,true);if(!result?.ok)await markPanel(q.windowId,false);return result}if(q.type==='ffNewTab'){if(!globalThis.CLIENTORA_FIREFOX)throw Error('Unsupported browser');return ffNewClientTab(q.windowId,q.cid)}if(q.type==='context'){const owner=globalThis.CLIENTORA_FIREFOX?await ffContext(q.windowId,q.tabId):null;const [tab]=await chrome.tabs.query({windowId:q.windowId,active:true});if(!tab||q.tabId!=null&&tab.id!==q.tabId||!await panelCustomerTab(tab))return null;if(globalThis.CLIENTORA_FIREFOX)return owner&&await ffContext(q.windowId,tab.id)===owner?owner:null;const m=await maps();return m[q.windowId]||null}const s=await state();let c=q.cid?client(s,q.cid):null;let result;
-switch(q.type){case 'resetCustomerData':{if(q.confirmed!==true)throw Error('Permission denied');result=resetCustomerData(s);break}
+switch(q.type){case 'addTestCustomers':{result=await addTestCustomers(s);break}case 'resetCustomerData':{if(q.confirmed!==true)throw Error('Permission denied');result=resetCustomerData(s);break}
 case 'create':{const name=(Object.hasOwn(q,'firstName')||Object.hasOwn(q,'lastName'))?[String(q.firstName??'').trim(),String(q.lastName??'').trim()].filter(Boolean).join(' '):String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],events:[],reminders:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);applyClientContactPatch(c,q);for(const x of s.defaultFields)appendField(c.fields,x,true);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':if(Object.hasOwn(q.patch,'containerColor')){if(!validClientColor(q.patch.containerColor))throw Error('Invalid item');c.containerColor=q.patch.containerColor;c.color=CLIENT_COLORS[c.containerColor]}applyClientContactPatch(c,q.patch);for(const k of ['street','postalCode','city','country','status','tags','info','favorite','archived','restore'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
 case 'archiveClient':case 'deleteClient':{if(!c.archived){c.archived=true;c.archivedAt=Date.now();log(s,c.id,'Kunde archiviert');}break}

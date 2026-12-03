@@ -348,8 +348,13 @@ function liteSettings(){
  permissions,
  settingsListRow('backup',t('autoBackupEnabled'),backupDetails,auto),
  settingsListRow('restore',t('import'),small(t('plainBackupShortWarning')),b(t('settingsChooseFile'),importBackup)),
+ settingsListRow('assign',t('addTestCustomers'),small(t('addTestCustomersHint')),b(t('addTestCustomers'),loadTestCustomers)),
  settingsListRow('trash',t('resetCustomers'),small(t('resetCustomersHint')),b(t('resetCustomers'),resetCustomerRecords,'danger')),
  trash)];
+}
+async function loadTestCustomers(){
+ const result=await mutate('addTestCustomers',{});
+ navigate('clients');toast(t('testCustomersAdded')+': '+result.added);
 }
 async function resetCustomerRecords(){
  if(!confirm(t('resetCustomersConfirm')))return;
