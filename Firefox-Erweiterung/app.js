@@ -784,9 +784,8 @@ function panelDetail(c){
  const select=el('select',{class:'panel-section-select',id:'panel-section-select','aria-label':t('section'),onchange:e=>{section=e.target.value;if(section==='files')path=['Dokumente'];filter='all';render()}},...tabs.map(k=>el('option',{value:k},customerSectionLabel(k))));
  select.value=section;
 
- return [div('panel-client-heading',el('h1',{class:'client-color-title panel-customer-name',style:'--client-color:'+clientColorHex(c)},el('button',{type:'button',title:t('open')+' · '+t('customerInfo'),'aria-label':t('open')+' · '+c.name,onclick:()=>openManagementFromPanel(c).catch(err)},c.name)),!c.archived?b('+ '+t('saveCurrentSite'),()=>saveCurrentSite(c),'primary panel-save-site'):null,div('panel-section-picker',el('label',{class:'panel-section-label',for:'panel-section-select'},t('section')),select)),
+ return [div('panel-client-heading',el('h1',{class:'client-color-title panel-customer-name',style:'--client-color:'+clientColorHex(c)},el('button',{type:'button',title:t('open')+' · '+t('customerInfo'),'aria-label':t('open')+' · '+c.name,onclick:()=>openManagementFromPanel(c).catch(err)},c.name)),!c.archived?b('+ '+t('saveCurrentSite'),()=>saveCurrentSite(c),'primary panel-save-site'):null,div('panel-section-picker',el('label',{class:'panel-section-label',for:'panel-section-select'},t('section')),select),customerHeaderMetrics(c,true)),
  c.archived?div('archive-notice',t('archiveNotice')):null,
- customerHeaderMetrics(c),
  liteCustomerContent(c)];
 }
 async function currentWorkspaceTab(c){

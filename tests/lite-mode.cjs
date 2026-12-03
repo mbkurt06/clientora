@@ -75,3 +75,23 @@ const groupTaskSource=a.slice(a.indexOf('function groupLiteTasks('),a.indexOf('f
 const dismissSource=a.slice(a.indexOf('function clearTaskHighlight('),a.indexOf('function revealFocusedTask('));const fakeRow={highlighted:true,blurred:false,tabIndexRemoved:false,classList:{remove(k){assert.equal(k,'task-focused-row');fakeRow.highlighted=false}},blur(){this.blurred=true},removeAttribute(k){assert.equal(k,'tabindex');this.tabIndexRemoved=true}};const fakeApp={querySelectorAll(k){assert.equal(k,'.task-focused-row');return [fakeRow]}};const listeners={};const fakeDoc={activeElement:fakeRow,addEventListener(k,fn){listeners[k]=fn}};const dismissal=new Function('app','document','isPanel',"let taskFocus={cid:'c',taskId:'t'},taskFocusPending=true;"+dismissSource+";return {installTaskHighlightDismiss,getState:()=>[taskFocus,taskFocusPending]}")(fakeApp,fakeDoc,false);dismissal.installTaskHighlightDismiss();listeners.click();assert.deepEqual(dismissal.getState(),[null,false]);assert(!fakeRow.highlighted&&fakeRow.blurred&&fakeRow.tabIndexRemoved);assert(a.includes('installDialogDismiss();installTaskHighlightDismiss();'));
 
 const sessionSource=a.slice(a.indexOf('function customerWorkspaceButton('),a.indexOf('function clientsList('));const sessionCalls=[];const sessionButton=new Function('el','t','workspace','workspaceListIcon','err',sessionSource+'\nreturn customerWorkspaceButton')((tag,props,...children)=>({tag,props,children}),x=>x,c=>sessionCalls.push(c.id),()=>({icon:'browser'}),e=>{throw e});const sessionNode=sessionButton({id:'demo',name:'Demo'});assert.equal(sessionNode.props.class,'customer-workspace-button');assert.equal(sessionNode.props.title,'openSession');assert.equal(sessionNode.children[1].children[0],'openSession');assert(!sessionSource.includes('CLIENTORA_FIREFOX'));sessionNode.props.onclick();assert.deepEqual(sessionCalls,['demo']);assert(a.includes("!c.archived?customerWorkspaceButton(c):null"));assert(a.includes("c.archived?b(t('reactivateClient'),()=>changeArchive(c,false)):customerWorkspaceButton(c)"));
+
+// Compact sidebar metrics remain within the fixed header and outside panel-scroll.
+{
+ const source=a.slice(a.indexOf('function panelDetail(c){'),a.indexOf('async function currentWorkspaceTab(c){'));
+ const node=(tag,props,...children)=>({tag,props,children:children.filter(x=>x!=null)});
+ const el=node,div=(cls,...children)=>node('div',{class:cls},...children),b=(label,fn,cls)=>node('button',{class:cls},label);
+ const calls=[],metrics=node('div',{class:'customer-header-metrics'}),body=node('div',{class:'page-content'});
+ const detail=new Function('el','div','b','t','liteSections','customerSectionLabel','clientColorHex','customerHeaderMetrics','liteCustomerContent','section',source+'\nreturn panelDetail')(el,div,b,x=>x,()=>['customerInfo','files','tasks','sites','credentials'],x=>x,()=> '#37adff',(c,compact)=>{calls.push([c.id,compact]);return metrics},()=>body,'files');
+ const c={id:'a',name:'Example',archived:false},result=detail(c);
+ assert.equal(result[0].props.class,'panel-client-heading');
+ assert(result[0].children.includes(metrics));
+ assert(!result.slice(1).includes(metrics));
+ assert.equal(result.at(-1),body);
+ assert.deepEqual(calls,[['a',true]]);
+ const archived=detail({...c,archived:true});assert(archived[0].children.includes(metrics));assert.equal(archived[1].props.class,'archive-notice');
+ assert(css.includes('.panel .customer-header-metrics.unified-overview-metrics{grid-template-columns:repeat(3,minmax(0,1fr))'));
+ assert(!css.includes('.panel .customer-header-metrics>.metric:first-child:nth-last-child(3){grid-column:1/-1}'));
+ assert(css.includes('.panel .panel-fixed .customer-header-metrics>.metric{display:flex;'));
+ console.log('PASS: three slim sidebar metrics in fixed header, compact labels and scrolling content separation');
+}

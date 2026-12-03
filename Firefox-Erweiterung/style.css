@@ -187,8 +187,8 @@ html[data-theme=dark] .doc-status-verified{color:#86dfac}
 @media(max-width:280px){.document-status-row{grid-template-columns:minmax(0,1fr) 84px 27px;gap:3px}.document-file-toolbar .document-action{font-size:11px}}
 
 /* Three customer metrics remain; distribute them equally in the sidebar. */
-.panel .customer-header-metrics.unified-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-.panel .customer-header-metrics>.metric:first-child:nth-last-child(3){grid-column:1/-1}
+.panel .customer-header-metrics.unified-overview-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0}
+
 
 /* Full-width stacked documents, two-column checklist on wide screens. */
 .document-status-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
@@ -357,3 +357,12 @@ body:not(.panel) .customer-page-header>.customer-section-nav button{flex:0 0 aut
 body:not(.panel) .customer-page-scroll :is(#lite-document-status,.task-focused-row){scroll-margin-top:var(--customer-scroll-offset,165px)}
 @media(max-width:850px){body:not(.panel) .customer-page-header>.customer-title-row{grid-template-columns:auto minmax(0,1fr) auto;gap:6px}body:not(.panel) .customer-title-row>.customer-header-metrics{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:400px){body:not(.panel) .customer-title-main h1{font-size:17px}body:not(.panel) .customer-title-row>.customer-page-actions{gap:3px}body:not(.panel) .customer-page-actions .customer-workspace-button{font-size:11px;padding:4px 6px}}
+
+/* Three slim metrics belong to the fixed sidebar controls, not the scrolling body. */
+.panel .panel-fixed .customer-header-metrics>.metric{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:32px;padding:4px 3px;border-width:1px;border-radius:7px;line-height:1.15;text-align:center}
+.panel .panel-fixed .customer-header-metrics>.metric .number{font-size:16px;line-height:1;flex:0 0 auto}
+.panel .panel-fixed .customer-header-metrics>.metric small{font-size:10px;line-height:1.15;margin:0;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.panel .panel-fixed .customer-header-metrics>.doc-outstanding .number{color:#d97706}
+.panel .panel-fixed .customer-header-metrics>.doc-review .number{color:#3b82f6}
+html[data-theme=dark] .panel .panel-fixed .customer-header-metrics>.doc-outstanding .number{color:#fbbf24}
+html[data-theme=dark] .panel .panel-fixed .customer-header-metrics>.doc-review .number{color:#93c5fd}
