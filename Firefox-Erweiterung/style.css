@@ -337,3 +337,7 @@ button.task-title-link:hover{text-decoration:underline;color:var(--accent)}
 /* Identical session action in customer list and detail header. */
 .customer-page-actions .customer-workspace-button,.compact-client-actions .customer-workspace-button{font-size:13px;font-weight:550;padding:7px 10px;min-height:34px;white-space:nowrap}
 @media(max-width:500px){.customer-page-actions .customer-workspace-button,.compact-client-actions .customer-workspace-button{white-space:normal}}
+
+/* Keep only the customer identity visible below the main navigation while scrolling. */
+body:not(.panel) .customer-page-scroll>.customer-title-row{position:sticky;top:var(--customer-title-top,0px);z-index:1;align-self:start;background:var(--bg);box-shadow:0 4px 0 var(--bg)}
+body:not(.panel) .customer-page-scroll>.customer-page-body{min-width:0;margin-top:4px}

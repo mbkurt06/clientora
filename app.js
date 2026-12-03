@@ -262,7 +262,26 @@ function customerPageHeader(c){
   el('nav',{class:'customer-section-nav','aria-label':t('section')},...tabs.map(k=>el('button',{type:'button',class:section===k?'active':'','aria-current':section===k?'page':'false',onclick:()=>selectCustomerSection(k)},customerSectionLabel(k)))));
 }
 /* End shared customer heading. */
-function detailView(c){if(isPanel)return panelDetail(c);return [customerPageHeader(c),liteCustomerContent(c)]}
+function detailView(c){
+ if(isPanel)return panelDetail(c);
+ const heading=customerPageHeader(c);
+ heading.classList.add('customer-page-scroll');
+ heading.append(div('customer-page-body',liteCustomerContent(c)));
+ return heading;
+}
+// The main navigation can wrap when the window is narrow. Use its actual height.
+let customerTitleObserver;
+function updateCustomerTitleOffset(head,title){
+ customerTitleObserver?.disconnect();
+ customerTitleObserver=null;
+ if(!head||!title)return;
+ const measure=()=>{title.style.setProperty('--customer-title-top',Math.ceil(head.getBoundingClientRect().height)+'px')};
+ measure();
+ if(typeof ResizeObserver==='function'){
+  customerTitleObserver=new ResizeObserver(measure);
+  customerTitleObserver.observe(head);
+ }
+}
 function liteCustomerContent(c){return section==='customerInfo'?customerInfoView(c):section==='files'?liteDocumentsView(c):section==='credentials'?vaultView(c):section==='tasks'?liteTaskList(c):compactSitesView(c)}
 async function syncClientFolders(){for(const c of data.clients)if(!c.archived)await FS.client(c)}
 async function readStorageStatus(){try{const root=await FS.get();folderState=!root?'missing':await root.queryPermission({mode:'readwrite'})==='granted'?'ready':'permission';backupStatus=await FS.backupStatus()}catch{folderState='permission'}}
@@ -493,7 +512,7 @@ function fillLoginFields(origin,user,password,mode='both'){
 
 let panelScrollKey=null;
 function renderPanelShell(head,heading,body,key){const previous=app.querySelector('.panel-scroll');const top=panelScrollKey===key&&previous?previous.scrollTop:0;const scroll=div('wrap panel-scroll',...body);app.classList.add('panel-shell');app.replaceChildren(div('panel-fixed',head,heading),scroll);panelScrollKey=key;scroll.scrollTop=top}
-function render(){if(!data)return;normalizeLiteRoute();if(isPanel&&!dialog.open&&!credentialDraft)panelRefreshPending=false;fileGeneration++;const c=current();if(credentialDraft&&(!Vault.key||Vault.epoch!==credentialDraft.epoch||Vault.revision!==credentialDraft.revision||c?.id!==credentialDraft.cid||section!=='credentials'||!c.credentials.some(x=>x.id===credentialDraft.id)))credentialDraft=null;const nav=el('nav',{},...litePages().map(k=>b(t(k),()=>navigate(k),!cid&&(page===k||k==='clients'&&page==='documentStatus')?'active':'')));const search=el('input',{placeholder:t('search'),value:query,style:'max-width:280px',oninput:e=>{query=e.target.value;if(cid){cid=null;page='clients';history.replaceState(null,'',location.pathname)}if(page!=='clients'&&page!=='dashboard'&&page!=='siteLibrary')page='clients';const focused=e.target;render();const next=$('#global-search');next?.focus();next?.setSelectionRange(focused.selectionStart,focused.selectionEnd)}});search.id='global-search';const head=el('header',{},el('span',{class:'brand'},isPanel?'◈ Clientora':'◈ '+(globalThis.CLIENTORA_FIREFOX?'Clientora':browserBrand())),!isPanel?nav:null,sp(),!isPanel?search:null,isPanel&&c?el('button',{type:'button',class:'panel-hide',title:t('hidePanel'),'aria-label':t('hidePanel'),onclick:()=>hideClientPanel(c).catch(err)},globalThis.CLIENTORA_FIREFOX?'‹':'›'):null);let content;if(isPanel&&!c)content=card(t('noContext'),globalThis.CLIENTORA_FIREFOX?null:b(t('hubConnectProfile'),()=>pairCompanionDialog(),'primary'),b(t('clients'),()=>openManagementFromPanel(null)));else if(c)content=detailView(c);else if(page==='documentStatus')content=documentDashboard();else if(page==='clients')content=liteDashboard();else if(page==='tasks')content=liteTaskList(null);else if(page==='siteLibrary')content=siteLibraryView();else content=liteSettings();if(isPanel&&!c&&globalThis.CLIENTORA_FIREFOX){content=card(small(t('panelOutsideWorkspace')),b(t('hidePanel'),()=>browser.sidebarAction.close()),b(t('clients'),()=>openManagementFromPanel(null)));}if(isPanel&&c){renderPanelShell(globalThis.CLIENTORA_FIREFOX?null:head,content[0],content.slice(1),JSON.stringify([cid,section]));return}app.classList.remove('panel-shell');panelScrollKey=null;app.replaceChildren(...(isPanel&&globalThis.CLIENTORA_FIREFOX?[]:[head]),div('wrap',!isPanel&&!cid&&page!=='settings'&&['missing','permission'].includes(folderState)?storageCard():null,content));revealFocusedTask()}
+function render(){if(!data)return;updateCustomerTitleOffset(null,null);normalizeLiteRoute();if(isPanel&&!dialog.open&&!credentialDraft)panelRefreshPending=false;fileGeneration++;const c=current();if(credentialDraft&&(!Vault.key||Vault.epoch!==credentialDraft.epoch||Vault.revision!==credentialDraft.revision||c?.id!==credentialDraft.cid||section!=='credentials'||!c.credentials.some(x=>x.id===credentialDraft.id)))credentialDraft=null;const nav=el('nav',{},...litePages().map(k=>b(t(k),()=>navigate(k),!cid&&(page===k||k==='clients'&&page==='documentStatus')?'active':'')));const search=el('input',{placeholder:t('search'),value:query,style:'max-width:280px',oninput:e=>{query=e.target.value;if(cid){cid=null;page='clients';history.replaceState(null,'',location.pathname)}if(page!=='clients'&&page!=='dashboard'&&page!=='siteLibrary')page='clients';const focused=e.target;render();const next=$('#global-search');next?.focus();next?.setSelectionRange(focused.selectionStart,focused.selectionEnd)}});search.id='global-search';const head=el('header',{},el('span',{class:'brand'},isPanel?'◈ Clientora':'◈ '+(globalThis.CLIENTORA_FIREFOX?'Clientora':browserBrand())),!isPanel?nav:null,sp(),!isPanel?search:null,isPanel&&c?el('button',{type:'button',class:'panel-hide',title:t('hidePanel'),'aria-label':t('hidePanel'),onclick:()=>hideClientPanel(c).catch(err)},globalThis.CLIENTORA_FIREFOX?'‹':'›'):null);let content;if(isPanel&&!c)content=card(t('noContext'),globalThis.CLIENTORA_FIREFOX?null:b(t('hubConnectProfile'),()=>pairCompanionDialog(),'primary'),b(t('clients'),()=>openManagementFromPanel(null)));else if(c)content=detailView(c);else if(page==='documentStatus')content=documentDashboard();else if(page==='clients')content=liteDashboard();else if(page==='tasks')content=liteTaskList(null);else if(page==='siteLibrary')content=siteLibraryView();else content=liteSettings();if(isPanel&&!c&&globalThis.CLIENTORA_FIREFOX){content=card(small(t('panelOutsideWorkspace')),b(t('hidePanel'),()=>browser.sidebarAction.close()),b(t('clients'),()=>openManagementFromPanel(null)));}if(isPanel&&c){renderPanelShell(globalThis.CLIENTORA_FIREFOX?null:head,content[0],content.slice(1),JSON.stringify([cid,section]));return}app.classList.remove('panel-shell');panelScrollKey=null;app.replaceChildren(...(isPanel&&globalThis.CLIENTORA_FIREFOX?[]:[head]),div('wrap',!isPanel&&!cid&&page!=='settings'&&['missing','permission'].includes(folderState)?storageCard():null,content));if(!isPanel&&c)updateCustomerTitleOffset(head,content.querySelector('.customer-title-row'));revealFocusedTask()}
 function clearTaskHighlight(){
  if(!taskFocus)return;
  taskFocus=null;taskFocusPending=false;

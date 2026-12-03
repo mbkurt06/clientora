@@ -17,7 +17,7 @@ console.log('PASS: document status buckets, customer aggregation, live counts an
 const header=a.slice(a.indexOf('/* Shared customer heading'),a.indexOf('/* End shared customer heading. */'));
 assert(header.includes("div('dashboard-metrics unified-overview-metrics customer-header-metrics'"));
 assert(header.indexOf('customerHeaderMetrics(c),')<header.indexOf("el('nav',{class:'customer-section-nav'"));
-assert(a.includes('return [customerPageHeader(c),liteCustomerContent(c)]'));
+assert(a.includes("heading.append(div('customer-page-body',liteCustomerContent(c)))"));
 assert(!a.includes('function clientOverview('));
 console.log('PASS: Lite document and overview metrics grouped before details');
 
@@ -31,3 +31,26 @@ assert.equal(root.children.find(n=>n.props.class==='customer-section-nav').child
 assert.equal(root.children.find(n=>n.props.class==='customer-page-actions').children.filter(n=>n.props.class==='customer-workspace-button').length,1);
 assert(!build({...full,archived:true}).children.find(n=>n.props.class==='customer-page-actions').children.some(n=>n.props.class==='customer-workspace-button'));
 console.log('PASS: shared heading across sections, three Lite metrics, active navigation, shared workspace action, archive guard');
+
+// The sticky title is a direct child of the same scroll-spanning wrapper as the page body.
+const css=fs.readFileSync(path.resolve(__dirname,'../style.css'),'utf8');
+assert(css.includes('.customer-page-scroll>.customer-title-row{position:sticky;top:var(--customer-title-top,0px)'));
+assert(css.includes('.customer-page-scroll>.customer-page-body'));
+const detailSource=a.slice(a.indexOf('function detailView(c){'),a.indexOf('function liteCustomerContent(c){'));
+let calls=[],height=72;
+class Observer{constructor(fn){this.fn=fn;calls.push(this)}observe(node){this.node=node}disconnect(){this.closed=true}}
+const wrapper={classes:[],children:[],classList:{add(x){wrapper.classes.push(x)}},append(x){wrapper.children.push(x)}};
+const stubPanel={panel:true},main={id:'customer'};
+const buildSticky=new Function('isPanel','panelDetail','customerPageHeader','div','liteCustomerContent','ResizeObserver',detailSource+'\nreturn {detailView,updateCustomerTitleOffset}');
+const desktop=buildSticky(false,()=>stubPanel,()=>wrapper,(cls,body)=>({cls,body}),c=>c,Observer);
+assert.equal(desktop.detailView(main),wrapper);
+assert(wrapper.classes.includes('customer-page-scroll'));
+assert.equal(wrapper.children[0].cls,'customer-page-body');
+assert.equal(wrapper.children[0].body,main);
+const offsets=[],head={getBoundingClientRect:()=>({height})},title={style:{setProperty:(key,value)=>offsets.push([key,value])}};
+desktop.updateCustomerTitleOffset(head,title);
+assert.deepEqual(offsets.at(-1),['--customer-title-top','72px']);
+height=113.2;calls[0].fn();assert.deepEqual(offsets.at(-1),['--customer-title-top','114px']);
+desktop.updateCustomerTitleOffset(null,null);assert(calls[0].closed);
+assert.equal(buildSticky(true,()=>stubPanel,()=>wrapper,()=>{},()=>{},Observer).detailView(main),stubPanel);
+console.log('PASS: customer title sticky wrapper, responsive navigation offset and unchanged panel');
