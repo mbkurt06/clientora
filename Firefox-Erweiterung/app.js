@@ -180,6 +180,27 @@ function groupLiteTasks(items){
  const date=x=>Number.isFinite(x.due)&&x.due>0?x.due:Infinity;
  return {open:items.filter(({x})=>x.status!=='done').sort((a,b)=>date(a.x)-date(b.x)||(b.x.created||0)-(a.x.created||0)),completed:items.filter(({x})=>x.status==='done').sort((a,b)=>(b.x.completed||b.x.created||0)-(a.x.completed||a.x.created||0))};
 }
+async function ensureNoteCustomer(c){
+ if(current()?.id!==c.id||current()?.archived)throw Error('Workspace mismatch');
+ if(isPanel&&await api('context',{windowId:wid})!==c.id)throw Error('Workspace mismatch');
+ if(current()?.id!==c.id||current()?.archived)throw Error('Workspace mismatch');
+}
+function customerNoteForm(c,n=null){
+ if(c.archived)return;
+ form(t(n?'editNote':'newNote'),[field('title','text',n?.title||''),field('noteText','textarea',n?.description||'')],async v=>{
+  const title=String(v.title||'').trim(),description=String(v.noteText||'').trim();
+  if(!title&&!description)throw Error(t('noteEmpty'));
+  await ensureNoteCustomer(c);
+  await mutate(n?'update':'add',{cid:c.id,kind:'notes',itemId:n?.id,item:{title,description}});
+ });
+}
+function customerNotesView(c){
+ const notes=[...(c.notes||[])].sort((a,b)=>(b.created||0)-(a.created||0));
+ const rows=notes.map(n=>div('customer-note-row',
+  div('customer-note-content',n.title?el('strong',{},n.title):null,n.created?small(stamp(n.created)):null,n.description?div('customer-note-text',n.description):null),
+  !c.archived?panelMenu([b(t('edit'),()=>customerNoteForm(c,n)),b(t('remove'),async()=>{if(!confirm(t('confirm')))return;await ensureNoteCustomer(c);await mutate('remove',{cid:c.id,kind:'notes',itemId:n.id})},'danger')]):null));
+ return div('card customer-notes',row(h(t('notes')),sp(),!c.archived?b('+ '+t('add'),()=>customerNoteForm(c),'primary'):null),...rows,!rows.length?small(t('empty')):null);
+}
 function liteTaskList(c){
  const items=(c?[c]:active()).flatMap(c=>(c.tasks||[]).map(x=>({c,x})));
  const {open,completed}=groupLiteTasks(items),key=c?'client:'+c.id:'global';
@@ -270,7 +291,7 @@ function liteDashboard(){const cs=active(),tasks=cs.flatMap(c=>openItems(c,'task
 /* Lite view helpers are display-only; full data and permissions stay intact. */
 function liteMode(){return true}
 function litePages(){return ['clients','tasks','siteLibrary','settings']}
-function liteSections(){return ['customerInfo','files','tasks','sites','credentials']}
+function liteSections(){return ['customerInfo','files','tasks','notes','sites','credentials']}
 function customerSectionLabel(k){return t(k==='credentials'?'litePasswords':k==='documents'?'liteDocuments':k)}
 function normalizeLiteRoute(){if(!litePages().includes(page)&&page!=='documentStatus'){page='clients';filter='all'}if(section==='documents'){section='files';path=['Dokumente'];filter='all'}if(!liteSections().includes(section)){section='customerInfo';filter='all'}if(filter==='progress'||filter==='waiting')filter='all'}
 /* Shared customer heading, actions and metrics across all full-page sections. */
@@ -317,7 +338,7 @@ function updateCustomerTitleOffset(head,title){
   customerTitleObserver.observe(title);
  }
 }
-function liteCustomerContent(c){return section==='customerInfo'?customerInfoView(c):section==='files'?liteDocumentsView(c):section==='credentials'?vaultView(c):section==='tasks'?liteTaskList(c):compactSitesView(c)}
+function liteCustomerContent(c){return section==='customerInfo'?customerInfoView(c):section==='files'?liteDocumentsView(c):section==='credentials'?vaultView(c):section==='tasks'?liteTaskList(c):section==='notes'?customerNotesView(c):compactSitesView(c)}
 async function syncClientFolders(){for(const c of data.clients)if(!c.archived)await FS.client(c)}
 async function readStorageStatus(){try{const root=await FS.get();folderState=!root?'missing':await root.queryPermission({mode:'readwrite'})==='granted'?'ready':'permission';backupStatus=await FS.backupStatus()}catch{folderState='permission'}}
 async function backupRun(force=false){try{await FS.autoBackup(force)}catch(e){console.warn('Automatic backup:',e.message);if(force)toast(e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}await readStorageStatus();if(!cid&&page==='settings'&&!dialog.open)render()}

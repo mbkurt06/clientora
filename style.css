@@ -394,3 +394,10 @@ body:not(.panel) .customer-page-scroll .document-status-row{scroll-margin-top:va
 .credential-compact-footer>.credential-choose{font-size:12px;width:160px;max-width:100%}
 .credential-compact-form [hidden]{display:none!important}
 @media(max-width:350px){.credential-compact-form .credential-compact-actions>.spacer{flex:1}.credential-compact-footer{flex-basis:100%}}
+
+/* Compact customer notes, shared by management view and sidebar. */
+.customer-note-row{display:flex;align-items:flex-start;gap:8px;min-width:0;padding:10px 0;border-top:1px solid var(--line)}
+.customer-note-content{flex:1;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
+.customer-note-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.customer-note-row>.panel-more{flex:0 0 30px;width:30px;height:30px;padding:3px}
+.customer-notes> .row{margin-bottom:4px}

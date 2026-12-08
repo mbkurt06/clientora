@@ -6,12 +6,12 @@ const ctx=vm.createContext({data:{settings:{viewMode:'lite'}},page:'calendar',se
 vm.runInContext(code,ctx);
 assert.equal(vm.runInContext('liteMode()',ctx),true);
 assert.equal(vm.runInContext('litePages().join(",")',ctx),'clients,tasks,siteLibrary,settings');
-assert.equal(vm.runInContext('liteSections().join(",")',ctx),'customerInfo,files,tasks,sites,credentials');
-vm.runInContext('normalizeLiteRoute()',ctx);assert.equal(ctx.page,'clients');assert.equal(ctx.section,'customerInfo');assert.equal(ctx.filter,'all');
+assert.equal(vm.runInContext('liteSections().join(",")',ctx),'customerInfo,files,tasks,notes,sites,credentials');
+vm.runInContext('normalizeLiteRoute()',ctx);assert.equal(ctx.page,'clients');assert.equal(ctx.section,'notes');assert.equal(ctx.filter,'all');
 vm.runInContext("page='documentStatus';section='documents';filter='review';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'documentStatus');assert.equal(ctx.section,'files');assert.equal(ctx.filter,'all');assert.equal(ctx.path.join(','),'Dokumente');assert.equal(vm.runInContext("customerSectionLabel('documents')",ctx),'liteDocuments');
 vm.runInContext("path=[];normalizeLiteRoute()",ctx);assert.equal(ctx.path.length,0,'File manager root remains reachable');
 assert(a.includes("return div('lite-documents-layout',details,fileView(c))"));assert(a.includes("!liteDocumentClosed.has(c.id)?{open:''}"));assert(a.includes("section==='files'?liteDocumentsView(c)"));assert(a.includes('function liteDashboard()'));assert(!a.includes('function dashboard(){'));
-vm.runInContext("data.settings.viewMode='full';page='calendar';section='notes';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'clients');assert.equal(ctx.section,'customerInfo');
+vm.runInContext("data.settings.viewMode='full';page='calendar';section='notes';normalizeLiteRoute()",ctx);assert.equal(ctx.page,'clients');assert.equal(ctx.section,'notes');
 assert(w.includes("settings:{viewMode:'lite'"));assert(w.includes("!['lite','full'].includes(q.patch.viewMode)"));assert(!w.includes("id:'template-page'"));
 assert(a.includes('else content=liteSettings()'));assert(!a.includes('function viewModeCard('));assert(!a.includes('function templatePicker('));
 for(const p of ['app.js','worker.js','i18n.js','style.css'])assert.equal(fs.readFileSync(p,'utf8'),fs.readFileSync('Firefox-Erweiterung/'+p,'utf8'));
@@ -82,7 +82,7 @@ const sessionSource=a.slice(a.indexOf('function customerWorkspaceButton('),a.ind
  const node=(tag,props,...children)=>({tag,props,children:children.filter(x=>x!=null)});
  const el=node,div=(cls,...children)=>node('div',{class:cls},...children),b=(label,fn,cls)=>node('button',{class:cls},label);
  const calls=[],metrics=node('div',{class:'customer-header-metrics'}),body=node('div',{class:'page-content'});
- const detail=new Function('el','div','b','t','liteSections','customerSectionLabel','clientColorHex','customerHeaderMetrics','liteCustomerContent','section',source+'\nreturn panelDetail')(el,div,b,x=>x,()=>['customerInfo','files','tasks','sites','credentials'],x=>x,()=> '#37adff',(c,compact)=>{calls.push([c.id,compact]);return metrics},()=>body,'files');
+ const detail=new Function('el','div','b','t','liteSections','customerSectionLabel','clientColorHex','customerHeaderMetrics','liteCustomerContent','section',source+'\nreturn panelDetail')(el,div,b,x=>x,()=>['customerInfo','files','tasks','notes','sites','credentials'],x=>x,()=> '#37adff',(c,compact)=>{calls.push([c.id,compact]);return metrics},()=>body,'files');
  const c={id:'a',name:'Example',archived:false},result=detail(c);
  assert.equal(result[0].props.class,'panel-client-heading');
  assert(result[0].children.includes(metrics));
@@ -138,3 +138,28 @@ const sessionSource=a.slice(a.indexOf('function customerWorkspaceButton('),a.ind
  assert(w.includes("settings.detail!=='sameTab'"));
  console.log('PASS: customer list opens details in same tab; separate session button preserved');
 }
+
+(async()=>{
+ const src=a.slice(a.indexOf('async function ensureNoteCustomer('),a.indexOf('function liteTaskList('));
+ let owner={id:'a',notes:[{id:'old',title:'Previous note',description:'First line\nSecond line',created:1}]},context='a',submitted,mutations=[];
+ const node=(tag,props,...children)=>({tag,props,children:children.filter(v=>v!=null)});
+ const div=(cls,...children)=>node('div',{class:cls},...children),b=(label,fn)=>node('button',{onclick:fn},label);
+ const helper=new Function('current','isPanel','api','wid','form','field','t','mutate','div','el','small','stamp','row','h','sp','b','panelMenu','confirm',src+'\nreturn {ensureNoteCustomer,customerNoteForm,customerNotesView}')(()=>owner,true,async()=>context,1,(_title,fields,submit)=>{submitted={fields,submit}},(key,type,value)=>({key,type,value}),x=>x,async(type,payload)=>mutations.push([type,payload]),div,node,x=>node('small',{},x),x=>String(x),(...x)=>div('row',...x),x=>node('h2',{},x),()=>null,b,actions=>node('menu',{},...actions),()=>true);
+ const original=JSON.stringify(owner.notes);
+ const view=helper.customerNotesView(owner);
+ assert.equal(JSON.stringify(owner.notes),original);
+ const noteRow=view.children[1],menu=noteRow.children[1];
+ assert.equal(noteRow.children[0].children[2].children[0],'First line\nSecond line');
+ helper.customerNoteForm(owner);
+ await submitted.submit({title:'',noteText:'New note'});
+ assert.equal(mutations[0][0],'add');assert.equal(mutations[0][1].cid,'a');assert.equal(mutations[0][1].kind,'notes');assert.equal(mutations[0][1].item.description,'New note');
+ await menu.children[0].props.onclick();assert.equal(submitted.fields[1].value,'First line\nSecond line');
+ await submitted.submit({title:'Edited',noteText:'Text'});
+ assert.equal(mutations[1][0],'update');assert.equal(mutations[1][1].itemId,'old');
+ context='b';await assert.rejects(()=>submitted.submit({title:'Wrong customer',noteText:''}),/Workspace mismatch/);assert.equal(mutations.length,2);
+ context='a';await menu.children[1].props.onclick();assert.equal(mutations[2][0],'remove');assert.equal(mutations[2][1].itemId,'old');
+ await assert.rejects(()=>submitted.submit({title:'',noteText:' '}),/noteEmpty/);
+ assert.equal(helper.customerNotesView({...owner,archived:true}).children[1].children.length,1);
+ assert(a.includes("section==='notes'?customerNotesView(c)"));assert(w.includes("const allowed=['tasks','notes'"));assert(css.includes('white-space:pre-wrap'));
+ console.log('PASS: existing customer notes, add/edit/delete, multiline content, workspace guard and archived read-only view');
+})().catch(e=>{console.error(e);process.exitCode=1});
