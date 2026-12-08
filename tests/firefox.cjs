@@ -22,13 +22,14 @@ const source=fs.readFileSync(path.join(root,'firefox/firefox-workspace.js'),'utf
   const x={id:'login',cipher:'encrypted-record'},c={id:'client-a',credentials:[x]};
   const secret={origin:'https://saved.example',user:'demo-user',password:'demo-password'};
   const tab={id:12,origin:'https://other.example'};
-  const run=async({active=tab,client=c,permission=true,record=x}={})=>{
+  const run=async({active=tab,client=c,permission=true,record=x,consent=true}={})=>{
    const calls=[],errors=[],vault={key:true,revision:1,epoch:1,touch(){}};
    const chrome={scripting:{executeScript:async request=>{calls.push(request);return [{result:{user:true,password:true}}]}}};
-   const context=vm.createContext({el:(_tag,opts)=>opts,t:k=>k,err:e=>errors.push(e.message),toast:()=>{},Vault:vault,current:()=>client,chrome,fillLoginFields:()=>{},fillPermissionFor:()=>async()=>permission,currentWorkspaceTab:async()=>active});
+   const context=vm.createContext({el:(_tag,opts)=>opts,t:k=>k,err:e=>errors.push(e.message),toast:()=>{},Vault:vault,current:()=>client,chrome,fillLoginFields:()=>{},fillPermissionFor:()=>async()=>permission,currentWorkspaceTab:async()=>active,confirm:()=>consent});
    const button=vm.runInContext(src.slice(begin,end)+'\nloginFillButton',context)(c,record,secret,tab);
    await button.onclick();return {calls,errors};
   };
+  const cancelled=await run({consent:false});assert.equal(cancelled.calls.length,0);assert.equal(cancelled.errors.length,0);
   const allowed=await run();assert.equal(allowed.errors.length,0);assert.equal(allowed.calls.length,1);assert.equal(allowed.calls[0].target.tabId,tab.id);assert.equal(allowed.calls[0].args[0],tab.origin);assert.equal(allowed.calls[0].args[1],secret.user);assert.equal(allowed.calls[0].args[2],secret.password);
   for(const options of [{active:{id:13,origin:tab.origin}},{active:{id:tab.id,origin:'https://navigated.example'}},{client:{id:'client-b',credentials:[x]}},{permission:false},{record:{id:x.id,cipher:'stale'}}]){
    const rejected=await run(options);assert.equal(rejected.calls.length,0);assert.equal(rejected.errors.length,1);
@@ -123,3 +124,5 @@ console.log('Chrome and Firefox: website terminology PASS');
  }
  console.log('PASS: short website save title in both browsers, sanitized full URL and startup setting retained');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+assert.equal(m.browser_specific_settings.gecko.id,'clientora@clientora.local');assert.equal(m.browser_specific_settings.gecko.strict_min_version,'140.0');assert.equal(m.incognito,'not_allowed');assert(m.browser_specific_settings.gecko.data_collection_permissions.required.includes('authenticationInfo'));assert(!m.browser_specific_settings.gecko.data_collection_permissions.required.includes('none'));assert(!m.optional_host_permissions.includes('http://*/*'));assert(!m.permissions.includes('downloads'));assert(fs.existsSync(path.join(root,'Firefox-Erweiterung','privacy.html')));assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'firefox','updates.json'),'utf8')).addons[m.browser_specific_settings.gecko.id].updates,[]);console.log('PASS: signing manifest, no private browsing, local privacy notice and no unsigned updates');

@@ -366,16 +366,12 @@ function liteSettings(){
  settingsListRow('language',t('language'),null,settingsListSelect('lang',languages)),
  settingsListRow('theme',t('theme'),null,settingsListSelect('theme',['auto','light','dark'])),
  settingsListRow('folder',t('storageSetup'),storageState,storageActions),
+ settingsListRow('shield',t('privacyNotice'),small(t('privacyNoticeHint')),b(t('open'),()=>chrome.tabs.create({url:chrome.runtime.getURL('privacy.html')}))),
  permissions,
  settingsListRow('backup',t('autoBackupEnabled'),backupDetails,auto),
  settingsListRow('restore',t('import'),small(t('plainBackupShortWarning')),b(t('settingsChooseFile'),importBackup)),
- settingsListRow('assign',t('addTestCustomers'),small(t('addTestCustomersHint')),b(t('addTestCustomers'),loadTestCustomers)),
  settingsListRow('trash',t('resetCustomers'),small(t('resetCustomersHint')),b(t('resetCustomers'),resetCustomerRecords,'danger')),
  trash)];
-}
-async function loadTestCustomers(){
- const result=await mutate('addTestCustomers',{});
- navigate('clients');toast(t('testCustomersAdded')+': '+result.added);
 }
 async function resetCustomerRecords(){
  if(!confirm(t('resetCustomersConfirm')))return;
@@ -627,6 +623,7 @@ function loginFillButton(c,x,secret,tab,cls='compact',guard=()=>{}){
    // Explicit selection permits filling on any supported active HTTPS site.
    // Preserve the actual target-origin, workspace, vault and browser-access checks.
    ensure();
+   if(secret.origin!==tab.origin&&!confirm(t('fillDifferentSiteConfirm')+'\n'+t('origin')+': '+secret.origin+'\n'+t('fillTargetSite')+': '+tab.origin))return;
    if(!await requestPermission())throw Error(t('fillPermissionDenied'));
    const now=await currentWorkspaceTab(c);ensure();
    if(now.id!==tab.id||now.origin!==tab.origin)throw Error(t('fillTabChanged'));

@@ -2,7 +2,7 @@ name: Clientora complete distribution
 on:
   push:
     branches: [main]
-    paths: ['native/**', '.github/workflows/clientora-setup.yml', 'manifest.json', '*.js', '*.html', '*.css', 'icon.png', 'README.md', 'Setup/**', 'firefox/**', 'scripts/**', 'tests/**']
+    paths: ['native/**', '.github/workflows/clientora-setup.yml', 'manifest.json', '*.js', '*.html', '*.css', 'icon.png', 'README.md', 'privacy.html', 'AMO-REVIEW.md', 'Setup/**', 'firefox/**', 'scripts/**', 'tests/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,15 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: windows-latest, target: windows}
-          # Intel runner avoids the arm64 capacity bottleneck; both binaries are still built and verified.
-          - {os: macos-15-intel, target: darwin}
-          - {os: ubuntu-latest, target: linux}
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - name: Checkout pinned native helper source
@@ -37,7 +29,6 @@ jobs:
         working-directory: native-source/native
         run: go test ./...
       - name: Build Windows setup
-        if: matrix.target == 'windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist
@@ -45,41 +36,9 @@ jobs:
           $env:CGO_ENABLED = '0'
           $env:GOARCH = 'amd64'
           go build -trimpath -ldflags "-s -w -H windowsgui" -o ../../dist/Clientora-Setup-Windows-x64.exe .
-      - name: Build universal macOS setup
-        if: matrix.target == 'darwin'
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION=$(node -p "require('./manifest.json').version")
-          mkdir -p dist "stage/Clientora Setup.app/Contents/MacOS" build
-          (cd native-source/native && CGO_ENABLED=0 GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o ../../build/setup-arm64 .)
-          (cd native-source/native && CGO_ENABLED=0 GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../../build/setup-amd64 .)
-          lipo -create build/setup-arm64 build/setup-amd64 -output "stage/Clientora Setup.app/Contents/MacOS/clientora-setup"
-          lipo "stage/Clientora Setup.app/Contents/MacOS/clientora-setup" -verify_arch arm64 x86_64
-          lipo -archs "stage/Clientora Setup.app/Contents/MacOS/clientora-setup"
-          cat > "stage/Clientora Setup.app/Contents/Info.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict><key>CFBundleExecutable</key><string>clientora-setup</string><key>CFBundleIdentifier</key><string>com.clientora.setup</string><key>CFBundleName</key><string>Clientora Setup</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>$VERSION</string><key>CFBundleShortVersionString</key><string>$VERSION</string></dict></plist>
-          PLIST
-          codesign --force --sign - "stage/Clientora Setup.app"
-          codesign --verify --deep --strict "stage/Clientora Setup.app"
-          hdiutil create -volname "Clientora Setup" -srcfolder stage -format UDZO dist/Clientora-Setup-macOS.dmg
-          hdiutil verify dist/Clientora-Setup-macOS.dmg
-      - name: Build Debian setup
-        if: matrix.target == 'linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION=$(node -p "require('./manifest.json').version")
-          mkdir -p dist stage/DEBIAN stage/usr/bin stage/usr/share/applications
-          (cd native-source/native && CGO_ENABLED=0 GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../../stage/usr/bin/clientora-setup .)
-          printf 'Package: clientora-setup\nVersion: %s\nArchitecture: amd64\nMaintainer: Clientora\nDepends: zenity, xdg-utils\nDescription: Clientora Einrichtung und lokaler Dokumentenhelfer\n' "$VERSION" > stage/DEBIAN/control
-          printf '[Desktop Entry]\nName=Clientora Setup\nExec=clientora-setup\nType=Application\nTerminal=false\nCategories=Office;\n' > stage/usr/share/applications/clientora-setup.desktop
-          dpkg-deb --root-owner-group --build stage dist/Clientora-Setup-Linux-amd64.deb
       - uses: actions/upload-artifact@v4
         with:
-          name: Clientora-${{ matrix.target }}
+          name: Clientora-windows
           path: dist/*
           if-no-files-found: error
   package-and-publish:
@@ -91,8 +50,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: Clientora-[wdl]*
-          path: packages
+          name: Clientora-windows
+          path: packages/Clientora-windows
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Assemble extension and all installers
         shell: bash
         run: |
@@ -111,22 +73,19 @@ jobs:
           node tests/activities.cjs
           node scripts/build-firefox.cjs
           node tests/firefox.cjs
-          mkdir -p bundle/Clientora/Chrome-Erweiterung bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/{Windows,macOS,Linux} dist
+          npx --yes web-ext@10.6.0 lint --source-dir Firefox-Erweiterung
+          mkdir -p bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/Windows dist
           cp Firefox-Erweiterung/* bundle/Clientora/Firefox-Erweiterung/
-          cp manifest.json app.js worker.js files.js i18n.js vault.js index.html panel.html style.css icon.png bundle/Clientora/Chrome-Erweiterung/
-          cp Setup/INSTALLATION-DE.txt bundle/Clientora/
+          cp Setup/INSTALLATION-DE.txt AMO-REVIEW.md bundle/Clientora/
           cp packages/Clientora-windows/Clientora-Setup-Windows-x64.exe bundle/Clientora/Setup/Windows/
-          cp packages/Clientora-darwin/Clientora-Setup-macOS.dmg bundle/Clientora/Setup/macOS/
-          cp packages/Clientora-linux/Clientora-Setup-Linux-amd64.deb bundle/Clientora/Setup/Linux/
-          (cd bundle && zip -qr ../dist/Clientora-Komplett.zip Clientora)
-          for platform in Windows macOS Linux; do
-            (cd bundle && zip -qr "../dist/Clientora-$platform.zip" Clientora/Chrome-Erweiterung Clientora/Firefox-Erweiterung Clientora/INSTALLATION-DE.txt "Clientora/Setup/$platform")
-          done
+          (cd Firefox-Erweiterung && zip -qr ../dist/Clientora-Firefox-AMO.zip .)
+          (cd bundle && zip -qr ../dist/Clientora-Windows.zip Clientora)
           (cd dist && sha256sum *.zip > SHA256SUMS.txt)
-          unzip -t dist/Clientora-Komplett.zip
+          unzip -t dist/Clientora-Windows.zip
+          unzip -t dist/Clientora-Firefox-AMO.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Clientora-Komplett
+          name: Clientora-Windows-Firefox
           path: dist/*
           if-no-files-found: error
       - name: Install compiled setup files into the main branch
@@ -140,20 +99,16 @@ jobs:
             exit 1
           fi
           (cd dist && sha256sum -c SHA256SUMS.txt)
-          mkdir -p Setup/Windows Setup/macOS Setup/Linux
-          unzip -q dist/Clientora-Komplett.zip -d extracted
+          mkdir -p Setup/Windows
+          unzip -q dist/Clientora-Windows.zip -d extracted
           cp extracted/Clientora/Setup/Windows/Clientora-Setup-Windows-x64.exe Setup/Windows/
-          cp extracted/Clientora/Setup/macOS/Clientora-Setup-macOS.dmg Setup/macOS/
-          cp extracted/Clientora/Setup/Linux/Clientora-Setup-Linux-amd64.deb Setup/Linux/
           VERSION=$(node -p "require('./manifest.json').version")
-          for file in Setup/Windows/*.exe Setup/macOS/*.dmg Setup/Linux/*.deb; do
-            test -s "$file"
-          done
-          (cd Setup && sha256sum Windows/*.exe macOS/*.dmg Linux/*.deb > SHA256SUMS.txt)
+          test -s Setup/Windows/Clientora-Setup-Windows-x64.exe
+          (cd Setup && sha256sum Windows/*.exe > SHA256SUMS.txt)
           printf '%s\n' "$VERSION" > Setup/BUILD-VERSION.txt
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- Firefox-Erweiterung Setup/Windows/Clientora-Setup-Windows-x64.exe Setup/macOS/Clientora-Setup-macOS.dmg Setup/Linux/Clientora-Setup-Linux-amd64.deb Setup/BUILD-VERSION.txt Setup/SHA256SUMS.txt
+          git add -- Firefox-Erweiterung Setup/Windows/Clientora-Setup-Windows-x64.exe Setup/BUILD-VERSION.txt Setup/SHA256SUMS.txt
           if ! git diff --cached --quiet; then
             git commit -m "build: include Clientora $VERSION setup packages"
             git push origin HEAD:main
@@ -176,4 +131,4 @@ jobs:
             echo "Tag $TAG already exists; refusing to reuse it."
             exit 1
           fi
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --prerelease --title "Clientora $VERSION – Testinstallation" --notes "Clientora-Komplett.zip enthält Chrome- und Firefox-Erweiterungen und gemeinsames Setup für Windows, macOS und Debian/Ubuntu. Keine Go- oder Python-Installation nötig. Chrome-Erweiterung manuell im Entwicklermodus laden; Firefox vorerst als temporäres Add-on laden. Testpakete sind nicht mit öffentlichem Herstellerzertifikat signiert/notarisiert. Reale Betriebssystem- und Chrome-Tests stehen aus."
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --prerelease --title "Clientora $VERSION – Testinstallation" --notes "Clientora-Windows.zip enthält die Firefox-Erweiterung und Windows-x64-Setup. Clientora-Firefox-AMO.zip ist das nicht signierte Mozilla-Einreichungspaket. Noch keine Mozilla- oder Authenticode-Signatur. Neue Profile sind leer. Reale Windows-/Firefox-Tests stehen aus."

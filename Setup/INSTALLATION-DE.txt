@@ -1,25 +1,8 @@
-CLIENTORA – TESTINSTALLATION
+CLIENTORA LITE – FIREFOX / WINDOWS (x64)
 
-1. ZIP-Datei vollständig entpacken oder vorhandenen Clientora-Ordner mit git pull origin main aktualisieren. Wenn Setup/BUILD-VERSION.txt und die Installationsdateien noch fehlen, ist der Build noch nicht erfolgreich veröffentlicht. Den Ordner Chrome-Erweiterung dauerhaft speichern. Bereits installierte Erweiterungen nicht entfernen und den bisherigen Ordner nicht verschieben, damit die vorhandenen lokalen Daten erhalten bleiben.
-2. Falls Clientora noch nicht in Chrome installiert ist: chrome://extensions öffnen, Entwicklermodus einschalten, "Entpackte Erweiterung laden" wählen und den Ordner Chrome-Erweiterung (Komplett-ZIP) bzw. den bisherigen Repository-Ordner mit manifest.json (git pull) auswählen.
-3. Clientora öffnen und den Datenordner auswählen, falls noch nicht verbunden.
-4. Unter Setup das passende Betriebssystem wählen:
-   Windows (x64): Clientora-Setup-Windows-x64.exe doppelklicken.
-   macOS (Apple Silicon oder Intel): Clientora-Setup-macOS.dmg öffnen, Clientora Setup starten.
-   Debian/Ubuntu (amd64): Clientora-Setup-Linux-amd64.deb mit dem Paketinstallationsprogramm installieren, danach Clientora Setup im Anwendungsmenü öffnen. Systemabhängigkeiten werden vom Paketmanager installiert.
-5. Im Assistenten Chrome-Erweiterung überspringen, vorhandene Erweiterungs-ID bestätigen bzw. kopieren und denselben Clientora-Datenordner auswählen. Die ID ist in chrome://extensions sichtbar.
-6. In Clientora ein Dokument öffnen und ggf. die Chrome-Berechtigung bestätigen.
-
-Keine Go- oder Python-Installation nötig. Keine erzwungene Erweiterungsinstallation.
-Die Testpakete sind nicht öffentlich signiert/notarisiert. Sicherheitswarnungen nicht umgehen. Vor produktivem Einsatz mit fiktiven Daten testen. Der Chrome Web Store wird später eingebunden.
-
-Firefox-Testversion (ab 0.1.35): Gemeinsames Setup starten und Firefox wählen. Separaten Clientora-Firefox-Datenordner bestätigen. In Firefox about:debugging#/runtime/this-firefox → Temporäres Add-on laden → Firefox-Erweiterung/manifest.json wählen. In Clientora Einstellungen den Ordnerzugriff aktivieren. Temporäres Add-on nach Firefox-Neustart erneut laden; signierte AMO-Version noch nicht verfügbar. Chrome bleibt separat. Für beide Browser das gemeinsame Setup jeweils einmal mit passender Browser-Auswahl ausführen. Nur Testdaten verwenden.
-
-
-Hintergrund-Benachrichtigungen (Testversion 0.1.38)
-1. Neuen Helper installieren und die passende Chrome-/Firefox-Erweiterung neu laden.
-2. In Clientora: Einstellungen > Benachrichtigungen > Benachrichtigungen bei geschlossenem Browser aktivieren. Native-Messaging-Zugriff erlauben. Auf macOS erscheint die Systemfreigabe der Clientora-Benachrichtigungs-App.
-3. Test-Benachrichtigung senden und Sichtbarkeit auf dem Desktop bestätigen. Bei Problemen System-Benachrichtigungen öffnen und Clientora erlauben, Fokus/Nicht stören prüfen.
-4. Test-Erinnerung in einigen Minuten erstellen, Browser schließen und auf den Hinweis warten. Keine echten Kundendaten in der Testphase verwenden. Öffnen/1 Stunde später/Erledigt einzeln prüfen. Eine temporär geladene Firefox-Erweiterung ist nach einem vollständigen Neustart nicht vorhanden; für den vollständigen Klicktest ist eine dauerhaft installierte, signierte Erweiterung nötig.
-5. Automatische Benachrichtigungen deaktivieren; neue Hinweise dürfen nicht mehr erscheinen. Bereits gezeigte Hinweise können im Benachrichtigungszentrum verbleiben. Hintergrundmodus deaktivieren, bevor die Erweiterung entfernt wird. "Lokalen Helper-Zeitplan zurücksetzen" stoppt den Zeitplan dieses Browsers nach lokaler Bestätigung. Der andere Browser und Dokumentenzugriff bleiben unverändert.
-Linux: systemd-Benutzersitzung und notify-send nötig; interaktive Aktionen hängen vom Desktop/der libnotify-Version ab.
+1. Windows-ZIP vollständig entpacken. Firefox 140 oder neuer verwenden.
+2. Clientora-Setup-Windows-x64.exe starten, sofern der Herausgeber bzw. die Prüfsumme vertrauenswürdig verifiziert wurde. Die EXE ist noch nicht öffentlich Authenticode-signiert. Keine Sicherheitswarnungen umgehen. Im bisherigen Setup Firefox wählen, den vorgesehenen lokalen Datenordner bestätigen. Keine Go- oder Python-Installation erforderlich.
+3. Nach Mozilla-Signierung: Firefox about:addons öffnen, Zahnrad → Add-on aus Datei installieren → signierte XPI auswählen. Die nicht signierte AMO-ZIP ist keine dauerhafte Installation. Für Entwicklungstests: about:debugging#/runtime/this-firefox → Temporäres Add-on laden → Firefox-Erweiterung/manifest.json.
+4. Clientora öffnen, Datenschutzhinweise lesen, lokalen Ordnerzugriff bei Bedarf erlauben. Die Anmeldung in Kunden-Containern und das manuelle Ausfüllen auf einer HTTPS-Webseite testen.
+5. Neue Profile beginnen ohne Kunden. Bestehende Test- und Kundendaten bei Bedarf über Einstellungen → Kundendaten zurücksetzen nach Bestätigung löschen. Webseiten-Gruppen bleiben erhalten. Lokale Dateien, Sicherungen und Cookies werden nicht automatisch gelöscht.
+6. Vor echtem Einsatz Zugriffsrechte, Datensicherung, Browser-Isolation und Windows-Helfer prüfen. Keine echten Kundendaten in Prüfunterlagen oder GitHub hochladen.

@@ -108,20 +108,8 @@ const sessionSource=a.slice(a.indexOf('function customerWorkspaceButton('),a.ind
  console.log('PASS: explicit customer reset preserves websites, settings, vault configuration and folder numbering; no automatic demo generation');
 }
 
-(async()=>{
- const source=w.slice(w.indexOf('async function addTestCustomers('),w.indexOf('function resetCustomerData('));
- let seq=0;const Vault={modeOf:()=> 'local',openKey:async()=>({}),encryptWith:async(_key,_value,cid)=>({cipher:'mock-'+cid,iv:'test'})};
- const add=new Function('Vault','id','clean','chooseClientColor','CLIENT_COLORS','normalizeClient','appendField','log',source+'\nreturn addTestCustomers')(Vault,()=>String(++seq),s=>s.replace(/[^a-z]/gi,'_'),()=> 'blue',{blue:'#37adff'},c=>{c.fields=[]},()=>{},()=>{});
- const real={id:'real',name:'Michael Weber',sites:[]},s={clients:[real],trash:[],next:2,vault:{mode:'local'},siteGroups:[{id:'g',sites:[]}],defaultFields:[]};
- const before=JSON.stringify(real),groups=JSON.stringify(s.siteGroups);
- assert.deepEqual(await add(s),{added:5,credentials:10});
- assert.equal(s.clients.length,6);assert.equal(JSON.stringify(real),before);assert.equal(JSON.stringify(s.siteGroups),groups);assert.equal(s.next,7);
- assert(s.clients.slice(1).every(c=>c.demo&&c.emails.length===2&&c.tasks.length===3&&c.documents.length>=3&&c.sites.length===5&&c.credentials.length===2));
- assert.deepEqual(await add(s),{added:0,credentials:0});assert.equal(s.next,7);
- assert(!JSON.stringify(s).includes('DEMO-ONLY-'));
- assert(a.includes("mutate('addTestCustomers',{})"));
- console.log('PASS: opt-in test customers, no duplicates, existing data and website groups unchanged');
-})().catch(e=>{console.error(e);process.exitCode=1});
+assert(!w.includes('function addTestCustomers('));assert(!a.includes('loadTestCustomers'));assert(!w.includes('DEMO-ONLY-'));console.log('PASS: production build contains no sample customer generator');
+
 
 {
  const source=a.slice(a.indexOf('function detail(id){'),a.indexOf('\n',a.indexOf('function detail(id){')));

@@ -1,21 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Clientora Firefox",
-  "version": "0.1.104",
+  "version": "0.1.105",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "permissions": [
     "storage",
     "tabs",
     "alarms",
-    "downloads",
     "contextMenus",
     "scripting",
     "contextualIdentities",
     "cookies"
   ],
   "optional_host_permissions": [
-    "https://*/*",
-    "http://*/*"
+    "https://*/*"
   ],
   "background": {
     "scripts": [
@@ -60,12 +58,21 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "clientora@clientora.local",
-      "strict_min_version": "128.0",
+      "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [
-          "none"
+          "personallyIdentifyingInfo",
+          "authenticationInfo",
+          "browsingActivity",
+          "websiteContent",
+          "financialAndPaymentInfo",
+          "healthInfo",
+          "personalCommunications",
+          "locationInfo"
         ]
-      }
+      },
+      "update_url": "https://raw.githubusercontent.com/mbkurt06/clientora/main/firefox/updates.json"
     }
-  }
+  },
+  "incognito": "not_allowed"
 }
