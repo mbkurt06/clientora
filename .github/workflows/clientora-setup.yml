@@ -13,15 +13,15 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Checkout pinned native helper source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: 764e8769c977ff4f2d2920c6909c1b62a0f0831e
           path: native-source
           sparse-checkout: native
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: '1.23.x'
           cache: false
@@ -36,7 +36,7 @@ jobs:
           $env:CGO_ENABLED = '0'
           $env:GOARCH = 'amd64'
           go build -trimpath -ldflags "-s -w -H windowsgui" -o ../../dist/Clientora-Setup-Windows-x64.exe .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Clientora-windows
           path: dist/*
@@ -47,12 +47,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
         with:
           name: Clientora-windows
           path: packages/Clientora-windows
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - name: Assemble extension and all installers
@@ -73,7 +73,7 @@ jobs:
           node tests/activities.cjs
           node scripts/build-firefox.cjs
           node tests/firefox.cjs
-          npx --yes web-ext@10.6.0 lint --source-dir Firefox-Erweiterung
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
           mkdir -p bundle/Clientora/Firefox-Erweiterung bundle/Clientora/Setup/Windows dist
           cp Firefox-Erweiterung/* bundle/Clientora/Firefox-Erweiterung/
           cp Setup/INSTALLATION-DE.txt AMO-REVIEW.md bundle/Clientora/
@@ -83,7 +83,7 @@ jobs:
           (cd dist && sha256sum *.zip > SHA256SUMS.txt)
           unzip -t dist/Clientora-Windows.zip
           unzip -t dist/Clientora-Firefox-AMO.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Clientora-Windows-Firefox
           path: dist/*
