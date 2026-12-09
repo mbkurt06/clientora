@@ -41,7 +41,7 @@ function clockRepeat(value,repeat){
  return clockResolve(d,true);
 }
 /* End shared civil clock. */
-const $=s=>document.querySelector(s), app=$('#app'), dialog=$('#dialog'), isPanel=location.pathname.endsWith('panel.html');if(isPanel)document.body.classList.add('panel');let folderState='loading', backupStatus={enabled:false,last:0,error:''}, backupTimer;let data, cid=null, page='dashboard', section='general', query='', filter='all', path=[], wid, fileGeneration=0;
+const $=s=>document.querySelector(s), app=$('#app'), dialog=$('#dialog'), isPanel=location.pathname.endsWith('panel.html');if(isPanel)document.body.classList.add('panel');let folderState='loading', helperStatus={code:'',version:'',message:''}, backupStatus={enabled:false,last:0,error:''}, backupTimer;let data, cid=null, page='dashboard', section='general', query='', filter='all', path=[], wid, fileGeneration=0;
 const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')n.className=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(k==='checked'||k==='disabled'||k==='value')n[k]=v;else n.setAttribute(k,v)}for(const x of children.flat(Infinity)){if(x!==null&&x!==undefined)n.append(x instanceof Node?x:document.createTextNode(String(x)))}return n};
 const div=(cls,...x)=>el('div',{class:cls},...x), row=(...x)=>div('row',...x), card=(...x)=>div('card',...x), sp=()=>div('spacer'), small=x=>el('small',{},x), h=(x,tag='h2')=>el(tag,{},x), b=(label,fn,cls='')=>el('button',{type:'button',class:cls,onclick:()=>{try{Promise.resolve(fn()).catch(err)}catch(e){err(e)}}},label), pill=x=>el('span',{class:'pill'},t(x)), empty=()=>small(t('empty'));
 let toastTimer;function toast(s){const n=$('#toast');n.textContent=localError(s);n.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.style.display='none',4500)}function err(e){console.error(e);if(e?.name!=='AbortError')toast(/^(siteGroup|siteLibrary|vaultChanged|credentialEditConflict|isolatedHelperRequired)/.test(e.message||'')?t(e.message):localError(e.message||String(e)))}
@@ -335,12 +335,25 @@ function updateCustomerTitleOffset(head,title){
 }
 function liteCustomerContent(c){return section==='customerInfo'?customerInfoView(c):section==='files'?liteDocumentsView(c):section==='credentials'?vaultView(c):section==='tasks'?liteTaskList(c):section==='notes'?customerNotesView(c):compactSitesView(c)}
 async function syncClientFolders(){for(const c of data.clients)if(!c.archived)await FS.client(c)}
-async function readStorageStatus(){try{const root=await FS.get();folderState=!root?'missing':await root.queryPermission({mode:'readwrite'})==='granted'?'ready':'permission';backupStatus=await FS.backupStatus()}catch{folderState='permission'}}
+async function readStorageStatus(){
+ try{const connected=await FS.connectHelper();folderState='ready';helperStatus={code:'',version:connected.version,message:''}}
+ catch(e){helperStatus={code:e.helperCode||'helperFolderError',version:'',message:e.message};folderState=helperStatus.code==='helperPermission'?'permission':'missing'}
+ try{backupStatus=await FS.backupStatus()}catch{}
+}
+function storageStatusText(){return folderState==='ready'?t('storageReady')+' · Helper '+helperStatus.version:t(helperStatus.code||'storageMissing')}
+function setupDownload(){return chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/releases/tag/profiles-v0.2.0-preview'})}
+function helperErrorDialog(e,retry,title='isolatedProfileTitle'){
+ const code=e.helperCode||'helperOperationError';
+ const detail=e.message===code?null:small(t('nativeError')+': '+localError(String(e.message||e)));
+ const setup=['helperMissing','isolatedHelperOld'].includes(code);
+ dialog.replaceChildren(h(t(title)),small(t(code)),detail,row(setup?b(t('setupPackages'),setupDownload):null,code==='helperFolderChanged'?b(t('settings'),()=>{dialog.close();navigate('settings')}):null,b(t('retryHelper'),()=>{dialog.close();return retry()},'primary'),b(t('cancel'),()=>dialog.close())));
+ if(!dialog.open)dialog.showModal();
+}
 async function backupRun(force=false){try{await FS.autoBackup(force)}catch(e){console.warn('Automatic backup:',e.message);if(force)toast(e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}await readStorageStatus();if(!cid&&page==='settings'&&!dialog.open)render()}
 function scheduleBackup(){clearTimeout(backupTimer);backupTimer=setTimeout(()=>backupRun(),1500)}
-async function selectStorage(){if(folderState!=='missing'&&folderState!=='loading'&&!confirm(t('folderChange')))return;await FS.choose();await api('settings',{patch:{relative:false}});await syncClientFolders();await readStorageStatus();await backupRun(true);render();toast(t('saved'))}
-async function reconnectStorage(){await FS.root(true);await syncClientFolders();await readStorageStatus();await backupRun(true);render();toast(t('saved'))}
-function storageCard(){return card(h(t('storageSetup')),small(t(folderState==='ready'?'storageReady':folderState==='permission'?'storagePermission':'storageMissing')),row(b(t('root'),selectStorage,'primary'),folderState==='permission'?b(t('permission'),reconnectStorage):null))}
+async function selectStorage(){try{if(await FS.get()&&!confirm(t('folderChange')))return;await FS.choose();await syncClientFolders();await readStorageStatus();render();toast(t('saved'))}catch(e){helperErrorDialog(e,selectStorage,'nativeSetup')}}
+async function reconnectStorage(){try{await FS.connectHelper(true);await syncClientFolders();await readStorageStatus();render();toast(t('saved'))}catch(e){helperErrorDialog(e,reconnectStorage,'nativeSetup')}}
+function storageCard(){return card(h(t('storageSetup')),small(storageStatusText()),row(b(t('retryHelper'),reconnectStorage,'primary'),helperStatus.code==='helperFolderChanged'?b(t('settingsChangeFolder'),selectStorage):null))}
 function settingsListIcon(name){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'20',height:'20',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
@@ -351,8 +364,8 @@ function settingsListRow(icon,title,detail,control){return div('settings-list-ro
 function settingsListSelect(key,values){const label=t(key==='lang'?'language':key),s=el('select',{'aria-label':label,onchange:e=>mutate('settings',{patch:{[key]:e.target.value}}).catch(err)},...values.map(x=>{const [v,l]=Array.isArray(x)?x:[x,t(x)];return el('option',{value:v},l)}));s.value=data.settings[key];return s}
 function liteSettings(){
  const languages=[['de','Deutsch'],['en','English'],['tr','Türkçe'],['auto',t('auto')]];
- const storageState=small(t(folderState==='ready'?'storageReady':folderState==='permission'?'storagePermission':'storageMissing'));
- const storageActions=div('settings-list-buttons',b(t(folderState==='ready'?'settingsChangeFolder':'root'),selectStorage,folderState==='missing'?'primary':''),folderState==='permission'?b(t('permission'),reconnectStorage,'primary'):null);
+ const storageState=small(storageStatusText());
+ const storageActions=div('settings-list-buttons',b(t('retryHelper'),reconnectStorage,folderState!=='ready'?'primary':''),helperStatus.code==='helperFolderChanged'?b(t('settingsChangeFolder'),selectStorage):null);
  const permissions=settingsListRow('shield',t('profileNativePasswords'),small(t('profileNativePasswordsHint')),null);
  const auto=el('input',{type:'checkbox',class:'settings-switch',role:'switch','aria-label':t('autoBackupEnabled'),checked:data.settings.autoBackupEnabled!==false,onchange:e=>{if(e.target.checked&&!confirm(t('plainBackupWarning'))){e.target.checked=false;return}mutate('settings',{patch:{autoBackupEnabled:e.target.checked}}).catch(err)}});
  const backupDetails=div('settings-list-detail',small(t('plainBackupShortWarning')),backupStatus.last?small(t('lastBackup')+': '+fmt(backupStatus.last)):null,folderState==='ready'?null:small(t('storageMissing')),backupStatus.error?small(t('backupError')+': '+backupStatus.error):null);
@@ -388,7 +401,7 @@ function fileView(c){
  const search=el('input',{class:'document-search',placeholder:t('searchFiles'),'aria-label':t('searchFiles'),oninput:applySearch});
  const drop=div('drop compact-file-drop',documentIcon('upload'),small(t('drop')));
  drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('file-drag-over')});drop.addEventListener('dragleave',()=>drop.classList.remove('file-drag-over'));drop.addEventListener('drop',async e=>{e.preventDefault();drop.classList.remove('file-drag-over');try{await uploadFiles(c,[...e.dataTransfer.files]);render()}catch(e){err(e)}});
- const storage=folderState==='ready'?null:div('document-storage-repair',small(t(folderState==='missing'?'storageMissing':'storagePermission')),row(folderState==='missing'?b(t('root'),selectStorage,'compact'):b(t('permission'),reconnectStorage,'compact'),folderState!=='missing'?b(t('root'),selectStorage,'compact'):null));
+ const storage=folderState==='ready'?null:div('document-storage-repair',small(storageStatusText()),row(b(t('retryHelper'),reconnectStorage,'compact'),helperStatus.code==='helperFolderChanged'?b(t('settingsChangeFolder'),selectStorage,'compact'):null));
  const out=div('card compact-file-manager',div('document-file-heading',h(t('files')),sp(),documentAction('folderOpen',t('openFileManager'),()=>openNativeFolder(c,[...path])),documentAction('refresh',t('refresh'),render)),storage,
  div('document-navigation-tools',div('document-breadcrumb',documentAction('home',t('files'),()=>{path=[];render()}),...path.map((p,i)=>[el('span',{class:'breadcrumb-divider'},'›'),b(folderDisplay(p),()=>{path=path.slice(0,i+1);render()},'compact')])),
  div('document-file-toolbar',documentAction('folderPlus',t('folder'),async()=>{const n=prompt(t('folder'));if(n&&validName(n)){const h=await FS.path(c,path,true);await h.getDirectoryHandle(n,{create:true});await api('history',{cid:c.id,text:'Ordner erstellt: '+n});render()}},'',true),documentAction('upload',t('uploadShort'),()=>importLocalFiles(c),'',true),documentAction('filePlus',t('newDocument'),()=>createDocumentForm(c),'primary',true))),search,list,drop);
@@ -752,9 +765,9 @@ async function openNativeFile(c,entry){
 }
 async function nativeOpen(c,getHandle,action,entry,permission){
  try{
-  const granted=permission===undefined?await chrome.permissions.request({permissions:['nativeMessaging']}):permission;
-  if(!granted)throw Error(t('nativePermissionDenied'));
-  const handle=await getHandle(),root=await FS.root(),relative=await root.resolve(handle);
+  if(permission===false)throw ffHelperError('helperPermission');
+  const {root}=await FS.connectHelper(true);
+  const handle=await getHandle(),relative=await root.resolve(handle);
   if(!relative||!['Kunden','Musteriler'].includes(relative[0])||relative[1]!==c.folder||action==='openFile'&&relative.length<3)throw Error(t('nativeWrongFolder'));
   const marker=await FS.nativeFolderMarker(root);
   const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action,marker,parts:relative});
@@ -762,8 +775,7 @@ async function nativeOpen(c,getHandle,action,entry,permission){
   if(dialog.open)dialog.close();
  }catch(e){
   if(e?.name==='AbortError')return;
-  dialog.replaceChildren(h(t('nativeSetup')),small(t('nativeHelpUpdated')),small(t('nativeError')+': '+localError(String(e.message||e))),el('label',{},t('extensionId'),el('input',{value:chrome.runtime.id,readonly:'readonly'})),b(t('setupPackages'),()=>chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/tree/firefox-profile'})),row(entry&&canPreview(entry.name)?b(t('browserPreview'),()=>preview(entry)):null,b(t('copyId'),async()=>{await navigator.clipboard.writeText(chrome.runtime.id);toast(t('saved'))}),b(t('cancel'),()=>dialog.close())));
-  if(!dialog.open)dialog.showModal();
+  helperErrorDialog(e,()=>nativeOpen(c,getHandle,action,entry),'nativeSetup');
  }
 }
 function folderDisplay(n){return ({'01_Kimlik_Belgeleri':'01_Ausweisdokumente','02_Basvurular':'02_Anträge','03_Gelen_Belgeler':'03_Eingegangene_Dokumente','04_Gonderilen_Belgeler':'04_Gesendete_Dokumente','05_Indirilenler':'05_Downloads','06_Diger':'06_Sonstiges','Musteriler':'Kunden','Yedekler':'Sicherungen','Sablonlar':'Vorlagen'})[n]||n}
@@ -918,11 +930,9 @@ async function openIsolatedWorkspace(c,item=null){
  if(c.archived){toast(t('archiveNotice'));return}
  try{
   // Never open customer websites in the dashboard's Firefox profile.
-  const granted=await chrome.permissions.request({permissions:['nativeMessaging']});
-  if(!granted)throw Error(t('nativePermissionDenied'));
-  const ping=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'ping'});
-  if(!ping?.ok||ping.version!=='0.2.0')throw Error(t('isolatedHelperOld'));
-  const root=await FS.root(),handle=await FS.client(c),parts=await root.resolve(handle);
+  const {root}=await FS.connectHelper(true);
+  folderState='ready';
+  const handle=await FS.client(c),parts=await root.resolve(handle);
   if(!parts||parts.length!==2||!['Kunden','Musteriler'].includes(parts[0])||parts[1]!==c.folder)throw Error(t('nativeWrongFolder'));
   const marker=await FS.nativeFolderMarker(root),urls=(item?[item]:(c.sites||[]).filter(x=>x.openOnStartup!==false)).map(x=>x.url);
   const message={action:'openProfile',marker,parts,clientId:c.id,urls,openSite:!!item};
@@ -933,8 +943,7 @@ async function openIsolatedWorkspace(c,item=null){
   if(!result?.ok)throw Error(result?.error||t('isolatedHelperOld'));
   toast(t(result.connected?'hubFocusRequested':'isolatedLaunched'));
  }catch(e){
-  dialog.replaceChildren(h(t('isolatedProfileTitle')),small(t('profileLaunchHint')),small(t('nativeError')+': '+localError(String(e.message||e))),small(t('isolatedSetupHint')),row(b(t('setupPackages'),()=>chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/tree/firefox-profile'})),b(t('cancel'),()=>dialog.close())));
-  if(!dialog.open)dialog.showModal();
+  helperErrorDialog(e,()=>openIsolatedWorkspace(c,item));
  }
 }
 async function hubNative(message){
@@ -943,8 +952,7 @@ async function hubNative(message){
 }
 async function issueHubCode(c){
  if(c.archived)return;
- if(!await chrome.permissions.request({permissions:['nativeMessaging']}))throw Error(t('nativePermissionDenied'));
- const root=await FS.root(),handle=await FS.client(c),parts=await root.resolve(handle),marker=await FS.nativeFolderMarker(root);
+ const {root}=await FS.connectHelper(true),handle=await FS.client(c),parts=await root.resolve(handle),marker=await FS.nativeFolderMarker(root);
  if(!parts||parts.length!==2||parts[1]!==c.folder)throw Error(t('nativeWrongFolder'));
  // Ask the worker to publish from its authoritative state, not a stale UI copy.
  const binding={marker,parts};

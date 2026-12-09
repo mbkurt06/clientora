@@ -36,7 +36,7 @@ jobs:
         run: |
           node scripts/build-firefox.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($test in @('smoke','notifications','datetime','clock','client-colors','document-dashboard','activities','profile-preview')) {
+          foreach ($test in @('smoke','notifications','datetime','clock','client-colors','document-dashboard','activities','profile-preview','helper-connect')) {
             node "tests/$test.cjs"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -50,11 +50,11 @@ jobs:
           Copy-Item Firefox-Erweiterung -Destination dist/Manager -Recurse
           Copy-Item profile-panel -Destination dist/CustomerPanel -Recurse
           Copy-Item README.md dist/README.md
-          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.0-preview.zip
+          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.1-preview.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-0.2.0-preview
-          path: Clientora-Profiles-0.2.0-preview.zip
+          name: Clientora-Profiles-0.2.1-preview
+          path: Clientora-Profiles-0.2.1-preview.zip
           if-no-files-found: error
 
   macos:
@@ -79,14 +79,14 @@ jobs:
           CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -o ../dist/Clientora-Profiles-Setup-macOS-amd64 .
           cd ..
           node scripts/build-firefox.cjs
-          for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview; do node "tests/$test.cjs"; done
+          for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect; do node "tests/$test.cjs"; done
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
           npx --yes web-ext@10.6.0 build --source-dir Firefox-Erweiterung --artifacts-dir dist
           npx --yes web-ext@10.6.0 build --source-dir profile-panel --artifacts-dir dist
-          (cd dist && zip -q ../Clientora-Profiles-macOS-preview.zip *)
+          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.1-preview.zip *)
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-macOS-preview
-          path: Clientora-Profiles-macOS-preview.zip
+          name: Clientora-Profiles-macOS-0.2.1-preview
+          path: Clientora-Profiles-macOS-0.2.1-preview.zip
           if-no-files-found: error

@@ -31,11 +31,46 @@ function ffEncode(v){if(v instanceof FFHandle)return {__clientoraFirefoxHandle:t
 function ffDecode(v){if(v?.__clientoraFirefoxHandle)return new FFHandle(v.root,v.parts,v.kind,v.info);if(v?.root?.__clientoraFirefoxHandle)return {...v,root:ffDecode(v.root)};return v}
 FS.get=async function(key='root'){return ffDecode(await ffGet(key))};
 FS.put=async function(v,key='root'){return ffPut(ffEncode(v),key)};
-FS.choose=async function(){
- if(!await browser.permissions.request({permissions:['nativeMessaging']}))throw Error('Native messaging permission denied');
- const config=await ffFileMessage('fsRoot'),root=new FFHandle(config.root);
- for(const name of ['Kunden','Sicherungen'])await root.getDirectoryHandle(name,{create:true});
- await this.put(root);return root;
+// Permission prompts occur only from explicit user gestures. Existing folder
+// bindings are never silently switched to a different Helper configuration.
+function ffHelperError(code,message=code){const e=Error(message);e.helperCode=code;return e}
+async function ffCheckHelper(ask=false){
+ const permission={permissions:['nativeMessaging']};
+ if(!await browser.permissions.contains(permission)){
+  if(!ask||!await browser.permissions.request(permission))throw ffHelperError('helperPermission');
+ }
+ let ping;
+ try{ping=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'ping'})}
+ catch(e){throw ffHelperError(/no such native application|not found|not installed/i.test(e.message||'')?'helperMissing':'helperConnection',e.message||'Helper connection failed')}
+ if(!ping?.ok)throw ffHelperError('helperConnection',ping?.error||'Helper did not respond');
+ if(!/^0\.2\.\d+$/.test(ping.version||''))throw ffHelperError('isolatedHelperOld');
+ return ping.version;
+}
+async function ffConfiguredRoot(){
+ try{
+  const config=await ffFileMessage('fsRoot');
+  if(typeof config?.root!=='string'||!config.root)throw Error('Invalid configured folder');
+  const root=new FFHandle(config.root);
+  const info=await root.call('fsStat');
+  if(info?.kind!=='directory')throw Error('Configured folder is not a directory');
+  return root;
+ }catch(e){throw ffHelperError('helperFolderError',e.message)}
+}
+FS.connectHelper=async function(ask=false,allowChange=false){
+ const version=await ffCheckHelper(ask);
+ const root=await ffConfiguredRoot(),saved=await this.get();
+ if(saved&&saved.rootPath!==root.rootPath&&!allowChange)throw ffHelperError('helperFolderChanged');
+ if(!saved||saved.rootPath!==root.rootPath){
+  for(const name of ['Kunden','Sicherungen'])await root.getDirectoryHandle(name,{create:true});
+  await this.put(root);
+ }
+ return {root,version};
+};
+FS.choose=async function(){return (await this.connectHelper(true,true)).root};
+FS.root=async function(ask=false){
+ const saved=await this.get();
+ if(saved&&await saved.queryPermission()==='granted')return saved;
+ return (await this.connectHelper(ask,false)).root;
 };
 FS.layoutDir=async function(root,german){return root.getDirectoryHandle(german,{create:true})};
 FS.entries=async function(h){const list=[];for await(const [name,handle] of h.entries()){const f=handle.info;list.push({name,handle,info:handle.kind==='file'?Math.round(f.size/1024)+' KB · '+new Date(f.modified).toLocaleDateString():''})}return list.sort((a,b)=>a.handle.kind===b.handle.kind?a.name.localeCompare(b.name):a.handle.kind==='directory'?-1:1)};

@@ -49,3 +49,6 @@ Close Firefox completely (Cmd+Q) before creating the main profile. Build locally
 
 ## Mozilla signing
 Submit the manager and customer panel separately as unlisted/self-distributed extensions in the AMO Developer Hub, or run web-ext sign with your own local AMO API credentials (never commit them). The CI ZIP files are unsigned. Mozilla alone signs/approves XPIs; local ZIPs are not installable signed extensions.
+
+## Manager 0.2.1
+Automatically bind the configured Helper folder after nativeMessaging permission. Existing folder changes require confirmation. Setup downloads are only suggested when the Helper is missing or incompatible. Existing 0.2.0 Helper and Customer Panel remain compatible and need no reinstall for this manager-only update.
