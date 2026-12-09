@@ -189,6 +189,25 @@ async function dispatch(q){if(q.type==='profilePoll'){await processProfileEdits(
 switch(q.type){case 'resetCustomerData':{if(q.confirmed!==true)throw Error('Permission denied');result=resetCustomerData(s);break}
 case 'create':{const name=(Object.hasOwn(q,'firstName')||Object.hasOwn(q,'lastName'))?[String(q.firstName??'').trim(),String(q.lastName??'').trim()].filter(Boolean).join(' '):String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);applyClientContactPatch(c,q);for(const x of s.defaultFields)appendField(c.fields,x,true);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':if(Object.hasOwn(q.patch,'containerColor')){if(!validClientColor(q.patch.containerColor))throw Error('Invalid item');c.containerColor=q.patch.containerColor;c.color=CLIENT_COLORS[c.containerColor]}applyClientContactPatch(c,q.patch);for(const k of ['street','postalCode','city','country','status','tags','info','favorite','archived','restore'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
+case 'openCustomerProfile':{
+ const m=q.message;if(!c||c.archived||m?.action!=='openProfile'||m.clientId!==c.id||!Array.isArray(m.parts)||m.parts.length!==2||m.parts[1]!==c.folder)throw Error('Client unavailable');
+ const r=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',m);if(!r?.ok)throw Error(r?.error||'Helper unavailable');return r;
+}
+case 'deleteCustomerProfile':{
+ if(!c||q.confirmed!==true||!Array.isArray(q.parts)||q.parts.length!==2||!['Kunden','Musteriler'].includes(q.parts[0])||q.parts[1]!==c.folder)throw Error('Permission denied');
+ const local=await chrome.storage.local.get('clientoraHubBindings'),bindings=local.clientoraHubBindings||{},binding=bindings[c.id];
+ if(binding&&(binding.marker!==q.marker||JSON.stringify(binding.parts)!==JSON.stringify(q.parts)))throw Error('Profile connection unavailable');
+ const r=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'deleteProfile',marker:q.marker,parts:q.parts,clientId:c.id,recursive:true});
+ if(!r?.ok)throw Error(r?.error||'Helper unavailable');
+ // Remove the record only after the native profile deletion succeeds. Preserve
+ // documents on disk, historic backups and the shared website library.
+ for(const site of c.sites||[])collectClientWebsite(s,site);
+ s.clients=s.clients.filter(x=>x.id!==c.id);
+ s.history=s.history.filter(x=>x.cid!==c.id);
+ s.trash=s.trash.filter(x=>x.cid!==c.id&&!(x.kind==='client'&&x.item?.id===c.id));
+ delete bindings[c.id];await chrome.storage.local.set({clientoraHubBindings:bindings});hubPublished.delete(c.id);
+ result=true;break;
+}
 case 'archiveClient':case 'deleteClient':{if(!c.archived){c.archived=true;c.archivedAt=Date.now();log(s,c.id,'Kunde archiviert');}break}
 case 'reactivateClient':{if(c.archived){c.archived=false;c.reactivatedAt=Date.now();if(c.status==='done')c.status='active';log(s,c.id,'Kunde reaktiviert');}break}
 case 'fieldValues':{if(!Array.isArray(q.values))throw Error('Invalid field values');for(const x of q.values){const field=c.fields.find(y=>y.id===x.id);if(!field)throw Error('Field not found');field.value=String(x.value??'').slice(0,20000)}log(s,c.id,'Kundenfelder aktualisiert');break}

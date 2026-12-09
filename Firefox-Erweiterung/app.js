@@ -301,7 +301,7 @@ function customerHeaderMetrics(c,compact=false){
 
 function customerPageHeader(c){
  const tabs=liteSections();
- const actions=[b(t('edit'),()=>editClient(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived)),!c.archived?b(t('hubPairCode'),()=>issueHubCode(c)):null].filter(Boolean);
+ const actions=[b(t('edit'),()=>editClient(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived)),!c.archived?b(t('hubPairCode'),()=>issueHubCode(c)):null,b(t('deleteCustomerProfile'),()=>deleteCustomer(c),'danger')].filter(Boolean);
  return div('customer-page-header',
   div('customer-title-row',
    el('button',{type:'button',class:'customer-back',title:t('clients'),'aria-label':t('clients'),onclick:()=>navigate('clients')},'‹'),
@@ -723,6 +723,18 @@ async function changeArchive(c,archive){
  await mutate(archive?'archiveClient':'reactivateClient',{cid:c.id});
  toast(t(archive?'archivedMessage':'reactivatedMessage'));
 }
+async function deleteCustomer(c){
+ if(!confirm(c.name+' · #'+String(c.number).padStart(6,'0')+'\n\n'+t('deleteCustomerProfileConfirm')))return;
+ try{
+  const {root,version}=await FS.connectHelper(true);
+  if(Number(version.split('.')[2])<4)throw ffHelperError('isolatedHelperOld',t('deleteCustomerHelperRequired'));
+  const handle=await FS.client(c),parts=await root.resolve(handle),marker=await FS.nativeFolderMarker(root);
+  if(!parts||parts.length!==2||parts[1]!==c.folder)throw Error(t('nativeWrongFolder'));
+  await api('deleteCustomerProfile',{cid:c.id,marker,parts,confirmed:true});
+  customerFieldDrafts.delete(c.id);liteBasicDrafts.delete(c.id);
+  navigate('clients');await refresh();toast(t('deleteCustomerProfileDone'));
+ }catch(e){helperErrorDialog(e,()=>deleteCustomer(c),'deleteCustomerProfile')}
+}
 function fieldDraft(c){if(!customerFieldDrafts.has(c.id))customerFieldDrafts.set(c.id,new Map());return customerFieldDrafts.get(c.id)}
 function fieldOptions(c,x){
  const saved=data.defaultFields.some(y=>y.label.trim().normalize('NFKC').toLowerCase()===x.label.trim().normalize('NFKC').toLowerCase());
@@ -977,8 +989,7 @@ async function openIsolatedWorkspace(c,item=null){
    if(Number(version.split('.')[2])>=1)message.token=binding.token;
   }
   if(new TextEncoder().encode(JSON.stringify(message)).length>65536)throw Error(t('isolatedTooManySites'));
-  const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',message);
-  if(!result?.ok)throw Error(result?.error||t('isolatedHelperOld'));
+  const result=await api('openCustomerProfile',{cid:c.id,message});
   toast(t(result.connected?'hubFocusRequested':'isolatedLaunched'));
  }catch(e){
   helperErrorDialog(e,()=>openIsolatedWorkspace(c,item));

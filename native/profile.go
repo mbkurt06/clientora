@@ -71,7 +71,10 @@ func openProfile(c config,q request)error{
  cmd:=exec.Command(exe,args...);cmd.Stdin=nil;cmd.Stdout=nil;cmd.Stderr=nil
  ticket,err:=prepareLaunchTicket(c,q);if err!=nil{return err}
  cmd.Env=profileLaunchEnv(os.Environ(),ticket.Nonce)
- if e=cmd.Start();e!=nil{return e}
+ // Refuse deletion while a new Firefox process is still acquiring its lock.
+ h,e:=checkedHub(c,q);if e!=nil{return e}
+ if e=privateWrite(filepath.Join(h,"launch-started"),[]byte("starting"));e!=nil{return e}
+ if e=cmd.Start();e!=nil{_ = os.Remove(filepath.Join(h,"launch-started"));return e}
  if ticket.Nonce!=""{ticket.PID=cmd.Process.Pid;_ = saveLaunchTicket(ticket)}
  return cmd.Process.Release()
 }
