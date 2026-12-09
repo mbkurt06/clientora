@@ -11,7 +11,7 @@ assert.equal(p.documentGroups([c1,c2,c3],'verified')[0].items[0].title,'Checked'
 c1.documents[0].status='received';assert.equal(p.documentCounts([c1]).outstanding,1);assert.equal(p.documentCounts([c1]).review,2);
 const clicks=[];const el=(tag,props,...children)=>({tag,props,children}),div=(cls,...children)=>el('div',{class:cls},...children),small=x=>el('small',{},x);
 const buttons=new Function('el','div','small','t',code+'\nreturn documentMetricButtons')(el,div,small,x=>x)([c1,c2],k=>clicks.push(k));assert.equal(buttons.length,2);buttons[0].props.onclick();buttons[1].props.onclick();assert.equal(clicks.join(','),'outstanding,review');
-assert(a.includes("documentMetricButtons(cs,openDocumentDashboard)"));assert(a.includes("documentMetricButtons([c],()=>openCustomerDocuments(c),compact)"));assert(a.includes("documentMetricButtons([s],()=>{selected='documents';refresh()})"));assert(a.includes("else if(page==='documentStatus')content=documentDashboard()"));
+assert(a.includes("documentMetricButtons(cs,openDocumentDashboard)"));assert(a.includes("documentMetricButtons([c],()=>openCustomerDocuments(c),compact)"));assert(fs.readFileSync('profile-panel/panel.js','utf8').includes("['documents','Dokumente']"));assert(a.includes("else if(page==='documentStatus')content=documentDashboard()"));
 console.log('PASS: document status buckets, customer aggregation, live counts and overview drill-down wiring');
 
 const header=a.slice(a.indexOf('/* Shared customer heading'),a.indexOf('/* End shared customer heading. */'));

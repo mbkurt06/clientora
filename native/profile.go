@@ -2,7 +2,6 @@ package main
 
 import (
  "errors"
- "encoding/json"
  "net/url"
  "os"
  "os/exec"
@@ -40,23 +39,13 @@ func profileURLs(values []string)([]string,error){
  return out,nil
 }
 
-func chromeExecutable()(string,error){
- var paths []string
- switch runtime.GOOS{
- case "darwin":
-  home,_:=os.UserHomeDir()
-  paths=[]string{"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",filepath.Join(home,"Applications","Google Chrome.app","Contents","MacOS","Google Chrome")}
- case "windows":
-  for _,key:=range []string{"ProgramFiles","ProgramFiles(x86)","LOCALAPPDATA"}{if p:=os.Getenv(key);p!=""{paths=append(paths,filepath.Join(p,"Google","Chrome","Application","chrome.exe"))}}
- case "linux":
-  for _,name:=range []string{"google-chrome","google-chrome-stable"}{if p,e:=exec.LookPath(name);e==nil{paths=append(paths,p)}}
- }
- for _,p:=range paths{if info,e:=os.Stat(p);e==nil&&info.Mode().IsRegular(){return p,nil}}
- return "",errors.New("Google Chrome wurde nicht gefunden")
-}
-
 func firefoxExecutable()(string,error){
- if runtime.GOOS!="windows"{return "",errors.New("Clientora Profiles unterstützt nur Windows")}
+ if runtime.GOOS=="darwin"{
+  home,e:=os.UserHomeDir();if e!=nil{return "",e}
+  for _,base:=range []string{"/Applications",filepath.Join(home,"Applications")}{p:=filepath.Join(base,"Firefox.app","Contents","MacOS","firefox");if st,e:=os.Stat(p);e==nil&&st.Mode().IsRegular(){return p,nil}}
+  return "",errors.New("Mozilla Firefox wurde nicht gefunden")
+ }
+ if runtime.GOOS!="windows"{return "",errors.New("Clientora Profiles unterstützt Windows und macOS")}
  for _,key:=range []string{"ProgramFiles","ProgramFiles(x86)","LOCALAPPDATA"}{if base:=os.Getenv(key);base!=""{for _,p:=range []string{filepath.Join(base,"Mozilla Firefox","firefox.exe"),filepath.Join(base,"Programs","Mozilla Firefox","firefox.exe")}{if st,e:=os.Stat(p);e==nil&&st.Mode().IsRegular(){return p,nil}}}}
  return "",errors.New("Mozilla Firefox wurde nicht gefunden")
 }
@@ -78,11 +67,4 @@ func openProfile(c config,q request)error{
  // Firefox owns the profile lock. Never delete or bypass it.
  cmd:=exec.Command(exe,args...);cmd.Stdin=nil;cmd.Stdout=nil;cmd.Stderr=nil
  if e=cmd.Start();e!=nil{return e};return cmd.Process.Release()
-}
-func registerProfileHost(dir,origin,helper string)error{
- if !strings.HasPrefix(origin,"chrome-extension://")||!idRE.MatchString(strings.TrimSuffix(strings.TrimPrefix(origin,"chrome-extension://"),"/"))||!filepath.IsAbs(helper){return errors.New("Ungültiger Helper")}
- md:=filepath.Join(dir,"NativeMessagingHosts");if e:=os.Mkdir(md,0700);e!=nil&&!os.IsExist(e){return e}
- info,e:=os.Lstat(md);if e!=nil||!info.IsDir()||info.Mode()&os.ModeSymlink!=0{return errors.New("Ungültiger Manifest-Ordner")}
- raw,e:=json.Marshal(map[string]any{"name":hostName,"description":"Clientora local customer bridge","path":helper,"type":"stdio","allowed_origins":[]string{origin}});if e!=nil{return e}
- return privateWrite(filepath.Join(md,hostName+".json"),raw)
 }

@@ -41,10 +41,10 @@ func setupFirefox()error{
  root,e=filepath.EvalSymlinks(root);if e!=nil{return e}
  for _,n:=range []string{"Kunden","Sicherungen"}{if e=os.MkdirAll(filepath.Join(root,n),0700);e!=nil{return e}}
  if e=installHelper(config{Root:root,Origin:firefoxID});e!=nil{return e}
- if confirmStep("Clientora Main","Clientora-Main-Profil und Desktop-Verknüpfung erstellen? Firefox muss dafür vollständig geschlossen sein. Bestehende Profile werden nicht geändert.") {
+ if confirmStep("Clientora Main","Clientora-Main-Profil erstellen? Firefox muss dafür vollständig geschlossen sein. Bestehende Profile werden nicht geändert.") {
   if e=setupMainProfile();e!=nil{alert("Clientora Main",e.Error())}
  }
- if confirmStep("Clientora Kundenpanel","Nur für ein separates Windows-Arbeitskonto: Das signierte Kundenpanel automatisch in ALLEN Firefox-Profilen dieses Kontos installieren (auch vorhandene). Die Erweiterung kann deaktiviert werden. Keine automatische Kopplung. Persönliche Konten: Abbrechen.") {
+ if confirmStep("Clientora Kundenpanel","Das signierte Kundenpanel automatisch in ALLEN Firefox-Profilen dieses Kontos installieren (auch vorhandene)? Die Erweiterung kann deaktiviert werden. Kundenverbindung nur mit gültigem Verbindungscode. Auf macOS muss das Konfigurationsprofil bestätigt werden.") {
   if e=setupViewerPolicy();e!=nil{alert("Clientora Kundenpanel",e.Error())}
  }
  alert("Clientora – Firefox","Profil-Helfer verbunden. Clientora Profiles nur im Hauptprofil installieren. In about:profiles das Clientora-Main-Profil als Standard festlegen. Vorhandene Installationen bleiben unverändert.")

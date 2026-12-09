@@ -1,6 +1,6 @@
 package main
-import("os";"os/exec";"path/filepath";"strings")
-func appDir()string{h,_:=os.UserHomeDir();return filepath.Join(h,"Library","Application Support","Clientora","Native")}
+import("os";"os/exec";"path/filepath";"strings";"syscall")
+func appDir()string{h,_:=os.UserHomeDir();return filepath.Join(h,"Library","Application Support","ClientoraProfiles","Native")}
 func manifestDir()string{h,_:=os.UserHomeDir();return filepath.Join(h,"Library","Application Support","Google","Chrome","NativeMessagingHosts")}
 func helperName()string{return "clientora-helper"}
 func replaceExecutable(src,dst string)error{return os.Rename(src,dst)}
@@ -19,3 +19,14 @@ func alert(title,msg string){_,_=script("on run argv\ndisplay dialog (item 2 of 
 
 func firefoxManifestDir()string{h,_:=os.UserHomeDir();return filepath.Join(h,"Library","Application Support","Mozilla","NativeMessagingHosts")}
 func registerFirefoxManifest(string)error{return nil}
+
+func registerViewerManifest(string)error{return nil}
+// Inspect the kernel advisory lock without acquiring, modifying or deleting it.
+// Firefox still owns final lock validation when it launches.
+func profileLockActive(dir string)bool{
+ path:=filepath.Join(dir,".parentlock")
+ f,e:=os.Open(path);if os.IsNotExist(e){return false};if e!=nil{return true};defer f.Close()
+ lock:=syscall.Flock_t{Type:syscall.F_WRLCK,Whence:0,Start:0,Len:0}
+ if e=syscall.FcntlFlock(f.Fd(),syscall.F_GETLK,&lock);e!=nil{return true}
+ return lock.Type!=syscall.F_UNLCK
+}

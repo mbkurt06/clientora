@@ -1,4 +1,4 @@
-# Clientora Profiles 0.2.0 – development preview (Windows x64)
+# Clientora Profiles 0.2.0 – development preview (Windows x64 and macOS)
 
 Separate experimental branch. The existing submitted Container edition v0.1.106, its extension ID, native helper, and data are unchanged. Do NOT submit or use the preview with real customer data until runtime/security validation succeeds.
 
@@ -9,7 +9,7 @@ Separate experimental branch. The existing submitted Container edition v0.1.106,
 - Existing unencrypted local backups are disabled by default; enabling requires acknowledging the risk. Old backups may contain vault keys.
 
 ## Firefox-only packages
-Load `Firefox-Erweiterung/manifest.json` for the manager and `profile-panel/manifest.json` for the customer panel. Both are Firefox-only. The root directory is source code, not an installable extension; the old Chrome entry manifest and legacy release workflow have been removed from this branch. Existing main/Container releases are unchanged. The committed manager package is ready for temporary loading; rebuild after editing sources. macOS can test the UI only; the native profile helper is currently Windows-only.
+Load `Firefox-Erweiterung/manifest.json` for the manager and `profile-panel/manifest.json` for the customer panel. Both are Firefox-only. The root directory is source code, not an installable extension; the old Chrome entry manifest and legacy release workflow have been removed from this branch. Existing main/Container releases are unchanged. The committed manager package is ready for temporary loading; rebuild after editing sources. macOS ARM64 and Intel helper sources are included; automated and real-device validation are required.
 
 ## Lite cleanup
 Calendar, reminders, template asset copying and the old Chrome sidebar/injection and companion code are retired. Existing historical record fields and files are preserved, and the old notification shutdown safeguard remains for migration. The Firefox API alias and date/time picker remain; they are not Chrome support or a calendar module.
@@ -43,3 +43,9 @@ Contact fields can be edited in the customer panel; the management profile appli
 
 ## Setup assistance and optional enterprise installation
 The Windows setup offers to create Clientora-Main via Firefox -CreateProfile (Firefox must be closed), register an explicit desktop shortcut and open about:profiles. Select 'Set as default profile' once in Firefox; the helper does not rewrite Firefox profile registry files. The ordinary Firefox icon uses this default only after the user selects it. On a dedicated Windows work account only, setup offers optional automatic installation of the separately Mozilla-signed customer panel via the official ExtensionSettings normal_installed policy (HKCU). It affects all Firefox profiles for that account, does not install the manager globally, refuses existing ExtensionSettings rather than overwriting them, and keeps browser signature checks. Choose an actual signed XPI; no signed profile packages exist yet. Pairing is still explicit. After restart check about:policies and installed add-ons. If opting out, have the Windows administrator remove only the Clientora-owned ExtensionSettings value after checking it contains no other policy. Do not enable on a personal/mixed account.
+
+## macOS preview
+Close Firefox completely (Cmd+Q) before creating the main profile. Build locally in the repository: `cd native && go test ./... && go build -o ../Clientora-Profiles-Setup-macOS .`. Run the resulting executable as the normal user. The helper is installed separately under ~/Library/Application Support/ClientoraProfiles/Native and registers the two Firefox native hosts in ~/Library/Application Support/Mozilla/NativeMessagingHosts. Existing Container helper is not replaced. For the main profile choose its default in about:profiles. With a Mozilla-signed customer panel XPI, the setup generates a user-scope .mobileconfig; install it explicitly in macOS System Settings, then restart Firefox and check about:policies. No Firefox.app modification, no signature bypass, no central manager auto-install. Remove only the Clientora configuration profile to undo the policy; existing enterprise policies require administrator review. Automatic profile identity attestation is not implemented: pair explicitly with a customer code. Test with fictional records only.
+
+## Mozilla signing
+Submit the manager and customer panel separately as unlisted/self-distributed extensions in the AMO Developer Hub, or run web-ext sign with your own local AMO API credentials (never commit them). The CI ZIP files are unsigned. Mozilla alone signs/approves XPIs; local ZIPs are not installable signed extensions.
