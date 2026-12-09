@@ -11,6 +11,9 @@ Separate experimental branch. The existing submitted Container edition v0.1.106,
 ## Firefox-only packages
 Load `Firefox-Erweiterung/manifest.json` for the manager and `profile-panel/manifest.json` for the customer panel. Both are Firefox-only. The root directory is source code, not an installable extension; the old Chrome entry manifest and legacy release workflow have been removed from this branch. Existing main/Container releases are unchanged. The committed manager package is ready for temporary loading; rebuild after editing sources. macOS can test the UI only; the native profile helper is currently Windows-only.
 
+## Lite cleanup
+Calendar, reminders, template asset copying and the old Chrome sidebar/injection and companion code are retired. Existing historical record fields and files are preserved, and the old notification shutdown safeguard remains for migration. The Firefox API alias and date/time picker remain; they are not Chrome support or a calendar module.
+
 ## Build
 Use Windows x64, Go 1.23.12, Node.js 22.x (npm included), Firefox Desktop 140+. Install Go from https://go.dev/dl/ and Node from https://nodejs.org/en/download.
 ```powershell

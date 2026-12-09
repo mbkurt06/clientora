@@ -1,4 +1,4 @@
-const FS={async db(){return new Promise((res,rej)=>{const r=indexedDB.open('clientora-handles',1);r.onupgradeneeded=()=>r.result.createObjectStore('handles');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},async get(key='root'){const db=await this.db();return new Promise((res,rej)=>{const t=db.transaction('handles'),r=t.objectStore('handles').get(key);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);t.oncomplete=()=>db.close()})},async put(h,key='root'){const db=await this.db();return new Promise((res,rej)=>{const t=db.transaction('handles','readwrite');t.objectStore('handles').put(h,key);t.oncomplete=()=>{db.close();res()};t.onerror=()=>rej(t.error)})},async choose(){const parent=await showDirectoryPicker({mode:'readwrite'});const root=parent.name==='Clientora'?parent:await parent.getDirectoryHandle('Clientora',{create:true});await this.layoutDir(root,'Kunden','Musteriler');await this.layoutDir(root,'Sicherungen','Yedekler');await this.layoutDir(root,'Vorlagen','Sablonlar');await this.put(root);return root},async root(ask=false){const h=await this.get();if(!h)throw Error('Select Clientora folder in Settings');if(await h.queryPermission({mode:'readwrite'})!=='granted'&&(!ask||await h.requestPermission({mode:'readwrite'})!=='granted'))throw Error('Folder permission required');return h},async client(c,ask=false){const root=await this.root(ask),parent=await this.layoutDir(root,'Kunden','Musteriler');const h=await parent.getDirectoryHandle(c.folder,{create:true});for(const n of ['Dokumente',...(c.folders||[])]){if(validName(n))await h.getDirectoryHandle(n,{create:true})}await this.copyTemplateAssets(c,h);return h},async path(c,parts,ask=false){let h=await this.client(c,ask);for(const p of parts)h=await h.getDirectoryHandle(p);return h},async entries(h){const list=[];for await(const [name,handle] of h.entries()){let info='';if(handle.kind==='file'){const f=await handle.getFile();info=Math.round(f.size/1024)+' KB · '+new Date(f.lastModified).toLocaleDateString()}list.push({name,handle,info})}return list.sort((a,b)=>a.handle.kind===b.handle.kind?a.name.localeCompare(b.name):a.handle.kind==='directory'?-1:1)},async write(h,file,name=file.name){if(!validName(name))throw Error('Invalid file name');const job=async()=>{let target=name,i=1;const names=new Set();for await(const [existing] of h.entries())names.add(existing.toLowerCase());while(names.has(target.toLowerCase())){const dot=name.lastIndexOf('.');target=dot>0?name.slice(0,dot)+' ('+i+++')'+name.slice(dot):name+' ('+i+++')'}if(!validName(target))throw Error('Invalid file name');const f=await h.getFileHandle(target,{create:true}),w=await f.createWritable();try{await w.write(file);await w.close()}catch(e){try{await w.abort()}catch{}throw e}return target};return typeof navigator!=='undefined'&&navigator.locks?navigator.locks.request('clientora-file-write',job):job()},async copy(source,target,name){if(source.kind==='file')return this.write(target,await source.getFile(),name||source.name);const n=name||source.name;if(!validName(n))throw Error('Invalid name');for await(const [existing] of target.entries())if(existing===n)throw Error('Destination exists');const d=await target.getDirectoryHandle(n,{create:true});for await(const [,h] of source.entries())await this.copy(h,d);return n}};
+const FS={async db(){return new Promise((res,rej)=>{const r=indexedDB.open('clientora-handles',1);r.onupgradeneeded=()=>r.result.createObjectStore('handles');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},async get(key='root'){const db=await this.db();return new Promise((res,rej)=>{const t=db.transaction('handles'),r=t.objectStore('handles').get(key);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);t.oncomplete=()=>db.close()})},async put(h,key='root'){const db=await this.db();return new Promise((res,rej)=>{const t=db.transaction('handles','readwrite');t.objectStore('handles').put(h,key);t.oncomplete=()=>{db.close();res()};t.onerror=()=>rej(t.error)})},async choose(){const parent=await showDirectoryPicker({mode:'readwrite'});const root=parent.name==='Clientora'?parent:await parent.getDirectoryHandle('Clientora',{create:true});await this.layoutDir(root,'Kunden','Musteriler');await this.layoutDir(root,'Sicherungen','Yedekler');await this.put(root);return root},async root(ask=false){const h=await this.get();if(!h)throw Error('Select Clientora folder in Settings');if(await h.queryPermission({mode:'readwrite'})!=='granted'&&(!ask||await h.requestPermission({mode:'readwrite'})!=='granted'))throw Error('Folder permission required');return h},async client(c,ask=false){const root=await this.root(ask),parent=await this.layoutDir(root,'Kunden','Musteriler');const h=await parent.getDirectoryHandle(c.folder,{create:true});for(const n of ['Dokumente',...(c.folders||[])]){if(validName(n))await h.getDirectoryHandle(n,{create:true})}return h},async path(c,parts,ask=false){let h=await this.client(c,ask);for(const p of parts)h=await h.getDirectoryHandle(p);return h},async entries(h){const list=[];for await(const [name,handle] of h.entries()){let info='';if(handle.kind==='file'){const f=await handle.getFile();info=Math.round(f.size/1024)+' KB · '+new Date(f.lastModified).toLocaleDateString()}list.push({name,handle,info})}return list.sort((a,b)=>a.handle.kind===b.handle.kind?a.name.localeCompare(b.name):a.handle.kind==='directory'?-1:1)},async write(h,file,name=file.name){if(!validName(name))throw Error('Invalid file name');const job=async()=>{let target=name,i=1;const names=new Set();for await(const [existing] of h.entries())names.add(existing.toLowerCase());while(names.has(target.toLowerCase())){const dot=name.lastIndexOf('.');target=dot>0?name.slice(0,dot)+' ('+i+++')'+name.slice(dot):name+' ('+i+++')'}if(!validName(target))throw Error('Invalid file name');const f=await h.getFileHandle(target,{create:true}),w=await f.createWritable();try{await w.write(file);await w.close()}catch(e){try{await w.abort()}catch{}throw e}return target};return typeof navigator!=='undefined'&&navigator.locks?navigator.locks.request('clientora-file-write',job):job()},async copy(source,target,name){if(source.kind==='file')return this.write(target,await source.getFile(),name||source.name);const n=name||source.name;if(!validName(n))throw Error('Invalid name');for await(const [existing] of target.entries())if(existing===n)throw Error('Destination exists');const d=await target.getDirectoryHandle(n,{create:true});for await(const [,h] of source.entries())await this.copy(h,d);return n}};
 function validName(s){return typeof s==='string'&&s.trim()===s&&s.length>0&&s.length<180&&!/[\\/:*?"<>|\x00-\x1f]/.test(s)&&!['.','..'].includes(s)&&!/[. ]$/.test(s)&&!/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(s)}
 
 
@@ -27,18 +27,6 @@ FS.autoBackup=async function(force=false){
  };
  return typeof navigator!=='undefined'&&navigator.locks?navigator.locks.request('clientora-auto-backup',job):job();
 };
-
-FS.templateDir=async function(tid,create=false){if(!/^[a-zA-Z0-9_-]+$/.test(tid))throw Error('Invalid template ID');const root=await this.root(),base=await this.layoutDir(root,'Vorlagen','Sablonlar');return base.getDirectoryHandle(tid,{create})};
-FS.copyTemplateAssets=async function(c,h){for(const asset of c.templateAssets||[]){
- if(!validName(asset.name)||! /^[a-zA-Z0-9_-]+$/.test(asset.templateId))continue;
- const key='template-copy:'+c.id+':'+asset.templateId+':'+asset.name,old=await this.get(key);
- if(old&&await old.isSameEntry(h).catch(()=>false))continue;
- try{const src=await this.templateDir(asset.templateId),file=await(await src.getFileHandle(asset.name)).getFile();const dest=await(await(await h.getDirectoryHandle('Dokumente',{create:true})).getDirectoryHandle('Vorlagen',{create:true})).getDirectoryHandle(asset.templateId,{create:true});
- let exists=false;try{await dest.getFileHandle(asset.name);exists=true}catch(e){if(e.name!=='NotFoundError')throw e}
- if(!exists){const target=await dest.getFileHandle(asset.name,{create:true}),w=await target.createWritable();await w.write(file);await w.close()}
- await this.put(h,key);
- }catch(e){if(e.name==='NotFoundError'){console.warn('Missing template file:',asset.name);continue}throw e}
-}};
 
 FS.nativeFolderMarker=async function(root){
  const name='.clientora-filemanager-id';
@@ -109,7 +97,7 @@ function reportSiteURL(raw){try{const u=new URL(raw);if(!['http:','https:'].incl
 function customerReportRows(c,s,files=[]){
  const lines=[],heading=text=>lines.push({kind:'heading',text}),body=text=>lines.push({kind:'body',text:String(text??'')}),sub=text=>lines.push({kind:'sub',text:String(text??'')});
  const value=(label,x)=>body(label+': '+(x===undefined||x===null||x===''?'—':String(x))),list=(xs,fn)=>{if(!xs?.length)body('Keine Einträge.');else xs.forEach(fn)};
- const tasks=c.tasks||[],docs=c.documents||[],reminders=c.reminders||[],events=c.events||[];
+ const tasks=c.tasks||[],docs=c.documents||[];
  heading('1. Kundenübersicht');value('Name',c.name);value('Kundennummer',String(c.number??'').padStart(6,'0'));if(c.archived)value('Status','Archiviert');value('Kunde seit',reportDate(c.created));value('E-Mail',c.email);value('Telefon',c.phone);value('Anschrift',[c.street,[c.postalCode,c.city].filter(Boolean).join(' '),c.country].filter(Boolean).join(', '));value('Stichwörter',c.tags);value('Allgemeine Informationen',c.info);
  for(const x of c.fields||[])value(reportLabel(x.label),x.value);
  heading('2. Bearbeitungsstand und nächste Schritte');
@@ -122,26 +110,20 @@ function customerReportRows(c,s,files=[]){
  list(docs,x=>{sub(x.title);value('Status',reportLabel(x.status));if(x.description)value('Hinweise',x.description)});
  heading('5. Notizen');
  list(c.notes||[],x=>{sub(x.title);value('Erstellt',reportDate(x.created));body(x.description||'—')});
- heading('6. Termine');
- list([...events].sort((a,b)=>(a.due||0)-(b.due||0)),x=>{sub(x.title);value('Datum und Uhrzeit',reportDate(x.due));if(x.googleDuration)value('Dauer (Minuten)',x.googleDuration);if(x.description)value('Beschreibung',x.description)});
- heading('Aktivitäten & Nachweise');
+ heading('6. Aktivitäten & Nachweise');
  list((c.activities||[]).filter(r=>!r.archived).sort((a,b)=>b.at-a.at),r=>{sub(r.title);value('Typ',r.schema?.label);value('Datum und Uhrzeit',r.dateOnly||reportDate(r.at));if(r.sourceUrl)value('Quelladresse',r.sourceUrl);for(const field of r.schema?.fields||[])value(field.label,Array.isArray(r.values?.[field.id])?r.values[field.id].join(', '):typeof r.values?.[field.id]==='boolean'?(r.values[field.id]?'Ja':'Nein'):r.values?.[field.id]);if(r.notes)value('Notizen',r.notes);value('Nachweise',(r.attachments||[]).join(', '))});
- heading('7. Erinnerungen');
- list(reminders,x=>{sub(x.title);value('Status',x.done?'Erledigt':'Offen');value('Fällig',reportDate(x.due));value('Vorlauf (Minuten)',x.before||0);value('Wiederholung',reportLabel(x.repeat||'none'));if(x.description)value('Beschreibung',x.description)});
- heading('8. Gespeicherte Webseiten');
+ heading('7. Gespeicherte Webseiten');
  list(c.sites||[],x=>{sub(x.title);body(reportSiteURL(x.url));if(x.description)value('Notiz',x.description)});
- heading('9. Dokumente und Ordner');
+ heading('8. Dokumente und Ordner');
  body('Die Originaldateien liegen weiterhin im Kundenordner. Dieser Bericht enthält keine Kopie der Originaldokumente.');
  list(files,x=>body('• '+x));
- const templates=(c.templateIds||[]).map(id=>(s.templates||[]).find(t=>t.id===id)?.name).filter(Boolean);
- if(templates.length)value('Angewendete Vorlagen',templates.join(', '));
- heading('10. Bearbeitungsverlauf');
+ heading('9. Bearbeitungsverlauf');
  body('Gespeicherte Clientora-Protokolle, neueste zuerst. Ältere Einträge können durch die Protokollbegrenzung fehlen.');
  list((s.history||[]).filter(x=>x.cid===c.id).sort((a,b)=>b.at-a.at),x=>body(reportDate(x.at)+' – '+x.text));
- const deleted=(s.trash||[]).filter(x=>x.cid===c.id&&['tasks','notes','events','reminders','sites','documents'].includes(x.kind));
- if(deleted.length){heading('11. Entfernte Einträge (Papierkorb)');list(deleted,x=>body(reportDate(x.at)+' – '+(x.item?.title||'—')+' ('+({tasks:'Aufgabe',notes:'Notiz',events:'Termin',reminders:'Erinnerung',sites:'Webseite',documents:'Unterlage'}[x.kind])+')'))}
+ const deleted=(s.trash||[]).filter(x=>x.cid===c.id&&['tasks','notes','sites','documents'].includes(x.kind));
+ if(deleted.length){heading('10. Entfernte Einträge (Papierkorb)');list(deleted,x=>body(reportDate(x.at)+' – '+(x.item?.title||'—')+' ('+({tasks:'Aufgabe',notes:'Notiz',sites:'Webseite',documents:'Unterlage'}[x.kind])+')'))}
  heading('Sicherheit und Wiederherstellung');
- body('Zugangsdaten und Passwörter aus dem verschlüsselten Tresor werden nicht exportiert. Webseiten-Adressen enthalten keine URL-Parameter oder Fragmente. Der Word-Bericht ist lesbar und bearbeitbar, aber nicht verschlüsselt und kein vollständiger Clientora-Datenimport. Vertraulich aufbewahren. Für eine technische Wiederherstellung zusätzlich die verschlüsselte Clientora-Sicherung verwenden.');
+ body('Zugangsdaten und Passwörter aus dem verschlüsselten Tresor werden nicht exportiert. Webseiten-Adressen enthalten keine URL-Parameter oder Fragmente. Der Word-Bericht ist lesbar und bearbeitbar, aber nicht verschlüsselt und kein vollständiger Clientora-Datenimport. Vertraulich aufbewahren. Für eine technische Wiederherstellung zusätzlich eine gesondert geschützte Clientora-Sicherung verwenden.');
  return lines;
 }
 function customerReportDOCX(c,rows,generated=Date.now()){

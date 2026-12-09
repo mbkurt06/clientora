@@ -44,13 +44,13 @@ function clockRepeat(value,repeat){
 const $=s=>document.querySelector(s), app=$('#app'), dialog=$('#dialog'), isPanel=location.pathname.endsWith('panel.html');if(isPanel)document.body.classList.add('panel');let folderState='loading', backupStatus={enabled:false,last:0,error:''}, backupTimer;let data, cid=null, page='dashboard', section='general', query='', filter='all', path=[], wid, fileGeneration=0;
 const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='class')n.className=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(k==='checked'||k==='disabled'||k==='value')n[k]=v;else n.setAttribute(k,v)}for(const x of children.flat(Infinity)){if(x!==null&&x!==undefined)n.append(x instanceof Node?x:document.createTextNode(String(x)))}return n};
 const div=(cls,...x)=>el('div',{class:cls},...x), row=(...x)=>div('row',...x), card=(...x)=>div('card',...x), sp=()=>div('spacer'), small=x=>el('small',{},x), h=(x,tag='h2')=>el(tag,{},x), b=(label,fn,cls='')=>el('button',{type:'button',class:cls,onclick:()=>{try{Promise.resolve(fn()).catch(err)}catch(e){err(e)}}},label), pill=x=>el('span',{class:'pill'},t(x)), empty=()=>small(t('empty'));
-let toastTimer;function toast(s){const n=$('#toast');n.textContent=localError(s);n.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.style.display='none',4500)}function err(e){console.error(e);if(e?.name!=='AbortError')toast(/^(google|siteGroup|siteLibrary|vaultChanged|credentialEditConflict|templateSelectRequired|reminderPermissionDenied|isolatedHelperRequired|notificationSyncFailed|notificationEnableFailed|notificationScheduleTooLarge|notificationHelperUnavailable)/.test(e.message||'')?t(e.message):localError(e.message||String(e)))}
+let toastTimer;function toast(s){const n=$('#toast');n.textContent=localError(s);n.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.style.display='none',4500)}function err(e){console.error(e);if(e?.name!=='AbortError')toast(/^(siteGroup|siteLibrary|vaultChanged|credentialEditConflict|isolatedHelperRequired)/.test(e.message||'')?t(e.message):localError(e.message||String(e)))}
 async function api(type,extra={}){const r=await chrome.runtime.sendMessage({type,...extra});if(!r?.ok)throw Error(r?.error||'Extension service unavailable');return r.value}async function mutate(type,extra){const r=await api(type,extra);await refresh();return r}const current=()=>data?.clients.find(c=>c.id===cid);const active=()=>data.clients.filter(c=>!c.archived);const openItems=(c,k)=>c[k].filter(x=>k==='tasks'?x.status!=='done':!x.done);const stamp=x=>x?clockFormat(x,lang,{year:'numeric',month:'numeric',day:'numeric'}):'—';
 let taskFocus=null,taskFocusPending=false;const completedTaskGroups=new Set();
 function taskRouteHash(cid,taskId){return '#task:'+encodeURIComponent(cid)+':'+encodeURIComponent(taskId)}
 function parseTaskRoute(hash){const m=/^task:([^:]+):([^:]+)$/.exec(hash.replace(/^#/,''));if(!m)return null;try{return {cid:decodeURIComponent(m[1]),taskId:decodeURIComponent(m[2])}}catch{return null}}
 function openCustomerTask(c,x){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+taskRouteHash(c.id,x.id)})}
-function dashboardRoute(){taskFocus=parseTaskRoute(location.hash);taskFocusPending=!!taskFocus;if(taskFocus){section='tasks';filter='all';path=[];return taskFocus.cid}const hash=decodeURIComponent(location.hash.slice(1));section=hash.startsWith('reminder:')?'reminders':'general';return (section==='reminders'?hash.slice(9):hash)||null}
+function dashboardRoute(){taskFocus=parseTaskRoute(location.hash);taskFocusPending=!!taskFocus;if(taskFocus){section='tasks';filter='all';path=[];return taskFocus.cid}const hash=decodeURIComponent(location.hash.slice(1));section='general';return hash||null}
 function navigate(p){taskFocus=null;taskFocusPending=false;page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id){taskFocus=null;taskFocusPending=false;cid=id;section='customerInfo';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
 let refreshGeneration=0;
 async function refresh(){const generation=++refreshGeneration,next=await api('get');if(!next.vault)next.vault=await api('vaultLocal');if(generation!==refreshGeneration)return;await Vault.sync(next.vault);if(generation!==refreshGeneration)return;data=next;setLang(data.settings.lang);setClientClock(data.settings.clockMode);document.documentElement.dataset.theme=data.settings.theme==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):data.settings.theme;render()}
@@ -128,14 +128,14 @@ function clientColorField(c){
  return el('label',{},t('color'),div('client-color-select',swatch,select))
 }
 function editClient(c){form(t('edit'),[field('firstName','text',c.firstName),field('lastName','text',c.lastName),contactFormFields('email','email',c.emails||[]),contactFormFields('phone','tel',c.phones||[]),field('street','text',c.street||''),field('postalCode','text',c.postalCode||''),field('city','text',c.city||''),field('country','text',c.country||''),field('tags','text',c.tags),field('custom','textarea',c.info),clientColorField(c)],v=>mutate('edit',{cid:c.id,patch:{...readContactForm(v),info:v.custom}}))}
-function browserBrand(){return globalThis.CLIENTORA_FIREFOX?'Clientora':'Clientora Chrome'}
+function browserBrand(){return 'Clientora Profiles'}
 async function ffLaunch(c,itemId=null){
  if(!c||c.archived)throw Error('Client archived');
  const item=itemId===null?null:(c.sites||[]).find(x=>x.id===itemId);
  if(itemId!==null&&!item)throw Error('Site unavailable');
  return openIsolatedWorkspace(c,item);
 }
-async function workspace(c){if(globalThis.CLIENTORA_FIREFOX)return ffLaunch(c);return openIsolatedWorkspace(c)}
+async function workspace(c){return ffLaunch(c)}
 function siteStartupField(value=true){return el('label',{class:'site-startup-choice'},el('input',{type:'checkbox',name:'openOnStartup',value:'yes',checked:value!==false}),el('span',{},t('siteOpenOnStartup')))}
 let siteMoveBusy=false;
 let siteDrag=null;
@@ -149,7 +149,7 @@ function compactSitesView(c){
  const items=c.sites||[];
  const list=div('compact-sites-list',div('compact-sites-row compact-sites-header',el('span',{}),el('span',{}),el('span',{}),el('span',{class:'compact-sites-start-label'},t('siteOpenOnStartup')),el('span',{})));
  for(const [index,x] of items.entries()){
-  const open=()=>isPanel?openPanelSite(c,x):globalThis.CLIENTORA_FIREFOX?ffLaunch(c,x.id):openIsolatedWorkspace(c,x);
+  const open=()=>isPanel?openPanelSite(c,x):ffLaunch(c,x.id);
   const actions=[b(t('librarySave'),()=>siteLibrarySaveForm(x)),b(t('open'),open),b(t('edit'),()=>taskForm(c,'sites',x)),...(!c.archived?[...(index>0?[b(t('siteMoveUp'),()=>saveSiteOrder(c,x.id,{direction:-1}))]:[]),...(index<items.length-1?[b(t('siteMoveDown'),()=>saveSiteOrder(c,x.id,{direction:1}))]:[])]:[]),b('×',()=>{if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:'sites',itemId:x.id})},'danger')];
   const handle=el('button',{type:'button',class:'compact-site-grip',disabled:!!c.archived,draggable:String(!c.archived),title:t('siteDragHint'),'aria-label':t('siteDragHint')+': '+x.title},'⠿');
   const label=div('compact-site-text',c.archived?el('strong',{},x.title):el('button',{type:'button',class:'compact-site-link',title:x.title,onclick:()=>Promise.resolve(open()).catch(err)},x.title),el('small',{title:x.url},String(x.url||'').replace(/^https?:\/\/(?:www\.)?/i,'').replace(/\/$/,'')),x.description?el('small',{title:x.description},x.description):null);
@@ -205,7 +205,7 @@ function liteTaskList(c){
  const toggle=el('button',{type:'button',class:'completed-task-toggle','aria-expanded':String(expanded),onclick:()=>{const show=content.hidden;content.hidden=!show;toggle.setAttribute('aria-expanded',String(show));if(show)completedTaskGroups.add(key);else completedTaskGroups.delete(key)}},el('span',{class:'completed-task-chevron','aria-hidden':'true'},'›'),el('strong',{},t('completedTasks')+' ('+completed.length+')'),sp(),el('span',{class:'completed-task-check','aria-hidden':'true'},'✓'));
  return div('card lite-task-list',div('lite-task-heading',h(t('tasks')+' ('+open.length+')'),sp(),b('+ '+t('add'),()=>liteTaskForm(c),'primary')),div('open-task-content',...open.map(({c:owner,x})=>itemRow(owner,'tasks',x,!c)),!open.length?small(t('empty')):null),div('completed-task-group',toggle,content))
 }
-function itemRow(c,k,x,global=false){const done=k==='tasks'?x.status==='done':x.done;let overdue=x.due&&x.due<Date.now()&&!done;const main=div('spacer',global&&k==='tasks'?el('button',{type:'button',class:'task-title-link '+(done?'done':overdue?'overdue':''),title:t('open')+' · '+c.name,onclick:()=>openCustomerTask(c,x).catch(err)},x.title):k==='sites'&&isPanel&&!c.archived?b(x.title,()=>openPanelSite(c,x),'panel-site-link'):el('strong',{class:done?'done':overdue?'overdue':''},x.title),global?div('muted',b(c.name,()=>k==='tasks'?openCustomerTask(c,x):detail(c.id))):null,x.description?div('muted',x.description):null,x.due?(k==='tasks'&&liteMode()?div('lite-task-date',small(fmt(x.due)),overdue?el('span',{class:'overdue lite-task-overdue'},t('overdue')):null):small(fmt(x.due))):k==='notes'?small(fmt(x.created)):null,k==='tasks'&&!liteMode()?div('',pill(x.status),' ',pill(x.priority||'normal')):null,k==='sites'?small(x.url):null,k==='reminders'?small(t(x.repeat||'none')+' · '+(x.fired?'🔔':'')):null);const actions=[];if(k==='tasks')actions.push(el('input',{type:'checkbox',checked:done,'aria-label':t('done'),onchange:e=>mutate('update',{cid:c.id,kind:k,itemId:x.id,item:{status:e.target.checked?'done':'todo',completed:e.target.checked?Date.now():null}}).catch(err)}));if(k==='reminders'&&!done)actions.push(b(t('complete'),()=>mutate('completeReminder',{cid:c.id,itemId:x.id})),b(t('snooze'),()=>mutate('snooze',{cid:c.id,itemId:x.id,minutes:60})));if(k==='sites')actions.push(b(t('librarySave'),()=>siteLibrarySaveForm(x)));if(k==='sites')actions.push(b(t('open'),()=>isPanel?openPanelSite(c,x):globalThis.CLIENTORA_FIREFOX?ffLaunch(c,x.id):openIsolatedWorkspace(c,x)));const check=k==='tasks'?actions.shift():null,edit=b(t('edit'),()=>taskForm(c,k,x)),remove=b('×',()=>{if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:k,itemId:x.id})},'danger');if(k==='tasks'&&liteMode()){const node=div('lite-task-row',check,main,panelMenu([...actions,edit,b(t('remove'),()=>{if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:k,itemId:x.id})},'danger')]));if(!global&&taskFocus?.cid===c.id&&taskFocus.taskId===x.id){node.classList.add('task-focused-row');node.tabIndex=-1}return node}if(isPanel){return div('row panel-item',div('panel-item-head',check,main,panelMenu([...actions,edit,remove])))}const node=row(check,main,...actions,edit,remove);if(!global&&k==='tasks'&&taskFocus?.cid===c.id&&taskFocus.taskId===x.id){node.classList.add('task-focused-row');node.tabIndex=-1}return node}
+function itemRow(c,k,x,global=false){const done=k==='tasks'?x.status==='done':x.done;let overdue=x.due&&x.due<Date.now()&&!done;const main=div('spacer',global&&k==='tasks'?el('button',{type:'button',class:'task-title-link '+(done?'done':overdue?'overdue':''),title:t('open')+' · '+c.name,onclick:()=>openCustomerTask(c,x).catch(err)},x.title):k==='sites'&&isPanel&&!c.archived?b(x.title,()=>openPanelSite(c,x),'panel-site-link'):el('strong',{class:done?'done':overdue?'overdue':''},x.title),global?div('muted',b(c.name,()=>k==='tasks'?openCustomerTask(c,x):detail(c.id))):null,x.description?div('muted',x.description):null,x.due?(k==='tasks'&&liteMode()?div('lite-task-date',small(fmt(x.due)),overdue?el('span',{class:'overdue lite-task-overdue'},t('overdue')):null):small(fmt(x.due))):k==='notes'?small(fmt(x.created)):null,k==='tasks'&&!liteMode()?div('',pill(x.status),' ',pill(x.priority||'normal')):null,k==='sites'?small(x.url):null);const actions=[];if(k==='tasks')actions.push(el('input',{type:'checkbox',checked:done,'aria-label':t('done'),onchange:e=>mutate('update',{cid:c.id,kind:k,itemId:x.id,item:{status:e.target.checked?'done':'todo',completed:e.target.checked?Date.now():null}}).catch(err)}));if(k==='sites')actions.push(b(t('librarySave'),()=>siteLibrarySaveForm(x)));if(k==='sites')actions.push(b(t('open'),()=>isPanel?openPanelSite(c,x):ffLaunch(c,x.id)));const check=k==='tasks'?actions.shift():null,edit=b(t('edit'),()=>taskForm(c,k,x)),remove=b('×',()=>{if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:k,itemId:x.id})},'danger');if(k==='tasks'&&liteMode()){const node=div('lite-task-row',check,main,panelMenu([...actions,edit,b(t('remove'),()=>{if(confirm(t('confirm')))return mutate('remove',{cid:c.id,kind:k,itemId:x.id})},'danger')]));if(!global&&taskFocus?.cid===c.id&&taskFocus.taskId===x.id){node.classList.add('task-focused-row');node.tabIndex=-1}return node}if(isPanel){return div('row panel-item',div('panel-item-head',check,main,panelMenu([...actions,edit,remove])))}const node=row(check,main,...actions,edit,remove);if(!global&&k==='tasks'&&taskFocus?.cid===c.id&&taskFocus.taskId===x.id){node.classList.add('task-focused-row');node.tabIndex=-1}return node}
 function filterBar(options){const s=el('select',{'aria-label':t('filter'),onchange:e=>{filter=e.target.value;render()}});for(const x of options)s.append(el('option',{value:x},t(x)));s.value=filter;return s}
 function customerFilterMatch(c,key){return key==='archive'?!!c.archived:key==='allClients'?true:key==='favorite'?!!c.favorite&&!c.archived:!c.archived}
 function customerListFilters(){const keys=[['all','active'],['favorite','clientFilterFavorites'],['archive','archive'],['allClients','all']];return div('customer-list-filters',...keys.map(([key,label])=>el('button',{type:'button',class:'customer-filter-tab'+(filter===key?' active':''),'aria-pressed':String(filter===key),onclick:()=>{filter=key;render()}},t(label)+' ('+data.clients.filter(c=>customerFilterMatch(c,key)).length+')')))}
@@ -292,7 +292,7 @@ function normalizeLiteRoute(){if(!litePages().includes(page)&&page!=='documentSt
 /* Shared customer heading, actions and metrics across all full-page sections. */
 function selectCustomerSection(k){taskFocus=null;taskFocusPending=false;section=k;filter='all';if(k==='files')path=['Dokumente'];render()}
 function customerHeaderMetrics(c,compact=false){
- const items=['tasks'].map(k=>el('button',{type:'button',class:'metric'+(section===k?' customer-metric-selected':''),'aria-pressed':String(section===k),onclick:()=>selectCustomerSection(k)},div('number',k==='tasks'||k==='reminders'?openItems(c,k).length:c[k].length),small(t(k==='sites'?'panelSites':k))));
+ const items=['tasks'].map(k=>el('button',{type:'button',class:'metric'+(section===k?' customer-metric-selected':''),'aria-pressed':String(section===k),onclick:()=>selectCustomerSection(k)},div('number',openItems(c,k).length),small(t(k==='sites'?'panelSites':k))));
  const docs=documentMetricButtons([c],()=>openCustomerDocuments(c),compact);
  for(const btn of docs){const selected=section==='files';btn.setAttribute('aria-pressed',String(selected));if(selected)btn.classList.add('customer-metric-selected')}
  return div('dashboard-metrics unified-overview-metrics customer-header-metrics',...items,...docs);
@@ -641,7 +641,7 @@ function fillLoginFields(origin,user,password,mode='both'){
 
 let panelScrollKey=null;
 function renderPanelShell(head,heading,body,key){const previous=app.querySelector('.panel-scroll');const top=panelScrollKey===key&&previous?previous.scrollTop:0;const scroll=div('wrap panel-scroll',...body);app.classList.add('panel-shell');app.replaceChildren(div('panel-fixed',head,heading),scroll);panelScrollKey=key;scroll.scrollTop=top}
-function render(){if(!data)return;updateCustomerTitleOffset(null,null);normalizeLiteRoute();if(isPanel&&!dialog.open&&!credentialDraft)panelRefreshPending=false;fileGeneration++;const c=current();if(credentialDraft&&(!Vault.key||Vault.epoch!==credentialDraft.epoch||Vault.revision!==credentialDraft.revision||c?.id!==credentialDraft.cid||section!=='credentials'||!c.credentials.some(x=>x.id===credentialDraft.id)))credentialDraft=null;const nav=el('nav',{},...litePages().map(k=>b(t(k),()=>navigate(k),!cid&&(page===k||k==='clients'&&page==='documentStatus')?'active':'')));const search=el('input',{placeholder:t('search'),value:query,style:'max-width:280px',oninput:e=>{query=e.target.value;if(cid){cid=null;page='clients';history.replaceState(null,'',location.pathname)}if(page!=='clients'&&page!=='dashboard'&&page!=='siteLibrary')page='clients';const focused=e.target;render();const next=$('#global-search');next?.focus();next?.setSelectionRange(focused.selectionStart,focused.selectionEnd)}});search.id='global-search';const head=el('header',{},el('span',{class:'brand'},isPanel?'◈ Clientora':'◈ '+(globalThis.CLIENTORA_FIREFOX?'Clientora':browserBrand())),!isPanel?nav:null,sp(),!isPanel?search:null,isPanel&&c?el('button',{type:'button',class:'panel-hide',title:t('hidePanel'),'aria-label':t('hidePanel'),onclick:()=>hideClientPanel(c).catch(err)},globalThis.CLIENTORA_FIREFOX?'‹':'›'):null);let content;if(isPanel&&!c)content=card(t('noContext'),globalThis.CLIENTORA_FIREFOX?null:b(t('hubConnectProfile'),()=>pairCompanionDialog(),'primary'),b(t('clients'),()=>openManagementFromPanel(null)));else if(c)content=detailView(c);else if(page==='documentStatus')content=documentDashboard();else if(page==='clients')content=liteDashboard();else if(page==='tasks')content=liteTaskList(null);else if(page==='siteLibrary')content=siteLibraryView();else content=liteSettings();if(isPanel&&!c&&globalThis.CLIENTORA_FIREFOX){content=card(small(t('panelOutsideWorkspace')),b(t('hidePanel'),()=>browser.sidebarAction.close()),b(t('clients'),()=>openManagementFromPanel(null)));}if(isPanel&&c){renderPanelShell(globalThis.CLIENTORA_FIREFOX?null:head,content[0],content.slice(1),JSON.stringify([cid,section]));return}app.classList.remove('panel-shell');panelScrollKey=null;app.replaceChildren(...(isPanel&&globalThis.CLIENTORA_FIREFOX?[]:[head]),div('wrap',!isPanel&&!cid&&page!=='settings'&&['missing','permission'].includes(folderState)?storageCard():null,content));if(!isPanel&&c)updateCustomerTitleOffset(head,content.querySelector('.customer-page-header'));revealFocusedTask()}
+function render(){if(!data)return;updateCustomerTitleOffset(null,null);normalizeLiteRoute();if(isPanel&&!dialog.open&&!credentialDraft)panelRefreshPending=false;fileGeneration++;const c=current();if(credentialDraft&&(!Vault.key||Vault.epoch!==credentialDraft.epoch||Vault.revision!==credentialDraft.revision||c?.id!==credentialDraft.cid||section!=='credentials'||!c.credentials.some(x=>x.id===credentialDraft.id)))credentialDraft=null;const nav=el('nav',{},...litePages().map(k=>b(t(k),()=>navigate(k),!cid&&(page===k||k==='clients'&&page==='documentStatus')?'active':'')));const search=el('input',{placeholder:t('search'),value:query,style:'max-width:280px',oninput:e=>{query=e.target.value;if(cid){cid=null;page='clients';history.replaceState(null,'',location.pathname)}if(page!=='clients'&&page!=='dashboard'&&page!=='siteLibrary')page='clients';const focused=e.target;render();const next=$('#global-search');next?.focus();next?.setSelectionRange(focused.selectionStart,focused.selectionEnd)}});search.id='global-search';const head=el('header',{},el('span',{class:'brand'},isPanel?'◈ Clientora':'◈ '+browserBrand()),!isPanel?nav:null,sp(),!isPanel?search:null,isPanel&&c?el('button',{type:'button',class:'panel-hide',title:t('hidePanel'),'aria-label':t('hidePanel'),onclick:()=>hideClientPanel(c).catch(err)},globalThis.CLIENTORA_FIREFOX?'‹':'›'):null);let content;if(isPanel&&!c)content=card(t('noContext'),globalThis.CLIENTORA_FIREFOX?null:b(t('hubConnectProfile'),()=>pairCompanionDialog(),'primary'),b(t('clients'),()=>openManagementFromPanel(null)));else if(c)content=detailView(c);else if(page==='documentStatus')content=documentDashboard();else if(page==='clients')content=liteDashboard();else if(page==='tasks')content=liteTaskList(null);else if(page==='siteLibrary')content=siteLibraryView();else content=liteSettings();if(isPanel&&!c&&globalThis.CLIENTORA_FIREFOX){content=card(small(t('panelOutsideWorkspace')),b(t('hidePanel'),()=>browser.sidebarAction.close()),b(t('clients'),()=>openManagementFromPanel(null)));}if(isPanel&&c){renderPanelShell(globalThis.CLIENTORA_FIREFOX?null:head,content[0],content.slice(1),JSON.stringify([cid,section]));return}app.classList.remove('panel-shell');panelScrollKey=null;app.replaceChildren(...(isPanel&&globalThis.CLIENTORA_FIREFOX?[]:[head]),div('wrap',!isPanel&&!cid&&page!=='settings'&&['missing','permission'].includes(folderState)?storageCard():null,content));if(!isPanel&&c)updateCustomerTitleOffset(head,content.querySelector('.customer-page-header'));revealFocusedTask()}
 function clearTaskHighlight(){
  if(!taskFocus)return;
  taskFocus=null;taskFocusPending=false;
@@ -658,7 +658,7 @@ function installTaskHighlightDismiss(){
 }
 function revealFocusedTask(){if(!taskFocusPending||isPanel||section!=='tasks'||taskFocus?.cid!==cid)return;const node=app.querySelector('.task-focused-row');if(!node)return;taskFocusPending=false;node.scrollIntoView({block:'center',behavior:'auto'});node.focus({preventScroll:true})}
 function installDialogDismiss(){let outsideDown=false;const outside=e=>{if(e.target!==dialog)return false;const r=dialog.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};const busy=()=>!!dialog.querySelector('form button[type=submit]:disabled');dialog.addEventListener('pointerdown',e=>{outsideDown=outside(e)});dialog.addEventListener('click',e=>{if(outsideDown&&outside(e)&&dialog.open&&!busy())requestDialogDismiss();outsideDown=false});dialog.addEventListener('pointercancel',()=>{outsideDown=false});dialog.addEventListener('cancel',e=>{if(busy()){e.preventDefault();return}if(dialog.querySelector('form')?.clientoraDismiss){e.preventDefault();requestDialogDismiss()}});dialog.addEventListener('close',()=>{outsideDown=false;if(dialog.open)return;dialog.replaceChildren();if(isPanel&&panelRefreshPending&&!credentialDraft){panelRefreshPending=false;render()}})}
-async function init(){installDialogDismiss();installTaskHighlightDismiss();document.title=isPanel?'Clientora':browserBrand();if(globalThis.CLIENTORA_FIREFOX&&!isPanel)document.addEventListener('click',e=>{if(e.isTrusted)browser.sidebarAction.close().catch(()=>{})},{capture:true});if(!globalThis.CLIENTORA_FIREFOX&&await initCompanionView())return;const w=await chrome.windows.getCurrent();wid=w.id;cid=isPanel?await api('context',{windowId:wid}):dashboardRoute();if(isPanel)section='credentials';if(!isPanel&&cid?.startsWith('template-site:')){cid=null;page='clients';history.replaceState(null,'',location.pathname)}await refresh();if(!isPanel)setInterval(()=>api('profilePoll').catch(console.warn),5000);if(isPanel){chrome.tabs.onActivated.addListener(info=>{if(info.windowId===wid){panelBrowserChanged().catch(err)}});chrome.tabs.onUpdated.addListener((id,change,tab)=>{if(tab.windowId===wid&&tab.active&&(change.url||change.status==='complete')){panelBrowserChanged().catch(err)}})}await readEdgePermission();await readStorageStatus();if(!isPanel){try{if(folderState==='ready')await syncClientFolders()}catch(e){console.warn('Clientora folder access:',e.message)}}render();scheduleBackup();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.data){refresh().catch(err);scheduleBackup()}if(isPanel&&globalThis.CLIENTORA_FIREFOX&&area==='local'&&changes.clientoraFirefoxContainers)panelBrowserChanged().catch(err);if(isPanel&&!globalThis.CLIENTORA_FIREFOX&&area==='session'&&changes.windows)panelBrowserChanged().catch(err)});window.addEventListener('hashchange',()=>{if(!isPanel){cid=dashboardRoute();render()}});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>refresh().catch(err));document.addEventListener('visibilitychange',()=>{if(!document.hidden&&section==='files')render()})}init().catch(err);
+async function init(){installDialogDismiss();installTaskHighlightDismiss();document.title=isPanel?'Clientora':browserBrand();if(globalThis.CLIENTORA_FIREFOX&&!isPanel)document.addEventListener('click',e=>{if(e.isTrusted)browser.sidebarAction.close().catch(()=>{})},{capture:true});const w=await chrome.windows.getCurrent();wid=w.id;cid=isPanel?await api('context',{windowId:wid}):dashboardRoute();if(isPanel)section='credentials';await refresh();if(!isPanel)setInterval(()=>api('profilePoll').catch(console.warn),5000);if(isPanel){chrome.tabs.onActivated.addListener(info=>{if(info.windowId===wid){panelBrowserChanged().catch(err)}});chrome.tabs.onUpdated.addListener((id,change,tab)=>{if(tab.windowId===wid&&tab.active&&(change.url||change.status==='complete')){panelBrowserChanged().catch(err)}})}await readStorageStatus();if(!isPanel){try{if(folderState==='ready')await syncClientFolders()}catch(e){console.warn('Clientora folder access:',e.message)}}render();scheduleBackup();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.data){refresh().catch(err);scheduleBackup()}if(isPanel&&globalThis.CLIENTORA_FIREFOX&&area==='local'&&changes.clientoraFirefoxContainers)panelBrowserChanged().catch(err);});window.addEventListener('hashchange',()=>{if(!isPanel){cid=dashboardRoute();render()}});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>refresh().catch(err));document.addEventListener('visibilitychange',()=>{if(!document.hidden&&section==='files')render()})}init().catch(err);
 
 function customLabel(x){return t(x.label)}
 function fieldTypeChoices(){return ['text','textarea','date','number','email','tel','url'].map(x=>[x,t('type_'+x)])}
@@ -801,40 +801,7 @@ async function saveCurrentSite(c){
  const result=await api('workspaceSaveSite',{windowId:wid,cid:c.id,title:v.title,url:v.origin,openOnStartup:v.openOnStartup==='yes'});section='sites';await refresh();toast(t(result.duplicate?'siteAlreadySaved':'saved')+(result.libraryAdded?' · '+t('libraryAutoSaved'):''));
  });
 }
-const EDGE_ORIGINS=['https://*/*','http://*/*'];
-let edgePermissionGranted=false;
-async function readEdgePermission(){try{edgePermissionGranted=await chrome.permissions.contains({origins:EDGE_ORIGINS})}catch{edgePermissionGranted=false}return edgePermissionGranted}
-chrome.permissions.onAdded?.addListener(()=>readEdgePermission());
-chrome.permissions.onRemoved?.addListener(()=>readEdgePermission());
-async function enableEdgePanel(){
- // Invoke the browser permission request directly on a real click when needed.
- // Existing grants are reused and do not trigger another permission prompt.
- const granted=edgePermissionGranted||await chrome.permissions.request({origins:EDGE_ORIGINS});
- edgePermissionGranted=!!granted;
- if(!granted){toast(t('edgePermissionDenied'));return false}
- await mutate('settings',{patch:{panelEdge:true}});return true;
-}
-function edgePanelSetting(){
- return div('',row(el('input',{type:'checkbox',checked:!!data.settings.panelEdge,onchange:async e=>{try{if(e.target.checked){if(!await enableEdgePanel())e.target.checked=false}else await mutate('settings',{patch:{panelEdge:false}})}catch(error){e.target.checked=!!data.settings.panelEdge;err(error)}}}),el('span',{},t('edgePanel'))),small(t('edgePermissionHint')));
-}
-function edgePermissionDialog(c){
- const allow=el('button',{type:'button',class:'primary',onclick:async()=>{
- allow.disabled=true;try{if(await enableEdgePanel()){if(dialog.open)dialog.close();await hideClientPanel(c)}else allow.disabled=false}catch(e){allow.disabled=false;err(e)}
- }},t('edgeAllow'));
- dialog.replaceChildren(h(t('edgePanel')),small(t('edgePermissionHint')),row(sp(),b(t('cancel'),()=>dialog.close()),allow));
- if(!dialog.open)dialog.showModal();
-}
-async function hideClientPanel(c){if(globalThis.CLIENTORA_FIREFOX){await browser.sidebarAction.close();return}
- const hasPermission=await readEdgePermission();
- if(!data.settings.panelEdge){if(hasPermission){await api('settings',{patch:{panelEdge:true}});await refresh()}else{edgePermissionDialog(c);return}}
- const result=await api('panelHidden',{windowId:wid,cid:c.id});
- if(!result?.ok){
-  if(result?.reason==='edgePermissionDenied'){if(!await readEdgePermission()){edgePermissionDialog(c);return}toast(t('edgeRestricted'));return}
-  toast(t(result?.reason||'edgeUnavailable'));return
- }
- if(typeof chrome.sidePanel.close==='function'){try{await chrome.sidePanel.close({windowId:wid});return}catch(e){console.warn('Clientora panel close:',e.message)}}
- toast(t('panelManualClose'));
-}
+async function hideClientPanel(){await browser.sidebarAction.close()}
 
 function siteGroupForm(group){
  form(t(group?'edit':'libraryNewGroup'),[field('name','text',group?.name||'')],v=>mutate(group?'siteGroupRename':'siteGroupCreate',{gid:group?.id,name:v.name}));
@@ -990,52 +957,6 @@ async function issueHubCode(c){
  dialog.replaceChildren(h(t('hubPairCode')),small(c.name),small(t('hubCodeHint')),value,row(b(t('clipboardCopy'),async()=>{await navigator.clipboard.writeText(r.token);toast(t('clipboardCopied'))}),b(t('cancel'),()=>dialog.close())));
  if(!dialog.open)dialog.showModal();
 }
-function pairCompanionDialog(){
- const code=el('input',{type:'password',autocomplete:'off',placeholder:t('hubPairCode')});
- const submit=el('button',{type:'button',class:'primary',onclick:async()=>{
-  submit.disabled=true;
-  try{
-   const token=code.value.trim();if(!/^[0-9a-f]{64}$/i.test(token))throw Error(t('hubInvalidCode'));
-   if(!await chrome.permissions.request({permissions:['nativeMessaging']}))throw Error(t('nativePermissionDenied'));
-   const {data:local}=await chrome.storage.local.get('data');
-   if(local?.clients?.some(c=>!c.demo||c.credentials?.length)||local?.trash?.length)throw Error(t('hubRealDataGuard'));
-   const {snapshot}=await hubNative({action:'hubGet',token});
-   if(snapshot?.archived||!snapshot?.cid)throw Error(t('hubInvalidCode'));
-   if(!confirm(t('hubConfirmPair')+' '+snapshot.name)){submit.disabled=false;return}
-   await chrome.storage.local.set({clientoraCompanion:{token,cid:snapshot.cid}});
-   await api('hubConnect');location.reload();
-  }catch(e){submit.disabled=false;err(e)}
- }},t('hubConnectProfile'));
- dialog.replaceChildren(h(t('hubConnection')),small(t('hubPairProfileHint')),code,row(b(t('cancel'),()=>dialog.close()),submit));if(!dialog.open)dialog.showModal();
-}
-async function initCompanionView(){
- const {clientoraCompanion:binding}=await chrome.storage.local.get('clientoraCompanion');
- if(!binding?.token)return false;
- let selected='general',generation=0,last=null;
- const refresh=async()=>{
-  const g=++generation;let snapshot,error;
-  try{({snapshot}=await hubNative({action:'hubGet',token:binding.token}));if(snapshot.cid!==binding.cid)throw Error(t('hubInvalidCode'));if(snapshot.archived)throw Error(t('archiveNotice'))}catch(e){error=e.message}
-  if(g!==generation)return;
-  const fingerprint=JSON.stringify([selected,snapshot,error]);if(fingerprint===last)return;last=fingerprint;
-  if(snapshot?.lang)setLang(snapshot.lang);setClientClock(snapshot?.clockMode);
-  document.documentElement.dataset.theme=snapshot?.theme==='dark'?'dark':snapshot?.theme==='light'?'light':matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-  const header=el('header',{},el('span',{class:'brand'},isPanel?'◈ Clientora':'◈ '+(globalThis.CLIENTORA_FIREFOX?'Clientora':browserBrand())),sp(),b(t('refresh'),refresh));
-  const info=error?card(h(t('hubConnection')),small(error),small(t('hubPairProfileHint'))):renderSnapshot(snapshot);
-  if(isPanel&&!error){renderPanelShell(header,div('panel-client-heading',...info.slice(0,5)),info.slice(5),JSON.stringify([snapshot.cid,selected]));return}app.classList.remove('panel-shell');panelScrollKey=null;app.replaceChildren(header,div('wrap',info));
- };
- function renderSnapshot(s){
-  const kinds=['general','tasks','documents','sites'];
-  if(!kinds.includes(selected))selected='general';
-  const select=el('select',{class:'panel-section-select','aria-label':t('section'),value:selected,onchange:e=>{selected=e.target.value;refresh()}},...kinds.map(k=>el('option',{value:k},t(k))));select.value=selected;
-  const items=s[selected]||[];
-  const rows=selected==='general'?[card(h(t('customerInfo')),small(s.email||'—'),small(s.phone||'—'),small(s.address||'—')),div('panel-metrics',...documentMetricButtons([s],()=>{selected='documents';refresh()}),...kinds.slice(1).filter(k=>k!=='documents'&&k!=='sites').map(k=>el('button',{type:'button',onclick:()=>{selected=k;refresh()}},el('strong',{},String(s[k]?.length||0)),small(t(k)))))]:
-   [card(h(t(selected)),...items.map(x=>div('row panel-item',div('spacer',selected==='sites'?b(x.title,async()=>{const win=await chrome.windows.getCurrent();return chrome.tabs.create({windowId:win.id,url:x.url,active:true})},'panel-site-link'):el('strong',{},x.title),x.description?div('muted',x.description):null,x.status?small(t(x.status)):null,x.due?small(fmt(x.due)):null,x.url?small(x.url):null,selected==='sites'?small(t(x.openOnStartup===false?'siteStartupOff':'siteStartupOn')):null))),!items.length?empty():null)];
-  return [clientColorTitle(s),small('#'+String(s.number??'').padStart(6,'0')),small(t('hubReadOnly')),s.partial?small(t('hubPartial')):null,div('panel-section-picker',el('span',{class:'panel-section-label'},t('section')),select),...rows];
- }
- await api('hubConnect').catch(console.warn);await refresh();setInterval(refresh,3000);
- return true;
-}
-
 let panelContextGeneration=0,panelRefreshPending=false;
 async function panelBrowserChanged(){
  const g=++panelContextGeneration;

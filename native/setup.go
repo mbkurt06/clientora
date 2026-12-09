@@ -9,7 +9,7 @@ func rootFolder(chosen string)(string,error){
  if filepath.Base(p)!="Clientora"{p=filepath.Join(p,"Clientora")}
  if _,e:=os.Stat(filepath.Join(p,"manifest.json"));e==nil{return "",errors.New("Bitte den Datenordner wählen, nicht den Quellcodeordner.")}
  if e=os.MkdirAll(p,0700);e!=nil{return "",e}
- for _,pair:=range [][2]string{{"Kunden","Musteriler"},{"Sicherungen","Yedekler"},{"Vorlagen","Sablonlar"}}{if !existsDir(filepath.Join(p,pair[1])){if e=os.MkdirAll(filepath.Join(p,pair[0]),0700);e!=nil{return "",e}}}
+ for _,pair:=range [][2]string{{"Kunden","Musteriler"},{"Sicherungen","Yedekler"}}{if !existsDir(filepath.Join(p,pair[1])){if e=os.MkdirAll(filepath.Join(p,pair[0]),0700);e!=nil{return "",e}}}
  return filepath.EvalSymlinks(p)
 }
 func writeJSON(path string,v any)error{b,e:=json.MarshalIndent(v,"","  ");if e!=nil{return e};return os.WriteFile(path,b,0600)}
@@ -39,7 +39,7 @@ func setupFirefox()error{
  if !confirmStep("Clientora – Firefox",fmt.Sprintf("Separater Firefox-Datenordner:\n%s\n\nVorhandene Firefox- und Clientora-Daten bleiben unverändert.",root)){return errCancel}
  if e=os.MkdirAll(root,0700);e!=nil{return e}
  root,e=filepath.EvalSymlinks(root);if e!=nil{return e}
- for _,n:=range []string{"Kunden","Sicherungen","Vorlagen"}{if e=os.MkdirAll(filepath.Join(root,n),0700);e!=nil{return e}}
+ for _,n:=range []string{"Kunden","Sicherungen"}{if e=os.MkdirAll(filepath.Join(root,n),0700);e!=nil{return e}}
  if e=installHelper(config{Root:root,Origin:firefoxID});e!=nil{return e}
  if confirmStep("Clientora Main","Clientora-Main-Profil und Desktop-Verknüpfung erstellen? Firefox muss dafür vollständig geschlossen sein. Bestehende Profile werden nicht geändert.") {
   if e=setupMainProfile();e!=nil{alert("Clientora Main",e.Error())}

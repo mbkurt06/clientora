@@ -34,7 +34,7 @@ FS.put=async function(v,key='root'){return ffPut(ffEncode(v),key)};
 FS.choose=async function(){
  if(!await browser.permissions.request({permissions:['nativeMessaging']}))throw Error('Native messaging permission denied');
  const config=await ffFileMessage('fsRoot'),root=new FFHandle(config.root);
- for(const name of ['Kunden','Sicherungen','Vorlagen'])await root.getDirectoryHandle(name,{create:true});
+ for(const name of ['Kunden','Sicherungen'])await root.getDirectoryHandle(name,{create:true});
  await this.put(root);return root;
 };
 FS.layoutDir=async function(root,german){return root.getDirectoryHandle(german,{create:true})};

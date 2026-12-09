@@ -9,7 +9,7 @@ for(const m of [manager,viewer]){assert(!m.permissions.includes('scripting'));as
 assert(!a.includes('passwordSavingEnabled'));assert(!a.includes('isPanel?loginFillButton'));assert(a.includes("return openIsolatedWorkspace(c,item)"));assert(a.includes("ping.version!=='0.2.0'"));assert(a.includes('profileRegistrationHint'));
 assert(!fs.readFileSync('firefox/firefox-workspace.js','utf8').includes('contextualIdentities.create'));
 assert(panel.includes("com.clientora.profileviewer"));assert(!panel.includes("com.clientora.profilemanager"));
-assert(w.includes('openDashboard().catch(console.warn);startHubWatch()'));assert(w.includes('autoBackupEnabled:false'));assert(fs.readFileSync('style.css','utf8').includes('flex-direction:row'));
+assert(w.includes('openDashboard().catch(console.warn)'));assert(!w.includes('chrome.scripting'));assert(!w.includes('chrome.sidePanel'));assert(!a.includes('chrome.sidePanel'));assert(w.includes('autoBackupEnabled:false'));assert(fs.readFileSync('style.css','utf8').includes('flex-direction:row'));
 const get=(s,k,end)=>s.slice(s.indexOf(k),s.indexOf(end,s.indexOf(k)));
 const ctx=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,URL,btoa,atob,setTimeout,clearTimeout,console});
 vm.runInContext(v+'\n'+get(w,'function hubProjection(','async function publishBoundViews(')+'\nthis.testVault=Vault;this.project=profileSnapshot;this.validContact=validProfileContact;this.sameContact=sameProfileContact;',ctx);
