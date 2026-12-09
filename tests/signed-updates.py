@@ -52,4 +52,8 @@ class Tests(unittest.TestCase):
                     z.write(src/"manifest.json","manifest.json");z.writestr("app.js",data);z.writestr("META-INF/mozilla.rsa","test signature metadata only")
             write("test");self.assertTrue(p.verify_xpi(xpi,src,guid,"0.2.2","manager").startswith("sha256:"))
             write("altered");self.assertRaises(ValueError,p.verify_xpi,xpi,src,guid,"0.2.2","manager")
+            write("test")
+            with zipfile.ZipFile(xpi,"a") as z: z.writestr("unexpected.js","test")
+            with self.assertRaisesRegex(ValueError,"extra=.*unexpected.js"):
+                p.verify_xpi(xpi,src,guid,"0.2.2","manager")
 if __name__=="__main__":unittest.main()

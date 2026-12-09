@@ -71,7 +71,10 @@ def verify_xpi(path, source, guid, version, component):
             raise ValueError("Missing signature metadata")
         expected = {p.relative_to(source).as_posix():p for p in source.rglob("*") if p.is_file()}
         actual = {n for n in names if not n.upper().startswith("META-INF/")}
-        if actual != set(expected): raise ValueError("XPI file list differs from tested build")
+        if actual != set(expected):
+            missing = sorted(set(expected)-actual)
+            extra = sorted(actual-set(expected))
+            raise ValueError("XPI file list differs from tested build; missing="+repr(missing)+"; extra="+repr(extra))
         for n,p in expected.items():
             raw=z.read(n)
             if n=="manifest.json":
