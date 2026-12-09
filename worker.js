@@ -485,7 +485,7 @@ async function processProfileEdits(){
      c.lastProfileEditId=e.id;log(s,c.id,'Kundendaten aus Kundenprofil geändert');await save(s);status='saved';
     }
    }
-   await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{...message,action:'customerEditAck',snapshot:{id:e.id,status}});
+   const ack=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{...message,action:'customerEditAck',snapshot:{id:e.id,status}});if(!ack?.ok)throw Error('Profile edit acknowledgment failed');
   }catch(e){console.warn('Clientora profile edit:',e.message)}
  }
 }

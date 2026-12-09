@@ -27,21 +27,32 @@ func setupMainProfile()error{
  // installs.ini, selectable profile databases or existing browser shortcuts.
  running,e:=ps("if(Get-Process firefox -ErrorAction SilentlyContinue){ Write-Output 'running' } else { Write-Output 'closed' }");if e!=nil||running!="closed"{return errors.New("Bitte alle Firefox-Fenster schließen und Setup erneut öffnen.")}
  dir,e:=mainProfileDirectory();if e!=nil{return e}
- cmd:=exec.Command(exe,"-no-remote","-CreateProfile",mainProfileName+" "+dir);cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true}
- if e=cmd.Run();e!=nil{return e}
- // Read back Firefox's own registration, refusing a name collision.
- ini,e:=os.ReadFile(filepath.Join(os.Getenv("APPDATA"),"Mozilla","Firefox","profiles.ini"));if e!=nil{return e}
- found:=false
- for _,block:=range strings.Split(strings.ReplaceAll(string(ini),"\r\n","\n"),"["){
-  vals:=map[string]string{};for _,line:=range strings.Split(block,"\n"){kv:=strings.SplitN(line,"=",2);if len(kv)==2{vals[kv[0]]=kv[1]}}
-  if vals["Name"]==mainProfileName{if vals["IsRelative"]!="0"||!samePath(filepath.Clean(vals["Path"]),dir){return errors.New("Der Profilname existiert bereits mit anderem Pfad")};found=true}
+ iniPath:=filepath.Join(os.Getenv("APPDATA"),"Mozilla","Firefox","profiles.ini")
+ ini,e:=os.ReadFile(iniPath);if e!=nil&&!os.IsNotExist(e){return e}
+ found,e:=registeredMainProfile(ini,dir);if e!=nil{return e}
+ if !found{
+  cmd:=exec.Command(exe,"-no-remote","-CreateProfile",mainProfileName+" "+dir);cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true}
+  if e=cmd.Run();e!=nil{return e}
+  ini,e=os.ReadFile(iniPath);if e!=nil{return e}
+  found,e=registeredMainProfile(ini,dir);if e!=nil{return e}
+  if !found{return errors.New("Firefox hat das Profil nicht registriert")}
  }
- if !found{return errors.New("Firefox hat das Profil nicht registriert")}
  // A new, explicitly named shortcut, not an overwrite of Firefox's own link.
  _,e=ps("$desktop=[Environment]::GetFolderPath('Desktop'); $p=Join-Path $desktop 'Clientora Main.lnk'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($p); $a='-profile '+[char]34+$env:CLIENTORA_ARG_1+[char]34; if((Test-Path $p) -and ($s.TargetPath -ne $env:CLIENTORA_ARG_0 -or $s.Arguments -ne $a)){exit 1}; $s.TargetPath=$env:CLIENTORA_ARG_0; $s.Arguments=$a; $s.Description='Clientora Main'; $s.Save(); Write-Output OK",exe,dir)
  if e!=nil{return e}
  // Firefox's own supported default-selection UI; user confirms the selection.
  return launchMainProfile(exe,dir)
+}
+func registeredMainProfile(ini []byte,dir string)(bool,error){
+ found:=false
+ for _,block:=range strings.Split(strings.ReplaceAll(string(ini),"\r\n","\n"),"["){
+  vals:=map[string]string{};for _,line:=range strings.Split(block,"\n"){kv:=strings.SplitN(line,"=",2);if len(kv)==2{vals[kv[0]]=kv[1]}}
+  if vals["Name"]==mainProfileName{
+   if vals["IsRelative"]!="0"||!samePath(filepath.Clean(vals["Path"]),dir)||found{return false,errors.New("Der Profilname existiert bereits mit anderem Pfad")}
+   found=true
+  }
+ }
+ return found,nil
 }
 func launchMainProfile(exe,dir string)error{
  cmd:=exec.Command(exe,"-profile",dir,"-url","about:profiles");if e:=cmd.Start();e!=nil{return e};return cmd.Process.Release()
