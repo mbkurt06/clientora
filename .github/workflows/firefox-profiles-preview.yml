@@ -55,11 +55,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package native Helper for Windows
         shell: pwsh
-        run: Compress-Archive -Path dist/Clientora-Profiles-Setup-Windows-x64.exe -DestinationPath Clientora-Helper-Windows-0.2.4.zip
+        run: Compress-Archive -Path dist/Clientora-Profiles-Setup-Windows-x64.exe -DestinationPath Clientora-Helper-Windows-0.2.5.zip
       - uses: actions/upload-artifact@v6
         with:
           name: helper-windows
-          path: Clientora-Helper-Windows-0.2.4.zip
+          path: Clientora-Helper-Windows-0.2.5.zip
           if-no-files-found: error
       - name: Package preview
         shell: pwsh
@@ -67,11 +67,11 @@ jobs:
           Copy-Item Firefox-Erweiterung -Destination dist/Manager -Recurse
           Copy-Item profile-panel -Destination dist/CustomerPanel -Recurse
           Copy-Item README.md dist/README.md
-          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.5-preview.zip
+          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.6-preview.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-0.2.5-preview
-          path: Clientora-Profiles-0.2.5-preview.zip
+          name: Clientora-Profiles-0.2.6-preview
+          path: Clientora-Profiles-0.2.6-preview.zip
           if-no-files-found: error
 
   macos:
@@ -102,17 +102,17 @@ jobs:
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
           npx --yes web-ext@10.6.0 build --source-dir Firefox-Erweiterung --artifacts-dir dist
           npx --yes web-ext@10.6.0 build --source-dir profile-panel --artifacts-dir dist
-          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.5-preview.zip *)
-          (cd dist && zip -q ../Clientora-Helper-macOS-0.2.4.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
+          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.6-preview.zip *)
+          (cd dist && zip -q ../Clientora-Helper-macOS-0.2.5.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
       - uses: actions/upload-artifact@v6
         with:
           name: helper-macos
-          path: Clientora-Helper-macOS-0.2.4.zip
+          path: Clientora-Helper-macOS-0.2.5.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-macOS-0.2.5-preview
-          path: Clientora-Profiles-macOS-0.2.5-preview.zip
+          name: Clientora-Profiles-macOS-0.2.6-preview
+          path: Clientora-Profiles-macOS-0.2.6-preview.zip
           if-no-files-found: error
 
   helper-release:
@@ -134,10 +134,10 @@ jobs:
           HELPER_UPDATE_SIGNING_KEY: ${{ secrets.CLIENTORA_HELPER_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          if gh release view profiles-helper-v0.2.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view profiles-helper-v0.2.5 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Helper version already published; no overwrite"
           else
-            python3 scripts/sign-helper-release.py packages 0.2.4
+            python3 scripts/sign-helper-release.py packages 0.2.5
             (cd packages && sha256sum *.zip helper-update.json helper-update.sig > SHA256SUMS.txt)
-            gh release create profiles-helper-v0.2.4 packages/*.zip packages/helper-update.json packages/helper-update.sig packages/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles Helper 0.2.4" --notes "Confirmed customer profile deletion; document files and existing configuration preserved. Unsigned native setup; test with fictional data."
+            gh release create profiles-helper-v0.2.5 packages/*.zip packages/helper-update.json packages/helper-update.sig packages/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles Helper 0.2.5" --notes "Trusted Ed25519 self-update bootstrap. Signed release manifest and SHA-256 verification; platform setup binaries are not Apple-notarized or Authenticode-signed. Test with fictional data."
           fi

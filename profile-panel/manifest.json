@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Clientora Panel",
-  "version": "0.2.3",
-  "description": "Scoped customer panel for Clientora Profiles development preview",
+  "version": "0.2.4",
+  "description": "Customer panel for Clientora Manager (development preview)",
   "permissions": [
     "storage",
     "tabs",
