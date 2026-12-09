@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Clientora Profiles",
+  "name": "Clientora Manager",
   "version": "0.2.5",
   "description": "Local customer management with independent browser profiles (development preview)",
   "permissions": [
@@ -20,7 +20,7 @@
     ]
   },
   "action": {
-    "default_title": "Clientora Profiles",
+    "default_title": "Clientora Manager",
     "default_icon": "icon.png"
   },
   "icons": {
