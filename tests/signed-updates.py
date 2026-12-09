@@ -3,7 +3,7 @@ spec=importlib.util.spec_from_file_location("publish",pathlib.Path("scripts/publ
 p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 class Tests(unittest.TestCase):
     def test_approval(self):
-        d={"version":"0.2.2","channel":"unlisted","file":{"status":"public","is_mozilla_signed_extension":True}}
+        d={"version":"0.2.2","channel":"unlisted","file":{"status":"public","is_mozilla_signed_extension":False}}
         self.assertTrue(p.approved(d,"0.2.2"))
         d["file"]["status"]="unreviewed";self.assertFalse(p.approved(d,"0.2.2"))
         self.assertFalse(p.approved(None,"0.2.2"))

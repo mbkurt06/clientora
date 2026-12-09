@@ -6,6 +6,7 @@ on:
       - firefox/manifest.json
       - profile-panel/manifest.json
       - .github/workflows/profiles-sign.yml
+      - scripts/publish-signed.py
   workflow_dispatch:
 permissions:
   contents: read

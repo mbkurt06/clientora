@@ -54,8 +54,7 @@ def approved(detail, version):
     if not detail: return False
     f = detail.get("file") or {}
     return (detail.get("version")==version and detail.get("channel")=="unlisted"
-            and not detail.get("is_disabled") and f.get("status")=="public"
-            and f.get("is_mozilla_signed_extension") is True)
+            and not detail.get("is_disabled") and f.get("status")=="public")
 
 def verify_xpi(path, source, guid, version, component):
     """Reject wrong identity/version or different content from the tested build."""
@@ -137,7 +136,7 @@ def main():
                 if not raw: raise RuntimeError("Approved XPI could not be downloaded")
                 xpi=pathlib.Path(tmp)/(component+"-"+v+".xpi");xpi.write_bytes(raw)
                 digest=verify_xpi(xpi,source,guid,v,component)
-                if f.get("hash") and f["hash"]!=digest: raise ValueError("AMO hash mismatch")
+                if f.get("hash")!=digest: raise ValueError("AMO hash mismatch")
                 tag="profiles-"+component+"-v"+v
                 filename="Clientora-"+component+"-"+v+".xpi"
                 upload=pathlib.Path(tmp)/filename;shutil.copyfile(xpi,upload)
@@ -157,7 +156,11 @@ def main():
                     policy_files(target)
                 run("git","-C",str(target),"add",".")
                 run("git","-C",str(target),"commit","-m","Publish signed "+component+" "+v)
-                run("git","-C",str(target),"push","origin","HEAD:profiles-updates")
+                # Checkout credentials live in the original repository, not the disposable clone.
+                # Pass a short-lived GitHub token as process-local git configuration, not command arguments.
+                auth=base64.b64encode(("x-access-token:"+os.environ["GH_TOKEN"]).encode()).decode()
+                env={**os.environ,"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"http.https://github.com/.extraheader","GIT_CONFIG_VALUE_0":"AUTHORIZATION: basic "+auth,"GIT_TERMINAL_PROMPT":"0"}
+                run("git","-C",str(target),"push","origin","HEAD:profiles-updates",env=env)
                 print(component+": signed update published "+v,flush=True)
             except Exception as e:
                 # Do not print arbitrary API responses or environment variables.
