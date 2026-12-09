@@ -1,0 +1,4 @@
+package main
+import("testing";"path/filepath";"reflect";"bytes";"encoding/json";"encoding/binary")
+func TestFirefoxProfileArguments(t *testing.T){dir:=filepath.Join(t.TempDir(),"customer");got,e:=firefoxProfileArgs(dir,[]string{"https://example.org/"});want:=[]string{"-no-remote","-profile",dir,"-url","https://example.org/"};if e!=nil||!reflect.DeepEqual(got,want){t.Fatal(got,e)};if _,e=firefoxProfileArgs(dir,[]string{"-safe-mode"});e==nil{t.Fatal("unsafe flag")}}
+func TestViewerCannotManage(t *testing.T){for _,action:=range []string{"fsRoot","openProfile","hubPublish","hubPairCode","fsRead"}{var in,out bytes.Buffer;raw,_:=json.Marshal(request{Action:action});_ = binary.Write(&in,binary.LittleEndian,uint32(len(raw)));in.Write(raw);viewerNative(&in,&out);var size uint32;_ = binary.Read(&out,binary.LittleEndian,&size);var res response;if e:=json.Unmarshal(out.Bytes(),&res);e!=nil||res.OK||res.Error==""{t.Fatal(action,res,e)}}}
