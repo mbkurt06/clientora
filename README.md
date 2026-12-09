@@ -31,3 +31,6 @@ The workflow also runs Mozilla web-ext lint and creates a test ZIP. It does not 
 
 ## Remaining work / blockers
 Real Windows Firefox runtime tests, authenticated profile identity and automatic scoped signed installation, writable customer side panel, file access in viewer, startup behavior, automatic default profile configuration with consent, robust migration, permissions/data declaration review and Mozilla submission remain incomplete. The preview may show existing shared Chrome-only code lint warnings. No permanent signing is attempted. Use the existing Container version for production testing until a secure migration is ready.
+
+## Customer panel updates
+Contact fields can be edited in the customer panel; the management profile applies only the scoped allowlisted contact fields if the original values still match. The manager must remain open and rejects stale edits. Document access is limited to listing folders and opening supported existing files under the paired customer's Dokumente folder. No upload, deletion or arbitrary file access is exposed. Rotate preview pairing codes created before this change.

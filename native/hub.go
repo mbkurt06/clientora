@@ -11,7 +11,7 @@ import(
  "strings"
  "time"
 )
-type hubBinding struct {Marker string `json:"marker"`; ClientID string `json:"clientId"`}
+type hubBinding struct {Marker string `json:"marker"`; ClientID string `json:"clientId"`; Parts []string `json:"parts"`}
 type focusCommand struct {ID string `json:"id"`; URLs []string `json:"urls"`; OpenSite bool `json:"openSite,omitempty"`}
 func randomHex(n int)(string,error){b:=make([]byte,n);if _,e:=rand.Read(b);e!=nil{return "",e};return hex.EncodeToString(b),nil}
 func tokenHash(token string)(string,error){if len(token)!=64{return "",errors.New("Ungültiger Verbindungscode")};b,e:=hex.DecodeString(token);if e!=nil{return "",errors.New("Ungültiger Verbindungscode")};h:=sha256.Sum256(b);return hex.EncodeToString(h[:]),nil}
@@ -49,7 +49,7 @@ func hubPairCode(c config,q request)(string,error){
  root,e:=hubRoot();if e!=nil{return "",e}
  token,e:=randomHex(32);if e!=nil{return "",e};hash,_:=tokenHash(token)
  // Rotate the existing code, invalidating previous connections on their next check.
- if e=privateJSON(filepath.Join(root,"token-"+hash+".json"),hubBinding{q.Marker,q.ClientID});e!=nil{return "",e}
+ if e=privateJSON(filepath.Join(root,"token-"+hash+".json"),hubBinding{q.Marker,q.ClientID,q.Parts});e!=nil{return "",e}
  if e=privateWrite(filepath.Join(d,"auth"),[]byte(hash));e!=nil{return "",e};_ = os.Remove(filepath.Join(d,"snapshot.json"))
  return token,nil
 }

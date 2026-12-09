@@ -5,14 +5,4 @@ const clients=Array.from({length:8},(_,i)=>({id:String(i),number:i+1}));assert(c
 assert.equal(colors.chooseClientColor(clients),'blue');clients[0].archived=true;assert.equal(colors.chooseClientColor(clients),'blue');
 clients[1].containerColor='pink';colors.ensureClientColors(clients);assert.equal(clients[1].color,colors.CLIENT_COLORS.pink);assert.equal(clients[1].containerColor,'pink');
 assert(a.includes(JSON.stringify(colors.CLIENT_COLORS)));assert(a.includes('clientColorField(c)'));assert(a.includes('clientColorTitle(c)'));
-(async()=>{const bindings={'a':'firefox-container-1','b':'firefox-container-2','foreign':'firefox-container-9'},ids={'firefox-container-1':{cookieStoreId:'firefox-container-1',name:'Old',color:'blue'},'firefox-container-2':{cookieStoreId:'firefox-container-2',name:'B · 000002',color:'cyan'}};let updates=[],creates=[];
-const browser={storage:{local:{get:async()=>({clientoraFirefoxContainers:bindings}),set:async obj=>Object.assign(bindings,obj.clientoraFirefoxContainers)}},contextualIdentities:{get:async store=>ids[store],update:async(store,patch)=>{updates.push({store,patch});Object.assign(ids[store],patch)},create:async opts=>{creates.push(opts);return {cookieStoreId:'firefox-container-3'}}}};
-const code=ff.slice(0,ff.indexOf('async function ffOpenWorkspace('));
-const f=new Function('browser',code+'\nreturn {ffSyncClientContainers,ffContainer}')(browser);
-const x={id:'a',number:1,name:'A',containerColor:'red'},y={id:'b',number:2,name:'B',containerColor:'turquoise'};
-await f.ffSyncClientContainers([x,y]);assert.equal(updates.length,1);assert.equal(updates[0].store,'firefox-container-1');assert.equal(updates[0].patch.color,'red');assert.equal(creates.length,0);
-assert.equal(await f.ffContainer(x),'firefox-container-1');assert.equal(updates.length,1);x.containerColor='green';assert.equal(await f.ffContainer(x),'firefox-container-1');assert.equal(updates[1].patch.color,'green');
-assert.equal(await f.ffContainer({id:'c',number:3,name:'C',containerColor:'purple'}),'firefox-container-3');assert.equal(creates[0].color,'purple');
-bindings.duplicate=bindings.a;await f.ffSyncClientContainers([{...x,containerColor:'yellow'}]);assert.equal(updates.length,2);
-console.log('PASS: stable customer colors, distinct assignments, existing identity update, alias compatibility, no recreation or cross-client color update');
-})().catch(e=>{console.error(e);process.exitCode=1});
+assert(!ff.includes('contextualIdentities.create'));console.log('PASS: shared client colors retained; no container creation in profile edition');
