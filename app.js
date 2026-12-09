@@ -372,23 +372,42 @@ async function checkClientoraUpdates(){
  try{
   const permission={permissions:['nativeMessaging']};
   if(!await browser.permissions.contains(permission)&&!await browser.permissions.request(permission))throw Error(t('helperPermission'));
+  const ping=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'ping'});
+  if(!ping?.ok)throw Error(ping?.error||t('helperConnection'));
+  if(compareUpdateVersions(ping.version,'0.2.3')===-1)throw Error(t('updatesHelperRequired'));
   const r=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'updateStatus'});
-  if(!r?.ok||!r.file)throw Error(t('updatesHelperRequired'));
+  if(!r?.ok||!r.file)throw Error(localError(r?.error||t('helperConnection')));
   updateCenter={busy:false,result:r.file,error:'',checkedAt:Date.now()};
  }catch(e){updateCenter={busy:false,result:null,error:e.message,checkedAt:0}}
+ if(page==='updates'&&!cid)render();
+}
+async function installHelperFromUpdates(version){
+ if(updateCenter.busy||!updateCenter.result?.canSelfUpdate||!confirm(t('helperUpdateConfirm')+' '+version+'?'))return;
+ updateCenter={...updateCenter,busy:true,installing:true,error:''};render();
+ try{
+  const r=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'installHelperUpdate',updateVersion:version});
+  if(!r?.ok||r.file?.version!==version)throw Error(localError(r?.error||'Helper update failed'));
+  const ping=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'ping'});
+  if(!ping?.ok||ping.version!==version)throw Error(t('helperUpdatePingFailed'));
+  helperStatus={code:'',version,message:''};
+  updateCenter={...updateCenter,busy:false,installing:false,result:{...updateCenter.result,installedHelper:version}};
+  toast(t('helperUpdateInstalled'));await checkClientoraUpdates();return;
+ }catch(e){updateCenter={...updateCenter,busy:false,installing:false,error:e.message}}
  if(page==='updates'&&!cid)render();
 }
 function updatesView(){
  const r=updateCenter.result,installed=browser.runtime.getManifest().version;
  const status=(have,latest)=>{const c=compareUpdateVersions(have,latest);return t(c===null?'updatesUnknown':c<0?'updatesAvailable':'updatesCurrent')};
- const entry=(name,have,item,extra=null)=>div('card',h(name,'h3'),row(small(t('updatesInstalled')+': '+(have||'—')),sp(),small(t('updatesLatest')+': '+(item?.version||'—'))),small(status(have,item?.version)),item?.error?small(item.error):null,extra);
+ const entry=(name,have,item,extra=null)=>div('card',h(name,'h3'),div('update-status-lines',row(small(t('updatesInstalled')+': '+(have||'—')),sp(),small(t('updatesLatest')+': '+(item?.version||'—'))),div('update-state '+(compareUpdateVersions(have,item?.version)===0?'update-current':compareUpdateVersions(have,item?.version)===-1?'update-available':''),status(have,item?.version)),item?.error?small(item.error):null,extra));
  const inventory=r?.panels,versions=inventory?.versions||{},counts=Object.entries(versions).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
  const panelOld=counts.filter(([v])=>compareUpdateVersions(v,r?.panel?.version)===-1).reduce((n,[,count])=>n+count,0);
  const panelStatus=!inventory||!r?.panel?.version||!inventory.total?t('updatesUnknown'):panelOld?t('updatesAvailable'):inventory.missing||inventory.unknown?t('updatesUnknown'):t('updatesCurrent');
- const panelCard=div('card',h('Clientora Customer Panel','h3'),small(t('updatesLatest')+': '+(r?.panel?.version||'—')),small(panelStatus),inventory?div('',small(t('updatesProfiles')+': '+inventory.total),...counts.map(([v,n])=>small(v+' · '+n)),small(t('updatesMissing')+': '+inventory.missing+' · '+t('updatesUnknown')+': '+inventory.unknown),small(t('updatesInventoryHint'))):null,r?.panel?.error?small(r.panel.error):null);
- const check=b(t(updateCenter.busy?'updatesChecking':'updatesCheck'),checkClientoraUpdates,'primary');check.disabled=updateCenter.busy;
- const helper=entry('Clientora Helper',r?.installedHelper||helperStatus.version,r?.helper,r?.helper?.url&&compareUpdateVersions(r.installedHelper,r.helper.version)===-1?b(t('updatesDownloadHelper'),()=>browser.tabs.create({url:r.helper.url})):null);
- return [h(t('updates'),'h1'),card(row(check,b(t('updatesFirefoxGuide'),()=>{dialog.replaceChildren(h(t('updatesFirefoxGuide')),small(t('updatesFirefoxSteps')),row(b(t('cancel'),()=>dialog.close())));if(!dialog.open)dialog.showModal()})),updateCenter.checkedAt?small(t('updatesLastCheck')+': '+fmt(updateCenter.checkedAt)):null,updateCenter.error?small(updateCenter.error):null),entry('Clientora Manager',installed,r?.manager),panelCard,helper,card(h(t('updatesRestart'),'h3'),small(t('updatesRestartHint')),small(t('updatesSecurityHint')))];
+ const panelCard=div('card',h('Clientora Customer Panel','h3'),div('update-status-lines',small(t('updatesLatest')+': '+(r?.panel?.version||'—')),div('update-state '+(panelOld?'update-available':panelStatus===t('updatesCurrent')?'update-current':''),panelStatus),inventory?div('update-status-lines',small(t('updatesProfiles')+': '+inventory.total),...counts.map(([v,n])=>small(v+' · '+n)),small(t('updatesMissing')+': '+inventory.missing+' · '+t('updatesUnknown')+': '+inventory.unknown),small(t('updatesInventoryHint'))):null,r?.panel?.error?small(r.panel.error):null));
+ const check=b(t(updateCenter.installing?'helperUpdateInstalling':updateCenter.busy?'updatesChecking':'updatesCheck'),checkClientoraUpdates,'primary');check.disabled=updateCenter.busy;
+ const helperAvailable=compareUpdateVersions(r?.installedHelper,r?.helper?.version)===-1;
+ const install=b(t('helperUpdateInstall'),()=>installHelperFromUpdates(r.helper.version),'primary');install.disabled=updateCenter.busy;
+ const helper=entry('Clientora Helper',r?.installedHelper||helperStatus.version,r?.helper,helperAvailable?(r.canSelfUpdate?row(install):small(t('helperUpdateBootstrap'))):null);
+ return [h(t('updates'),'h1'),card(div('update-status-lines',row(check,b(t('updatesFirefoxGuide'),()=>{dialog.replaceChildren(h(t('updatesFirefoxGuide')),small(t('updatesFirefoxSteps')),row(b(t('cancel'),()=>dialog.close())));if(!dialog.open)dialog.showModal()})),updateCenter.checkedAt?small(t('updatesLastCheck')+': '+fmt(updateCenter.checkedAt)):null,updateCenter.error?div('update-error',updateCenter.error):null)),entry('Clientora Manager',installed,r?.manager),panelCard,helper,card(div('update-status-lines',h(t('updatesRestart'),'h3'),small(t('helperUpdateRestartHint')),r&&!r.canSelfUpdate?small(t('helperUpdateBootstrap')):null))];
 }
 function liteSettings(){
  const languages=[['de','Deutsch'],['en','English'],['tr','Türkçe'],['auto',t('auto')]];

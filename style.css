@@ -402,3 +402,5 @@ body:not(.panel) .customer-page-scroll .document-status-row{scroll-margin-top:va
 
 /* Profile preview retains the original desktop horizontal navigation. */
 body:not(.panel) header>nav{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap}
+
+.update-status-lines{display:flex;flex-direction:column;gap:8px}.update-state{font-size:.9rem;font-weight:600}.update-current{color:#22a06b}.update-available{color:#d97706}.update-error{color:#ef4444;overflow-wrap:anywhere}

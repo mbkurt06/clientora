@@ -21,7 +21,7 @@ const updateFeed="https://raw.githubusercontent.com/mbkurt06/clientora/profiles-
 var updateVersionRE=regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
 type updateItem struct {Version string `json:"version,omitempty"`; URL string `json:"url,omitempty"`; Error string `json:"error,omitempty"`}
 type panelInventory struct {Versions map[string]int `json:"versions"`; Missing int `json:"missing"`; Unknown int `json:"unknown"`; Total int `json:"total"`}
-type updateInfo struct {Manager updateItem `json:"manager"`; Panel updateItem `json:"panel"`; Helper updateItem `json:"helper"`; InstalledHelper string `json:"installedHelper"`; Panels panelInventory `json:"panels"`}
+type updateInfo struct {Manager updateItem `json:"manager"`; Panel updateItem `json:"panel"`; Helper updateItem `json:"helper"`; InstalledHelper string `json:"installedHelper"`; CanSelfUpdate bool `json:"canSelfUpdate"`; Panels panelInventory `json:"panels"`}
 func newerUpdate(a,b string)bool{
  if !updateVersionRE.MatchString(a){return false};if !updateVersionRE.MatchString(b){return true}
  x,y:=strings.Split(a,"."),strings.Split(b,".")
@@ -90,7 +90,7 @@ func installedPanels(base string)panelInventory{
  return p
 }
 func updateStatus()(json.RawMessage,error){
- out:=updateInfo{InstalledHelper:helperVersion,Panels:installedPanels(filepath.Dir(appDir()))}
+ out:=updateInfo{InstalledHelper:helperVersion,CanSelfUpdate:helperUpdateEnabled(),Panels:installedPanels(filepath.Dir(appDir()))}
  var wg sync.WaitGroup;wg.Add(3)
  go func(){defer wg.Done();out.Manager=addonUpdate("manager",firefoxID)}()
  go func(){defer wg.Done();out.Panel=addonUpdate("panel",viewerID)}()

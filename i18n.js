@@ -475,3 +475,20 @@ Object.assign(words,{
  profileDeleteStarting:["The customer profile is starting. Close it before deleting.","Das Kundenprofil startet gerade. Vor dem Löschen beenden.","Müşteri profili başlatılıyor. Silmeden önce kapat."],
  profileDeletePending:["A previous profile deletion is incomplete. Do not reopen the profile; retry after checking the folder.","Eine frühere Profillöschung ist unvollständig. Profil nicht erneut öffnen; Ordner prüfen und erneut versuchen.","Önceki profil silme işlemi tamamlanmamış. Profili tekrar açma; klasörü kontrol edip yeniden dene."]
 });
+
+Object.assign(words,{
+ helperUpdateInstall:["Update Helper","Helper aktualisieren","Helper'ı güncelle"],
+ helperUpdateInstalling:["Installing verified Helper…","Signierter Helper wird installiert…","İmzalı Helper kuruluyor…"],
+ helperUpdateConfirm:["Install the signed Clientora Helper version","Signierte Clientora-Helper-Version installieren","İmzalı Clientora Helper sürümü kurulsun mu:"],
+ helperUpdateInstalled:["Helper updated successfully","Helper erfolgreich aktualisiert","Helper başarıyla güncellendi"],
+ helperUpdatePingFailed:["Update installed but the new Helper did not respond. Check the installation before retrying.","Update installiert, aber der neue Helper antwortet nicht. Installation vor einem erneuten Versuch prüfen.","Güncelleme kuruldu ancak yeni Helper yanıt vermedi. Tekrar denemeden kurulumu kontrol et."],
+ helperUpdateBootstrap:["Automatic installation requires a one-time installation of a Helper with the trusted update key.","Für die automatische Installation muss einmalig ein Helper mit vertrauenswürdigem Update-Schlüssel installiert werden.","Otomatik kurulum için güvenilir güncelleme anahtarını içeren Helper bir kez kurulmalıdır."],
+ helperUpdateRestartHint:["Helper updates normally take effect on the next native connection. Open customer panels may need reconnecting. Firefox is never forcibly closed.","Helper-Updates wirken normalerweise bei der nächsten nativen Verbindung. Offene Kundenpanels ggf. neu verbinden. Firefox wird nicht zwangsweise beendet.","Helper güncellemeleri genellikle sonraki bağlantıda etkinleşir. Açık müşteri panellerini yeniden bağlamak gerekebilir. Firefox zorla kapatılmaz."],
+ helperUpdateKeyMissing:["Trusted update key is missing","Vertrauenswürdiger Update-Schlüssel fehlt","Güvenilir güncelleme anahtarı eksik"],
+ helperUpdateInvalidSignature:["Invalid update signature","Ungültige Update-Signatur","Geçersiz güncelleme imzası"],
+ helperUpdateInvalidHash:["Package hash does not match","Paket-Prüfsumme stimmt nicht überein","Paket özeti eşleşmiyor"],
+ helperUpdateInvalidVersion:["Invalid version or downgrade","Ungültige Version oder Downgrade","Geçersiz sürüm veya eski sürüme dönüş"],
+ helperUpdateInvalidAsset:["Invalid platform package","Ungültiges Plattformpaket","Geçersiz platform paketi"],
+ helperUpdateSelfTestFailed:["New Helper self-test failed; old Helper unchanged","Selbsttest fehlgeschlagen; alter Helper unverändert","Yeni Helper testi başarısız; eski Helper korunuyor"],
+ helperUpdateBusy:["Another update is running or an interrupted update needs inspection","Ein Update läuft oder ein unterbrochenes Update muss geprüft werden","Başka güncelleme çalışıyor veya yarım kalmış işlem kontrol edilmeli"]
+});
