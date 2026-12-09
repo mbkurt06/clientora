@@ -64,6 +64,7 @@ func openProfile(c config,q request)error{
  dir,e:=profileDir(filepath.Dir(appDir()),q.Marker,q.ClientID);if e!=nil{return e}
  if profileLockActive(dir){return errors.New("Firefox-Profil bereits geöffnet. Kundenpanel verbinden oder vorhandenes Fenster verwenden.")}
  args,e:=firefoxProfileArgs(dir,q.URLs);if e!=nil{return e}
+ if e=initializeCustomerToolbar(dir);e!=nil{return e}
  // Firefox owns the profile lock. Never delete or bypass it.
  // A fresh process must not inherit Firefox restart/profile or another
  // customer's launch ticket from its parent.

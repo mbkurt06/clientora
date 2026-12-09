@@ -4,7 +4,7 @@ const manager=JSON.parse(fs.readFileSync('firefox/manifest.json')),viewer=JSON.p
 assert(!fs.existsSync('manifest.json'),'Do not ship a root Chrome manifest');
 const built=JSON.parse(fs.readFileSync('Firefox-Erweiterung/manifest.json','utf8'));
 assert.deepEqual(built,manager);assert(!built.background.service_worker);assert(built.background.scripts.length>0);
-assert.equal(manager.browser_specific_settings.gecko.id,'clientora-profiles@clientora.local');assert.equal(viewer.browser_specific_settings.gecko.id,'clientora-profile-panel@clientora.local');
+assert.equal(manager.browser_specific_settings.gecko.id,'clientora-profiles@clientora.local');assert.equal(viewer.browser_specific_settings.gecko.id,'clientora-profile-panel@clientora.local');assert.equal(viewer.action.default_area,'navbar');
 for(const m of [manager,viewer]){assert(!m.permissions.includes('scripting'));assert(!m.permissions.includes('contextualIdentities'));assert(!m.permissions.includes('cookies'));assert(!m.optional_permissions.includes('privacy'));assert(!m.host_permissions);assert(!m.optional_host_permissions);assert.equal(m.incognito,'not_allowed')}
 assert(!a.includes('passwordSavingEnabled'));assert(!a.includes('isPanel?loginFillButton'));assert(a.includes("return openIsolatedWorkspace(c,item)"));assert(a.includes('FS.connectHelper(true)'));assert(!a.includes("ping.version!=='0.2.0'"));assert(a.includes('profileRegistrationHint'));
 assert(!fs.readFileSync('firefox/firefox-workspace.js','utf8').includes('contextualIdentities.create'));
