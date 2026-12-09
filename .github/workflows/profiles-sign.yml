@@ -1,13 +1,18 @@
 name: Clientora Profiles - AMO signed updates
 on:
+  # Ordinary development pushes never submit to Mozilla.
+  # A release commit must explicitly change the release request file.
   push:
     branches: [firefox-profile]
     paths:
-      - firefox/manifest.json
-      - profile-panel/manifest.json
-      - .github/workflows/profiles-sign.yml
-      - scripts/publish-signed.py
+      - .clientora-release.json
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Submit approved release versions to Mozilla and publish'
+        type: boolean
+        default: false
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -31,7 +36,7 @@ jobs:
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
   sign:
     needs: verify
-    if: github.ref == 'refs/heads/firefox-profile'
+    if: github.ref == 'refs/heads/firefox-profile' && ((github.event_name == 'workflow_dispatch' && inputs.publish == true) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release Clientora Profiles:')))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

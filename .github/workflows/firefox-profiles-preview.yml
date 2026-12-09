@@ -3,6 +3,12 @@ on:
   push:
     branches: [firefox-profile]
   workflow_dispatch:
+    inputs:
+      publish_helper:
+        description: 'Publish the tested Helper release'
+        type: boolean
+        default: false
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -107,7 +113,7 @@ jobs:
 
   helper-release:
     needs: [preview, macos]
-    if: github.ref == 'refs/heads/firefox-profile'
+    if: github.ref == 'refs/heads/firefox-profile' && ((github.event_name == 'workflow_dispatch' && inputs.publish_helper == true) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release Clientora Profiles:')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
