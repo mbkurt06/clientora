@@ -341,7 +341,7 @@ async function readStorageStatus(){
  try{backupStatus=await FS.backupStatus()}catch{}
 }
 function storageStatusText(){return folderState==='ready'?t('storageReady')+' · Helper '+helperStatus.version:t(helperStatus.code||'storageMissing')}
-function setupDownload(){return chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/releases/tag/profiles-v0.2.0-preview'})}
+function setupDownload(){return chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/releases'})}
 function helperErrorDialog(e,retry,title='isolatedProfileTitle'){
  const code=e.helperCode||'helperOperationError';
  const detail=e.message===code?null:small(t('nativeError')+': '+localError(String(e.message||e)));
@@ -930,14 +930,24 @@ async function openIsolatedWorkspace(c,item=null){
  if(c.archived){toast(t('archiveNotice'));return}
  try{
   // Never open customer websites in the dashboard's Firefox profile.
-  const {root}=await FS.connectHelper(true);
+  const {root,version}=await FS.connectHelper(true);
   folderState='ready';
   const handle=await FS.client(c),parts=await root.resolve(handle);
   if(!parts||parts.length!==2||!['Kunden','Musteriler'].includes(parts[0])||parts[1]!==c.folder)throw Error(t('nativeWrongFolder'));
   const marker=await FS.nativeFolderMarker(root),urls=(item?[item]:(c.sites||[]).filter(x=>x.openOnStartup!==false)).map(x=>x.url);
   const message={action:'openProfile',marker,parts,clientId:c.id,urls,openSite:!!item};
   const existing=(await chrome.storage.local.get('clientoraHubBindings')).clientoraHubBindings||{};
-  if(existing[c.id]?.token)await api('hubPublishView',{cid:c.id,marker,parts});
+  let binding=existing[c.id];
+  if(!binding?.token&&Number(version.split('.')[2])>=1){
+   const r=await hubNative({action:'hubPairCode',clientId:c.id,marker,parts});
+   binding={marker,parts,token:r.token};
+   await chrome.storage.local.set({clientoraHubBindings:{...existing,[c.id]:binding}});
+  }
+  if(binding?.token){
+   if(binding.marker!==marker||JSON.stringify(binding.parts)!==JSON.stringify(parts))throw Error(t('nativeWrongFolder'));
+   await api('hubPublishView',{cid:c.id,marker,parts});
+   if(Number(version.split('.')[2])>=1)message.token=binding.token;
+  }
   if(new TextEncoder().encode(JSON.stringify(message)).length>65536)throw Error(t('isolatedTooManySites'));
   const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',message);
   if(!result?.ok)throw Error(result?.error||t('isolatedHelperOld'));

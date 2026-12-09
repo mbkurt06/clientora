@@ -32,6 +32,12 @@ func setup()error{return setupFirefox()}
 
 func setupFirefox()error{
  old,_:=readConfig(filepath.Join(appDir(),"firefox-config.json"))
+ if old.Origin==firefoxID&&existsDir(old.Root){
+  if !confirmStep("Clientora – Helper Update",fmt.Sprintf("Helper auf %s aktualisieren? Datenordner, Firefox-Profile und bestehende Installationsrichtlinie bleiben erhalten. Bitte Firefox vorher vollständig schließen.",helperVersion)){return errCancel}
+  if e:=installHelper(old);e!=nil{return e}
+  alert("Clientora – Firefox","Helper "+helperVersion+" aktualisiert. Firefox wieder öffnen.")
+  return nil
+ }
  chosen,e:=chooseFolder(old.Root);if e!=nil{return e}
  root,e:=filepath.Abs(chosen);if e!=nil{return e}
  // Use a separate test folder by default; never silently share Chrome data.

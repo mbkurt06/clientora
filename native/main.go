@@ -15,7 +15,7 @@ import (
 const hostName = "com.clientora.profilemanager"
 const viewerHostName = "com.clientora.profileviewer"
 const viewerID = "clientora-profile-panel@clientora.local"
-const helperVersion = "0.2.0"
+const helperVersion = "0.2.1"
 const firefoxID = "clientora-profiles@clientora.local"
 // Set at release build time only after the official Web Store listing exists.
 var storeID string
@@ -56,7 +56,7 @@ func resolve(c config,q request)(string,error){
 func viewerNative(r io.Reader,w io.Writer){
  res:=response{Version:helperVersion}
  q,e:=readMessage(r)
- if e==nil{switch q.Action{case "hubGet":res.Snapshot,e=hubGet(q.Token);case "hubWatch":e=hubWatch(q.Token,r,w);if e==nil{return};case "customerList","customerOpen","customerEdit","customerEditStatus":res.File,e=viewerScoped(q);default:e=errors.New("Kundenzugriff nicht erlaubt")}}
+ if e==nil{switch q.Action{case "hubAutoPair":res.Token,res.Snapshot,e=claimLaunchTicket();case "hubGet":res.Snapshot,e=hubGet(q.Token);case "hubWatch":e=hubWatch(q.Token,r,w);if e==nil{return};case "customerList","customerOpen","customerEdit","customerEditStatus":res.File,e=viewerScoped(q);default:e=errors.New("Kundenzugriff nicht erlaubt")}}
  if e!=nil{res.Error=e.Error()}else{res.OK=true};_ = writeMessage(w,res)
 }
 func native(origin string,r io.Reader,w io.Writer){

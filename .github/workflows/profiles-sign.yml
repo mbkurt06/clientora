@@ -25,6 +25,7 @@ jobs:
           set -euo pipefail
           node scripts/build-firefox.cjs
           for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect; do node "tests/$test.cjs"; done
+          node tests/panel-focus.cjs
           python3 tests/signed-updates.py
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel

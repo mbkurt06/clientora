@@ -44,17 +44,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package native Helper for Windows
+        shell: pwsh
+        run: Compress-Archive -Path dist/Clientora-Profiles-Setup-Windows-x64.exe -DestinationPath Clientora-Helper-Windows-0.2.1.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: helper-windows
+          path: Clientora-Helper-Windows-0.2.1.zip
+          if-no-files-found: error
       - name: Package preview
         shell: pwsh
         run: |
           Copy-Item Firefox-Erweiterung -Destination dist/Manager -Recurse
           Copy-Item profile-panel -Destination dist/CustomerPanel -Recurse
           Copy-Item README.md dist/README.md
-          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.1-preview.zip
+          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.2-preview.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-0.2.1-preview
-          path: Clientora-Profiles-0.2.1-preview.zip
+          name: Clientora-Profiles-0.2.2-preview
+          path: Clientora-Profiles-0.2.2-preview.zip
           if-no-files-found: error
 
   macos:
@@ -84,9 +92,39 @@ jobs:
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
           npx --yes web-ext@10.6.0 build --source-dir Firefox-Erweiterung --artifacts-dir dist
           npx --yes web-ext@10.6.0 build --source-dir profile-panel --artifacts-dir dist
-          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.1-preview.zip *)
+          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.2-preview.zip *)
+          (cd dist && zip -q ../Clientora-Helper-macOS-0.2.1.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-macOS-0.2.1-preview
-          path: Clientora-Profiles-macOS-0.2.1-preview.zip
+          name: helper-macos
+          path: Clientora-Helper-macOS-0.2.1.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Clientora-Profiles-macOS-0.2.2-preview
+          path: Clientora-Profiles-macOS-0.2.2-preview.zip
+          if-no-files-found: error
+
+  helper-release:
+    needs: [preview, macos]
+    if: github.ref == 'refs/heads/firefox-profile'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: helper-*
+          merge-multiple: true
+          path: packages
+      - name: Publish tested Helper packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view profiles-helper-v0.2.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Helper version already published; no overwrite"
+          else
+            (cd packages && sha256sum *.zip > SHA256SUMS.txt)
+            gh release create profiles-helper-v0.2.1 packages/*.zip packages/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles Helper 0.2.1" --notes "Explicit customer windows, launch ticket provisioning, existing configuration preserved. Unsigned native setup; test with fictional data."
+          fi

@@ -1,6 +1,6 @@
 'use strict';
 const host='com.clientora.profileviewer',root=document.getElementById('app');
-let section='general',generation=0,stamp='',timer=null,editing=false,pending=null,docPath=[];
+let section='credentials',generation=0,stamp='',timer=null,editing=false,pending=null,docPath=[];
 function node(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=String(text);if(cls)e.className=cls;return e}
 function button(text,fn){const b=node('button',text);b.type='button';b.onclick=()=>Promise.resolve(fn()).catch(showError);return b}
 function showError(e){stamp='';root.replaceChildren(node('p',e.message||e,'error'),button('Erneut versuchen',refresh))}
@@ -24,7 +24,13 @@ async function liveCopy(b,value,kind,record=null){
 }
 function copyLine(label,value,b,kind,record=null){const line=node('div','','line'),text=node('span',label+': '+(kind==='password'?'••••••••':value||'—'));const copy=button('Kopieren',()=>liveCopy(b,value,kind,record));copy.disabled=!value;line.append(text,copy);return line}
 function pair(){
- root.replaceChildren(node('h2','Kundenprofil verbinden'),node('p','Verbindungscode aus dem Clientora-Hauptprofil einfügen.','muted'));
+ document.getElementById('panel-title').textContent='◈ Clientora';
+ root.replaceChildren(node('h2','Kundenprofil verbinden'),node('p','Einmalig den lokalen Helper erlauben, um dieses gestartete Kundenprofil automatisch zu verbinden.','muted'));
+ const auto=button('Automatisch verbinden',async()=>{
+  if(!await browser.permissions.request({permissions:['nativeMessaging']}))throw Error('Berechtigung fehlt');
+  if(await browser.runtime.sendMessage({action:'autoPair'})){stamp='';return refresh()}
+  alert('Keine verifizierte Startverbindung verfügbar. Kundenprofil neu starten oder privaten Verbindungscode verwenden.');
+ });auto.className='primary';root.append(auto,node('p','Alternativ: Verbindungscode aus dem Hauptprofil','muted'));
  const input=node('input');input.type='password';input.autocomplete='off';input.placeholder='Verbindungscode';
  const submit=button('Verbinden',async()=>{
   const token=input.value.trim().toLowerCase();if(!/^[a-f0-9]{64}$/.test(token))throw Error('Ungültiger Verbindungscode');
@@ -48,8 +54,13 @@ async function refresh(){
  if(pending){const status=(await native('customerEditStatus',b.token)).file;if(status?.id===pending){pending=null;stamp='';alert(status.status==='saved'?'Gespeichert':status.status==='conflict'?'Daten wurden im Hauptprofil geändert. Bitte erneut bearbeiten.':'Änderung abgelehnt.')} }
  const fingerprint=JSON.stringify([section,s.contact,docPath,pending,s.cid,s.name,s.email,s.emails,s.phone,s.address,s.tasks,s.documents,s.notes,s.sites,s.partial,section==='credentials'?records:null,s.registrationUnavailable]);
  if(fingerprint===stamp&&section!=='documents')return;stamp=fingerprint;
- const select=node('select');for(const [v,l] of [['general','Kundendaten'],['documents','Dokumente'],['tasks','Aufgaben'],['notes','Notizen'],['sites','Webseiten'],['credentials','Zugangsdaten']]){const opt=node('option',l);opt.value=v;select.append(opt)}select.value=section;select.onchange=()=>{section=select.value;docPath=[];stamp='';refresh().catch(showError)};
- root.replaceChildren(node('h2',s.name),node('p','#'+String(s.number||'').padStart(6,'0'),'muted'),select,node('p','Kundendaten · mit Hauptprofil verbunden','muted'));
+ const nav=node('nav','','section-nav');nav.setAttribute('aria-label','Kundenbereiche');
+ const sections=[['general','Kundendaten'],['documents','Dokumente'],['tasks','Aufgaben'],['sites','Webseiten'],['credentials','Passwörter'],['notes','Notizen']];
+ for(const [v,l] of sections){const tab=button(l,()=>{section=v;docPath=[];stamp='';return refresh()});tab.className=section===v?'active':'';tab.setAttribute('aria-current',section===v?'page':'false');nav.append(tab)}
+ document.getElementById('panel-title').textContent='◈ Clientora – '+s.name;
+ document.title='Clientora – '+s.name;
+ browser.sidebarAction.setTitle({title:'Clientora – '+s.name}).catch(()=>{});
+ root.replaceChildren(node('p','#'+String(s.number||'').padStart(6,'0'),'muted'),nav,node('p',(sections.find(x=>x[0]===section)?.[1]||'')+' · mit Hauptprofil verbunden','muted'));
  if(s.partial)root.append(node('p','Teilansicht – vollständige Daten im Hauptprofil.','muted'));
  if(section==='general'||section==='credentials'){
   for(const mail of [...new Set([...(s.emails||[]),s.email].filter(Boolean))])root.append(copyLine('E-Mail',mail,b,'email'));
@@ -64,7 +75,7 @@ async function refresh(){
   if(!(s[section]||[]).length)root.append(node('p','Keine Einträge','muted'));
   if(section==='documents')await renderFiles(b,g);
  }
- root.append(button('Verbindung trennen',async()=>{if(confirm('Verbindung zu diesem Kunden trennen?')){await browser.storage.local.remove('binding');stamp='';refresh()}}));
+ root.append(button('Verbindung trennen',async()=>{if(confirm('Verbindung zu diesem Kunden trennen?')){await browser.storage.local.remove('binding');stamp='';section='credentials';browser.sidebarAction.setTitle({title:'Clientora'}).catch(()=>{});refresh()}}));
 }
 function editContact(s,b){
  editing=true;generation++;root.replaceChildren(node('h2','Kundendaten bearbeiten'));

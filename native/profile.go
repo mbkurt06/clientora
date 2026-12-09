@@ -52,9 +52,9 @@ func firefoxExecutable()(string,error){
 func firefoxProfileArgs(dir string,urls []string)([]string,error){
  if !filepath.IsAbs(dir){return nil,errors.New("Profilpfad muss absolut sein")}
  safe,e:=profileURLs(urls);if e!=nil{return nil,e}
- args:=[]string{"-no-remote","-profile",dir}
- if len(safe)==0{return append(args,"-url","about:blank"),nil}
- for _,u:=range safe{args=append(args,"-url",u)}
+ args:=[]string{"-new-instance","-profile",dir}
+ if len(safe)==0{return append(args,"-new-window","about:newtab"),nil}
+ args=append(args,"-new-window",safe[0]);for _,u:=range safe[1:]{args=append(args,"-new-tab",u)}
  return args,nil
 }
 func openProfile(c config,q request)error{
@@ -65,6 +65,23 @@ func openProfile(c config,q request)error{
  if profileLockActive(dir){return errors.New("Firefox-Profil bereits geöffnet. Kundenpanel verbinden oder vorhandenes Fenster verwenden.")}
  args,e:=firefoxProfileArgs(dir,q.URLs);if e!=nil{return e}
  // Firefox owns the profile lock. Never delete or bypass it.
+ // A fresh process must not inherit Firefox restart/profile or another
+ // customer's launch ticket from its parent.
  cmd:=exec.Command(exe,args...);cmd.Stdin=nil;cmd.Stdout=nil;cmd.Stderr=nil
- if e=cmd.Start();e!=nil{return e};return cmd.Process.Release()
+ ticket,err:=prepareLaunchTicket(c,q);if err!=nil{return err}
+ cmd.Env=profileLaunchEnv(os.Environ(),ticket.Nonce)
+ if e=cmd.Start();e!=nil{return e}
+ if ticket.Nonce!=""{ticket.PID=cmd.Process.Pid;_ = saveLaunchTicket(ticket)}
+ return cmd.Process.Release()
+}
+
+func profileLaunchEnv(env []string,nonce string)[]string{
+ out:=[]string{}
+ for _,line:=range env{
+  key:=strings.ToUpper(strings.SplitN(line,"=",2)[0])
+  if strings.HasPrefix(key,"XRE_")||strings.HasPrefix(key,"MOZ_CRASHREPORTER_")||key=="MOZ_APP_SILENT_START"||key=="MOZ_LAUNCHED_CHILD"||key=="MOZ_NO_REMOTE"||key=="MOZ_NEW_INSTANCE"||key=="CLIENTORA_LAUNCH_TICKET"{continue}
+  out=append(out,line)
+ }
+ if nonce!=""{out=append(out,"CLIENTORA_LAUNCH_TICKET="+nonce)}
+ return out
 }
