@@ -84,8 +84,8 @@ func swapHelperBinary(target,staged,backup string,windows bool)error{
  }
  src,e:=os.Open(target);if e!=nil{return e};defer src.Close()
  dst,e:=os.OpenFile(backup,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0700);if e!=nil{return e}
- _,copyErr:=io.Copy(dst,src);syncErr:=dst.Sync();closeErr:=dst.Close()
- if e=errors.Join(copyErr,syncErr,closeErr);e!=nil{_ = os.Remove(backup);return e}
+ _,copyErr:=io.Copy(dst,src);syncErr:=dst.Sync();closeErr:=dst.Close();sourceCloseErr:=src.Close()
+ if e=errors.Join(copyErr,syncErr,closeErr,sourceCloseErr);e!=nil{_ = os.Remove(backup);return e}
  if e=os.Rename(staged,target);e!=nil{_ = os.Remove(backup);return e};return nil
 }
 func installSignedHelper(want string)(json.RawMessage,error){

@@ -22,7 +22,7 @@ func TestHelperSwap(t *testing.T){
   if e:=swapHelperBinary(target,newFile,backup,win);e==nil{t.Fatal("missing staged file accepted")}
   raw,e:=os.ReadFile(target);if e!=nil||string(raw)!="old"{t.Fatal("old executable lost",e)}
   if e=os.WriteFile(newFile,[]byte("new"),0700);e!=nil{t.Fatal(e)}
-  if e=swapHelperBinary(target,newFile,backup,win);e!=nil{t.Fatal(e)}
+  if e=swapHelperBinary(target,newFile,backup,win);e!=nil{t.Fatal(win,e)}
   raw,e=os.ReadFile(target);if e!=nil||string(raw)!="new"{t.Fatal(e)}
   raw,e=os.ReadFile(backup);if e!=nil||string(raw)!="old"{t.Fatal("backup missing",e)}
  }
