@@ -1,0 +1,35 @@
+name: Clientora Manager 0.2.1 AMO packages
+on:
+  push:
+    branches: [amo-source-v0.2.1-manager]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Build and verify manager
+        run: |
+          set -euo pipefail
+          node scripts/build-firefox.cjs
+          for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect; do node "tests/$test.cjs"; done
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
+          mkdir -p dist
+          (cd Firefox-Erweiterung && zip -qr ../dist/Clientora-Profiles-Manager-AMO-0.2.1.zip .)
+          git archive --format=zip --prefix=Clientora-Profiles-Source-0.2.1/ HEAD -o dist/Clientora-Profiles-Source-0.2.1.zip
+          for f in dist/*.zip; do unzip -tq "$f"; done
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Clientora-Manager-0.2.1-AMO
+          path: dist/*
+      - name: Publish preview ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create profiles-v0.2.1-preview dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Manager 0.2.1 – unsigned AMO update" --notes "Manager-only update. Existing Helper and Customer Panel 0.2.0 compatible. Automatic root binding and error-specific connection diagnostics. Submit manager as a new version; no new signing for viewer. Fictional data only until runtime validation."
