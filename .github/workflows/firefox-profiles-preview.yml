@@ -11,6 +11,8 @@ on:
         required: true
 permissions:
   contents: read
+env:
+  HELPER_UPDATE_PUBLIC_KEY: ${{ vars.CLIENTORA_HELPER_PUBLIC_KEY }}
 concurrency:
   group: clientora-profiles-preview
   cancel-in-progress: true
@@ -33,6 +35,112 @@ jobs:
           Set-Location native
           go test ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:HELPER_UPDATE_PUBLIC_KEY -and $env:HELPER_UPDATE_PUBLIC_KEY -cnotmatch '^[0-9a-f]{64}
+          $env:GOARCH = 'amd64'
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.helperUpdatePublicKey=$env:HELPER_UPDATE_PUBLIC_KEY" -o ../dist/Clientora-Profiles-Setup-Windows-x64.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and verify profile extensions
+        shell: pwsh
+        run: |
+          node scripts/build-firefox.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($test in @('smoke','notifications','datetime','clock','client-colors','document-dashboard','activities','profile-preview','helper-connect')) {
+            node "tests/$test.cjs"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package native Helper for Windows
+        shell: pwsh
+        run: Compress-Archive -Path dist/Clientora-Profiles-Setup-Windows-x64.exe -DestinationPath Clientora-Helper-Windows-0.2.4.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: helper-windows
+          path: Clientora-Helper-Windows-0.2.4.zip
+          if-no-files-found: error
+      - name: Package preview
+        shell: pwsh
+        run: |
+          Copy-Item Firefox-Erweiterung -Destination dist/Manager -Recurse
+          Copy-Item profile-panel -Destination dist/CustomerPanel -Recurse
+          Copy-Item README.md dist/README.md
+          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.5-preview.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Clientora-Profiles-0.2.5-preview
+          path: Clientora-Profiles-0.2.5-preview.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Test and build macOS Helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cd native
+          go test ./...
+          if [[ -n "$HELPER_UPDATE_PUBLIC_KEY" && ! "$HELPER_UPDATE_PUBLIC_KEY" =~ ^[0-9a-f]{64}$ ]]; then exit 1; fi
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-X main.helperUpdatePublicKey=$HELPER_UPDATE_PUBLIC_KEY" -o ../dist/Clientora-Profiles-Setup-macOS-arm64 .
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-X main.helperUpdatePublicKey=$HELPER_UPDATE_PUBLIC_KEY" -o ../dist/Clientora-Profiles-Setup-macOS-amd64 .
+          cd ..
+          node scripts/build-firefox.cjs
+          for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect; do node "tests/$test.cjs"; done
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
+          npx --yes web-ext@10.6.0 build --source-dir Firefox-Erweiterung --artifacts-dir dist
+          npx --yes web-ext@10.6.0 build --source-dir profile-panel --artifacts-dir dist
+          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.5-preview.zip *)
+          (cd dist && zip -q ../Clientora-Helper-macOS-0.2.4.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: helper-macos
+          path: Clientora-Helper-macOS-0.2.4.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Clientora-Profiles-macOS-0.2.5-preview
+          path: Clientora-Profiles-macOS-0.2.5-preview.zip
+          if-no-files-found: error
+
+  helper-release:
+    needs: [preview, macos]
+    if: github.ref == 'refs/heads/firefox-profile' && ((github.event_name == 'workflow_dispatch' && inputs.publish_helper == true) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release Clientora Profiles:')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: helper-*
+          merge-multiple: true
+          path: packages
+      - name: Publish tested Helper packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HELPER_UPDATE_SIGNING_KEY: ${{ secrets.CLIENTORA_HELPER_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if gh release view profiles-helper-v0.2.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Helper version already published; no overwrite"
+          else
+            python3 scripts/sign-helper-release.py packages 0.2.4
+            (cd packages && sha256sum *.zip helper-update.json helper-update.sig > SHA256SUMS.txt)
+            gh release create profiles-helper-v0.2.4 packages/*.zip packages/helper-update.json packages/helper-update.sig packages/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles Helper 0.2.4" --notes "Confirmed customer profile deletion; document files and existing configuration preserved. Unsigned native setup; test with fictional data."
+          fi
+) { throw "Invalid Helper public key" }
           $env:CGO_ENABLED = '0'
           $env:GOARCH = 'amd64'
           go build -trimpath -ldflags "-s -w -H windowsgui" -o ../dist/Clientora-Profiles-Setup-Windows-x64.exe .
