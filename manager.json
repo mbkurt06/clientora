@@ -1,7 +1,13 @@
 {
   "addons": {
     "clientora-profiles@clientora.local": {
-      "updates": []
+      "updates": [
+        {
+          "version": "0.2.2",
+          "update_link": "https://github.com/mbkurt06/clientora/releases/download/profiles-manager-v0.2.2/Clientora-manager-0.2.2.xpi",
+          "update_hash": "sha256:0d0c1fb9f9c871a1f9efdb279da384c99074ca6d6e1fe6becbc2f1d4ec97c8f1"
+        }
+      ]
     }
   }
 }
