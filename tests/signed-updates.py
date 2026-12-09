@@ -1,4 +1,4 @@
-import importlib.util, json, pathlib, tempfile, unittest, zipfile, plistlib
+import importlib.util, json, pathlib, tempfile, unittest, zipfile, plistlib, threading
 spec=importlib.util.spec_from_file_location("publish",pathlib.Path("scripts/publish-signed.py"))
 p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 class Tests(unittest.TestCase):
@@ -7,6 +7,33 @@ class Tests(unittest.TestCase):
         self.assertTrue(p.approved(d,"0.2.2"))
         d["file"]["status"]="unreviewed";self.assertFalse(p.approved(d,"0.2.2"))
         self.assertFalse(p.approved(None,"0.2.2"))
+    def test_parallel_preparations(self):
+        started=threading.Event()
+        release=threading.Event()
+        def prepare(component):
+            if component=="manager":
+                started.set()
+                if not release.wait(5): raise TimeoutError("panel did not complete independently")
+                return "manager ready"
+            if not started.wait(5): raise TimeoutError("manager never started")
+            return "panel ready"
+        results=p.completed_preparations(["manager","panel"],prepare)
+        try:
+            item,future=next(results)
+            self.assertEqual(item,"panel")
+            self.assertEqual(future.result(),"panel ready")
+        finally:
+            release.set()
+        item,future=next(results)
+        self.assertEqual((item,future.result()),("manager","manager ready"))
+        self.assertRaises(StopIteration,next,results)
+    def test_parallel_failure_isolated(self):
+        def prepare(component):
+            if component=="manager": raise ValueError("pending")
+            return "panel ready"
+        results=dict(p.completed_preparations(["manager","panel"],prepare))
+        self.assertEqual(results["panel"].result(),"panel ready")
+        self.assertRaises(ValueError,results["manager"].result)
     def test_policy(self):
         with tempfile.TemporaryDirectory() as t:
             path=pathlib.Path(t);p.policy_files(path)

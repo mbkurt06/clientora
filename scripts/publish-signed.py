@@ -1,6 +1,8 @@
 """Publish approved AMO unlisted XPIs only. No secret values in outputs or git."""
 import base64, hashlib, hmac, json, os, pathlib, plistlib, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
 REPO = "mbkurt06/clientora"
 FEED = "https://raw.githubusercontent.com/" + REPO + "/profiles-updates"
 AMO = "https://addons.mozilla.org"
@@ -92,6 +94,72 @@ def policy_files(target):
     (target/"Clientora-Panel.mobileconfig").write_bytes(plistlib.dumps(profile))
     (target/"panel-policy.json").write_text(json.dumps({"policies":settings},indent=2)+"\n")
 
+def prepare_component(repo, tmp, source_archive, component, v, guid, folder):
+    """Submit and wait independently. Never modify the shared update checkout."""
+    source=repo/folder
+    detail=version_detail(guid,v)
+    if detail is None:
+        print(component+": submitting "+v+" to AMO (unlisted)",flush=True)
+        result=subprocess.run(["npx","--yes","web-ext@10.6.0","sign","--channel=unlisted",
+            "--source-dir="+str(source),"--artifacts-dir="+str(pathlib.Path(tmp)/component),
+            "--upload-source-code="+str(source_archive),"--approval-timeout=900000","--no-config-discovery"])
+        if result.returncode:
+            print(component+": signing command did not finish successfully; checking AMO",flush=True)
+    # A previous run may already have submitted the version; poll it rather
+    # than submitting it again. Keep the approved release untouched if pending.
+    deadline=time.monotonic()+120
+    while True:
+        detail=version_detail(guid,v)
+        if approved(detail,v): break
+        if time.monotonic()>=deadline:
+            raise RuntimeError("Not approved yet or submission failed; re-run after review. No feed change.")
+        time.sleep(15)
+    f=detail["file"]
+    raw=amo_get(f["url"])
+    if not raw: raise RuntimeError("Approved XPI could not be downloaded")
+    xpi=pathlib.Path(tmp)/(component+"-"+v+".xpi");xpi.write_bytes(raw)
+    digest=verify_xpi(xpi,source,guid,v,component)
+    if f.get("hash")!=digest: raise ValueError("AMO hash mismatch")
+    return raw,xpi,digest
+
+def completed_preparations(items, prepare):
+    # Submit all independent signing tasks before waiting for any completion.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures={pool.submit(prepare,item):item for item in items}
+        for future in as_completed(futures):
+            yield futures[future],future
+
+def publish_component(target,tmp,component,v,guid,prepared):
+    # Single writer: release/feed mutations are serialized even though AMO
+    # submissions and approval waits run in parallel.
+    raw,xpi,digest=prepared
+    feed_path=target/(component+".json")
+    tag="profiles-"+component+"-v"+v
+    filename="Clientora-"+component+"-"+v+".xpi"
+    upload=pathlib.Path(tmp)/filename;shutil.copyfile(xpi,upload)
+    exists=subprocess.run(["gh","release","view",tag,"--repo",REPO],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
+    if not exists:
+        run("gh","release","create",tag,str(upload),"--repo",REPO,"--target",os.environ["GITHUB_SHA"],
+            "--prerelease","--title","Clientora "+component+" "+v+" signed test","--notes","Mozilla-signed unlisted test release. Use fictional data.")
+    else:
+        check=pathlib.Path(tmp)/("existing-"+component);check.mkdir()
+        run("gh","release","download",tag,"--repo",REPO,"--pattern",filename,"--dir",str(check))
+        if (check/filename).read_bytes()!=raw: raise ValueError("Existing release differs; refusing overwrite")
+    link="https://github.com/"+REPO+"/releases/download/"+tag+"/"+filename
+    entry={"version":v,"update_link":link,"update_hash":digest}
+    feed_path.write_text(json.dumps({"addons":{guid:{"updates":[entry]}}},indent=2)+"\n")
+    if component=="panel":
+        shutil.copyfile(xpi,target/"panel.xpi")
+        policy_files(target)
+    run("git","-C",str(target),"add",".")
+    run("git","-C",str(target),"commit","-m","Publish signed "+component+" "+v)
+    # Checkout credentials live in the original repository, not the disposable clone.
+    # Pass a short-lived GitHub token as process-local git configuration, not command arguments.
+    auth=base64.b64encode(("x-access-token:"+os.environ["GH_TOKEN"]).encode()).decode()
+    env={**os.environ,"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"http.https://github.com/.extraheader","GIT_CONFIG_VALUE_0":"AUTHORIZATION: basic "+auth,"GIT_TERMINAL_PROMPT":"0"}
+    run("git","-C",str(target),"push","origin","HEAD:profiles-updates",env=env)
+    print(component+": signed update published "+v,flush=True)
+
 def main():
     if os.environ.get("GITHUB_REPOSITORY")!=REPO or os.environ.get("GITHUB_REF")!="refs/heads/firefox-profile":
         raise RuntimeError("Only the authorized profile branch can sign")
@@ -110,63 +178,29 @@ def main():
         run("git","-C",str(target),"config","user.name","github-actions[bot]")
         run("git","-C",str(target),"config","user.email","41898282+github-actions[bot]@users.noreply.github.com")
         failures=[]
+        items=[]
         for component,(folder,guid) in COMPONENTS.items():
+            source=repo/folder
+            m=json.loads((source/"manifest.json").read_text())
+            v=m["version"]; version_tuple(v)
+            feed_path=target/(component+".json")
+            old=json.loads(feed_path.read_text())["addons"][guid]["updates"] if feed_path.exists() else []
+            if old and version_tuple(old[-1]["version"])>=version_tuple(v):
+                print(component+": already published or newer; skipping",flush=True);continue
+            items.append((component,v,guid,folder))
+        if items:
+            # Warm the exact pinned tool once; avoid competing npm installs.
+            run("npx","--yes","web-ext@10.6.0","--version")
+        for item,future in completed_preparations(items,lambda item:prepare_component(repo,tmp,source_archive,*item)):
+            component,v,guid,_=item
+            checkpoint=subprocess.check_output(["git","-C",str(target),"rev-parse","HEAD"],text=True).strip()
             try:
-                source=repo/folder
-                m=json.loads((source/"manifest.json").read_text())
-                v=m["version"]; version_tuple(v)
-                feed_path=target/(component+".json")
-                old=json.loads(feed_path.read_text())["addons"][guid]["updates"] if feed_path.exists() else []
-                if old and version_tuple(old[-1]["version"])>=version_tuple(v):
-                    print(component+": already published or newer; skipping",flush=True);continue
-                detail=version_detail(guid,v)
-                if detail is None:
-                    print(component+": submitting "+v+" to AMO (unlisted)",flush=True)
-                    # web-ext uses credentials from environment only. On timeout, recover through AMO API.
-                    result=subprocess.run(["npx","--yes","web-ext@10.6.0","sign","--channel=unlisted",
-                        "--source-dir="+str(source),"--artifacts-dir="+str(pathlib.Path(tmp)/component),
-                        "--upload-source-code="+str(source_archive),"--approval-timeout=900000","--no-config-discovery"])
-                    if result.returncode:
-                        print(component+": signing command did not finish successfully; checking AMO",flush=True)
-                    detail=version_detail(guid,v)
-                if not approved(detail,v):
-                    raise RuntimeError("Not approved yet or submission failed; re-run after review. No feed change.")
-                f=detail["file"]
-                raw=amo_get(f["url"])
-                if not raw: raise RuntimeError("Approved XPI could not be downloaded")
-                xpi=pathlib.Path(tmp)/(component+"-"+v+".xpi");xpi.write_bytes(raw)
-                digest=verify_xpi(xpi,source,guid,v,component)
-                if f.get("hash")!=digest: raise ValueError("AMO hash mismatch")
-                tag="profiles-"+component+"-v"+v
-                filename="Clientora-"+component+"-"+v+".xpi"
-                upload=pathlib.Path(tmp)/filename;shutil.copyfile(xpi,upload)
-                exists=subprocess.run(["gh","release","view",tag,"--repo",REPO],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
-                if not exists:
-                    run("gh","release","create",tag,str(upload),"--repo",REPO,"--target",os.environ["GITHUB_SHA"],
-                        "--prerelease","--title","Clientora "+component+" "+v+" signed test","--notes","Mozilla-signed unlisted test release. Use fictional data.")
-                else:
-                    check=pathlib.Path(tmp)/("existing-"+component);check.mkdir()
-                    run("gh","release","download",tag,"--repo",REPO,"--pattern",filename,"--dir",str(check))
-                    if (check/filename).read_bytes()!=raw: raise ValueError("Existing release differs; refusing overwrite")
-                link="https://github.com/"+REPO+"/releases/download/"+tag+"/"+filename
-                entry={"version":v,"update_link":link,"update_hash":digest}
-                feed_path.write_text(json.dumps({"addons":{guid:{"updates":[entry]}}},indent=2)+"\n")
-                if component=="panel":
-                    shutil.copyfile(xpi,target/"panel.xpi")
-                    policy_files(target)
-                run("git","-C",str(target),"add",".")
-                run("git","-C",str(target),"commit","-m","Publish signed "+component+" "+v)
-                # Checkout credentials live in the original repository, not the disposable clone.
-                # Pass a short-lived GitHub token as process-local git configuration, not command arguments.
-                auth=base64.b64encode(("x-access-token:"+os.environ["GH_TOKEN"]).encode()).decode()
-                env={**os.environ,"GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":"http.https://github.com/.extraheader","GIT_CONFIG_VALUE_0":"AUTHORIZATION: basic "+auth,"GIT_TERMINAL_PROMPT":"0"}
-                run("git","-C",str(target),"push","origin","HEAD:profiles-updates",env=env)
-                print(component+": signed update published "+v,flush=True)
+                publish_component(target,tmp,component,v,guid,future.result())
             except Exception as e:
-                # Do not print arbitrary API responses or environment variables.
                 failures.append(component);print(component+": "+str(e),file=sys.stderr,flush=True)
-                # Reset only the local disposable checkout, not a remote feed.
-                run("git","-C",str(target),"reset","--hard","origin/profiles-updates")
+                # Keep the last successfully published component in the local
+                # checkout. A failed component never overwrites remote state.
+                run("git","-C",str(target),"reset","--hard",checkpoint)
                 run("git","-C",str(target),"clean","-fd")
         if failures: raise SystemExit("Unpublished: "+", ".join(failures))
 
