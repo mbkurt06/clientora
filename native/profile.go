@@ -57,7 +57,7 @@ func chromeExecutable()(string,error){
 
 func firefoxExecutable()(string,error){
  if runtime.GOOS!="windows"{return "",errors.New("Clientora Profiles unterstützt nur Windows")}
- for _,key:=range []string{"ProgramFiles","ProgramFiles(x86)","LOCALAPPDATA"}{if base:=os.Getenv(key);base!=""{p:=filepath.Join(base,"Mozilla Firefox","firefox.exe");if st,e:=os.Stat(p);e==nil&&st.Mode().IsRegular(){return p,nil}}}
+ for _,key:=range []string{"ProgramFiles","ProgramFiles(x86)","LOCALAPPDATA"}{if base:=os.Getenv(key);base!=""{for _,p:=range []string{filepath.Join(base,"Mozilla Firefox","firefox.exe"),filepath.Join(base,"Programs","Mozilla Firefox","firefox.exe")}{if st,e:=os.Stat(p);e==nil&&st.Mode().IsRegular(){return p,nil}}}}
  return "",errors.New("Mozilla Firefox wurde nicht gefunden")
 }
 func firefoxProfileArgs(dir string,urls []string)([]string,error){

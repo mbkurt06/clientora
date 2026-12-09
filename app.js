@@ -414,7 +414,7 @@ function vaultView(c){
   if(!content.isConnected||!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id||section!=='credentials')return;
   content.replaceChildren(...entries.map(({x,secret})=>credentialCard(c,x,secret,revision,epoch,tab)),!entries.length?empty():el('span',{}));
  }catch(e){if(content.isConnected)content.replaceChildren(small(e.message))}})();
- return div('card credential-vault',div('credential-vault-heading',h(t('credentials')),b('+ '+t('add'),()=>newCredential(c),'primary')),small(t('profileRegistrationHint')),div('credential-list',...credentialEmailChoices(c).map(email=>row(div('spacer',email),credentialIconButton('copy',t('clipboardCopy'),async()=>{if(current()?.id!==c.id||section!=='credentials')throw Error('Workspace mismatch');await navigator.clipboard.writeText(email);toast(t('clipboardCopied'))})))),content);
+ return div('card credential-vault',div('credential-vault-heading',h(t('profileRegistration')),!c.archived?b('+ '+t('add'),()=>newCredential(c),'primary'):null),small(t('profileRegistrationHint')),div('credential-list',...credentialEmailChoices(c).map(email=>row(div('spacer',email),credentialIconButton('copy',t('clipboardCopy'),async()=>{if(current()?.id!==c.id||section!=='credentials')throw Error('Workspace mismatch');await navigator.clipboard.writeText(email);toast(t('clipboardCopied'))})))),content);
 }
 function credentialIcon(name){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
@@ -440,7 +440,7 @@ function credentialCard(c,x,secret,revision,epoch,tab=null){
  const toggle=credentialIconButton('eye',t('vaultShow'),()=>{try{ensure();if(shown){hide();return}shown=true;value.textContent=secret.password;setToggle();timer=setTimeout(hide,20000)}catch(e){hide();err(e)}});toggle.setAttribute('aria-pressed','false');
  const draft=activeCredentialDraft(c,x,revision,epoch);if(draft)return credentialInlineEditor(c,x,draft,ensure);
  const startEdit=(previous=null)=>{ensure();hide();credentialDraft={cid:c.id,id:x.id,revision,epoch,expectedCipher:x.cipher,original:{password:secret.password,passwordHistory:credentialPasswordHistory(secret,secret.password)},values:{title:secret.title||'',origin:secret.origin||'',user:secret.user||'',password:previous?.password??secret.password??''},saving:false};render()};
- const edit=credentialIconButton('edit',t('edit'),()=>startEdit());
+ const edit=!c.archived?credentialIconButton('edit',t('edit'),()=>startEdit()):null;
  const history=credentialPasswordHistory(secret,secret.password);
  const historyBox=el('details',{class:'credential-history'},el('summary',{title:t('credentialHistoryHint')},t('credentialHistory')+' ('+history.length+'/5)'),history.length?div('credential-history-list',...history.map((entry,i)=>{
   const old=el('span',{class:'credential-password'},masked);let visible=false,timeout;
@@ -449,7 +449,7 @@ function credentialCard(c,x,secret,revision,epoch,tab=null){
   return div('credential-history-item',small(t('credentialPreviousPassword')+' '+(i+1)+(entry.changedAt?' · '+fmt(entry.changedAt):'')),div('credential-line',div('credential-value',old),reveal,credentialIconButton('copy',t('clipboardCopy'),()=>copy(entry.password)),b(t('restore'),()=>{startEdit(entry);toast(t('credentialHistoryDraft'))},'compact')))
  })):small(t('credentialHistoryEmpty')));
  const actions=[b('×',async()=>{ensure();if(confirm(t('confirm'))){await mutate('remove',{cid:c.id,kind:'credentials',itemId:x.id});await chrome.storage.local.remove(credentialTrustKey(c,x))}},'danger')];
- return div('credential-entry credential-list-item',div('credential-heading',div('credential-site-mark',credentialIcon('globe')),div('credential-site',el('strong',{title:secret.title||secret.origin},secret.title||secret.origin),el('small',{title:secret.origin},String(secret.origin||'').replace(/^https:\/\/(?:www\.)?/i,''))),div('credential-heading-actions',edit,panelMenu(actions))),
+ return div('credential-entry credential-list-item',div('credential-heading',div('credential-site-mark',credentialIcon('globe')),div('credential-site',el('strong',{title:secret.title||secret.origin},secret.title||secret.origin),el('small',{title:secret.origin},String(secret.origin||'').replace(/^https:\/\/(?:www\.)?/i,''))),div('credential-heading-actions',edit,!c.archived?panelMenu(actions):null)),
  div('credential-line credential-user-line',div('credential-value',el('span',{title:t('user'),'aria-label':t('user')+': '+(secret.user||'—')},secret.user||'—')),credentialIconButton('copy',t('user')+' · '+t('clipboardCopy'),()=>copy(secret.user))),
  div('credential-line credential-password-line',div('credential-value',value),toggle,credentialIconButton('copy',t('password')+' · '+t('clipboardCopy'),()=>copy(secret.password))),
  div('credential-footer',historyBox));
@@ -485,7 +485,7 @@ function credentialInlineEditor(c,x,draft,ensure){
    if(credentialDraft===draft)credentialDraft=null;await refresh();toast(t('saved'));
   }catch(e){draft.saving=false;if(credentialDraft===draft)render();err(e)}
  }},t('save'));
- return div('credential-entry credential-editing',el('strong',{},t('edit')),conflict?small(t('credentialEditConflict')):null,title.label,origin.label,user.label,div('credential-edit-field',small(t('password')),div('credential-line',password.input,eye)),generate,historyBox,row(cancel,save));
+ return div('credential-entry credential-editing',el('strong',{},t('edit')),conflict?small(t('credentialEditConflict')):null,title.label,origin.label,user.label,div('credential-edit-field',small(t('password')),div('credential-line',password.input,eye)),historyBox,row(cancel,save));
 }
 function credentialEmailChoices(c){
  return [...new Set([...(Array.isArray(c.emails)?c.emails:[]),c.email].filter(v=>typeof v==='string').map(v=>v.trim()).filter(Boolean))];
@@ -950,7 +950,7 @@ function requiredPermissionsCard(){return small(t('profileNativePasswordsHint'))
 async function openIsolatedWorkspace(c,item=null){
  if(c.archived){toast(t('archiveNotice'));return}
  try{
-  // Never open customer websites in the dashboard's shared Chrome profile.
+  // Never open customer websites in the dashboard's Firefox profile.
   const granted=await chrome.permissions.request({permissions:['nativeMessaging']});
   if(!granted)throw Error(t('nativePermissionDenied'));
   const ping=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'ping'});
@@ -960,14 +960,13 @@ async function openIsolatedWorkspace(c,item=null){
   const marker=await FS.nativeFolderMarker(root),urls=(item?[item]:(c.sites||[]).filter(x=>x.openOnStartup!==false)).map(x=>x.url);
   const message={action:'openProfile',marker,parts,clientId:c.id,urls,openSite:!!item};
   const existing=(await chrome.storage.local.get('clientoraHubBindings')).clientoraHubBindings||{};
-  await chrome.storage.local.set({clientoraHubBindings:{...existing,[c.id]:{marker,parts}}});
-  await api('hubPublishView',{cid:c.id,marker,parts});
+  if(existing[c.id]?.token)await api('hubPublishView',{cid:c.id,marker,parts});
   if(new TextEncoder().encode(JSON.stringify(message)).length>65536)throw Error(t('isolatedTooManySites'));
   const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',message);
   if(!result?.ok)throw Error(result?.error||t('isolatedHelperOld'));
   toast(t(result.connected?'hubFocusRequested':'isolatedLaunched'));
  }catch(e){
-  dialog.replaceChildren(h(t('isolatedProfileTitle')),small(t('isolatedProfileNotice')),small(t('nativeError')+': '+localError(String(e.message||e))),small(t('isolatedSetupHint')),row(b(t('setupPackages'),()=>chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/releases'})),b(t('cancel'),()=>dialog.close())));
+  dialog.replaceChildren(h(t('isolatedProfileTitle')),small(t('profileLaunchHint')),small(t('nativeError')+': '+localError(String(e.message||e))),small(t('isolatedSetupHint')),row(b(t('setupPackages'),()=>chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/tree/firefox-profile'})),b(t('cancel'),()=>dialog.close())));
   if(!dialog.open)dialog.showModal();
  }
 }
@@ -984,9 +983,9 @@ async function issueHubCode(c){
  const binding={marker,parts};
  const existing=(await chrome.storage.local.get('clientoraHubBindings')).clientoraHubBindings||{};
  if(existing[c.id]&&!confirm(t('hubRotateConfirm')))return;
- await chrome.storage.local.set({clientoraHubBindings:{...existing,[c.id]:binding}});
- try{await api('hubPublishView',{cid:c.id,marker,parts})}catch(e){throw Error(e.message)}
  const r=await hubNative({action:'hubPairCode',clientId:c.id,marker,parts});
+ await chrome.storage.local.set({clientoraHubBindings:{...existing,[c.id]:{...binding,token:r.token}}});
+ await api('hubPublishView',{cid:c.id,marker,parts});
  const value=el('input',{type:'text',readonly:'readonly',value:r.token});
  dialog.replaceChildren(h(t('hubPairCode')),small(c.name),small(t('hubCodeHint')),value,row(b(t('clipboardCopy'),async()=>{await navigator.clipboard.writeText(r.token);toast(t('clipboardCopied'))}),b(t('cancel'),()=>dialog.close())));
  if(!dialog.open)dialog.showModal();

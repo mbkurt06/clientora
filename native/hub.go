@@ -50,7 +50,7 @@ func hubPairCode(c config,q request)(string,error){
  token,e:=randomHex(32);if e!=nil{return "",e};hash,_:=tokenHash(token)
  // Rotate the existing code, invalidating previous connections on their next check.
  if e=privateJSON(filepath.Join(root,"token-"+hash+".json"),hubBinding{q.Marker,q.ClientID});e!=nil{return "",e}
- if e=privateWrite(filepath.Join(d,"auth"),[]byte(hash));e!=nil{return "",e}
+ if e=privateWrite(filepath.Join(d,"auth"),[]byte(hash));e!=nil{return "",e};_ = os.Remove(filepath.Join(d,"snapshot.json"))
  return token,nil
 }
 func tokenDir(token string)(string,error){
@@ -61,7 +61,7 @@ func tokenDir(token string)(string,error){
  expected,e:=os.ReadFile(filepath.Join(d,"auth"));if e!=nil||string(expected)!=hash{return "",errors.New("Verbindungscode widerrufen")};return d,nil
 }
 func hubGet(token string)(json.RawMessage,error){
- d,e:=tokenDir(token);if e!=nil{return nil,e};b,e:=os.ReadFile(filepath.Join(d,"snapshot.json"));if e!=nil{return nil,e};if len(b)>55000||!json.Valid(b){return nil,errors.New("Ungültige Kundenansicht")};return json.RawMessage(b),nil
+ d,e:=tokenDir(token);if e!=nil{return nil,e};b,e:=os.ReadFile(filepath.Join(d,"snapshot.json"));if e!=nil{return nil,e};if len(b)>55000||!json.Valid(b){return nil,errors.New("Ungültige Kundenansicht")};var meta struct{Archived bool `json:"archived"`;ExpiresAt int64 `json:"expiresAt"`};if json.Unmarshal(b,&meta)!=nil||meta.Archived||meta.ExpiresAt<time.Now().UnixMilli(){return nil,errors.New("Kundenansicht abgelaufen oder archiviert; Hauptprofil öffnen")};return json.RawMessage(b),nil
 }
 func focusOrOpen(c config,q request)(bool,error){
  d,e:=checkedHub(c,q);if e!=nil{return false,e};urls,e:=profileURLs(q.URLs);if e!=nil{return false,e}
@@ -86,7 +86,7 @@ func hubWatch(token string,r io.Reader,w io.Writer)error{
  ticker:=time.NewTicker(time.Second);defer ticker.Stop()
  if e=writeMessage(w,response{OK:true,Version:helperVersion,Connected:true});e!=nil{return e}
  for{
-  if _,e=tokenDir(token);e!=nil{return e}
+  if _,e=tokenDir(token);e!=nil{return e};if _,e=hubGet(token);e!=nil{return e}
   if e=privateWrite(heartbeat,[]byte("connected"));e!=nil{return e}
   if b,e:=os.ReadFile(filepath.Join(d,"focus.json"));e==nil{
    var f focusCommand;if json.Unmarshal(b,&f)==nil&&f.ID!=""&&f.ID!=last{

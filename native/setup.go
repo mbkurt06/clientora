@@ -36,12 +36,12 @@ func setupFirefox()error{
  root,e:=filepath.Abs(chosen);if e!=nil{return e}
  // Use a separate test folder by default; never silently share Chrome data.
  if filepath.Base(root)!="Clientora-Firefox-Profiles"{root=filepath.Join(root,"Clientora-Firefox-Profiles")}
- if !confirmStep("Clientora – Firefox",fmt.Sprintf("Separater Firefox-Datenordner:\n%s\n\nVorhandene Chrome-Daten bleiben unverändert.",root)){return errCancel}
+ if !confirmStep("Clientora – Firefox",fmt.Sprintf("Separater Firefox-Datenordner:\n%s\n\nVorhandene Firefox- und Clientora-Daten bleiben unverändert.",root)){return errCancel}
  if e=os.MkdirAll(root,0700);e!=nil{return e}
  root,e=filepath.EvalSymlinks(root);if e!=nil{return e}
  for _,n:=range []string{"Kunden","Sicherungen","Vorlagen"}{if e=os.MkdirAll(filepath.Join(root,n),0700);e!=nil{return e}}
  if e=installHelper(config{Root:root,Origin:firefoxID});e!=nil{return e}
- alert("Clientora – Firefox","Firefox-Helfer verbunden. Firefox-Erweiterung laden und den Ordnerzugriff in Clientora aktivieren. Chrome bleibt unverändert.")
+ alert("Clientora – Firefox","Profil-Helfer verbunden. Clientora Profiles im Hauptprofil laden und Ordnerzugriff aktivieren. Vorhandene Installationen bleiben unverändert.")
  return nil
 }
 func installFirefoxManifest(c config,target string)error{

@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Clientora Customer Panel",
+  "version": "0.2.0",
+  "description": "Scoped customer panel for Clientora Profiles development preview",
+  "permissions": [
+    "storage",
+    "tabs",
+    "alarms"
+  ],
+  "optional_permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_title": "Clientora"
+  },
+  "sidebar_action": {
+    "default_title": "Clientora",
+    "default_panel": "panel.html",
+    "open_at_install": false
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "clientora-profile-panel@clientora.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "personallyIdentifyingInfo",
+          "authenticationInfo",
+          "browsingActivity",
+          "websiteContent",
+          "financialAndPaymentInfo",
+          "healthInfo",
+          "personalCommunications",
+          "locationInfo"
+        ]
+      }
+    }
+  },
+  "incognito": "not_allowed"
+}
