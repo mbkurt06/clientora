@@ -1,19 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Clientora",
-  "version": "0.1.106",
-  "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
+  "name": "Clientora Profiles",
+  "version": "0.2.0",
+  "description": "Local customer management with independent browser profiles (development preview)",
   "permissions": [
     "storage",
     "tabs",
     "alarms",
-    "contextMenus",
-    "scripting",
-    "contextualIdentities",
-    "cookies"
-  ],
-  "optional_host_permissions": [
-    "https://*/*"
+    "contextMenus"
   ],
   "background": {
     "scripts": [
@@ -26,7 +20,7 @@
     ]
   },
   "action": {
-    "default_title": "Clientora",
+    "default_title": "Clientora Profiles",
     "default_icon": "icon.png"
   },
   "icons": {
@@ -47,8 +41,7 @@
     }
   },
   "optional_permissions": [
-    "nativeMessaging",
-    "privacy"
+    "nativeMessaging"
   ],
   "sidebar_action": {
     "default_title": "◈ Clientora",
@@ -57,7 +50,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "clientora@clientora.local",
+      "id": "clientora-profiles@clientora.local",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [
@@ -70,8 +63,7 @@
           "personalCommunications",
           "locationInfo"
         ]
-      },
-      "update_url": "https://raw.githubusercontent.com/mbkurt06/clientora/main/firefox/updates.json"
+      }
     }
   },
   "incognito": "not_allowed"

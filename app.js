@@ -130,15 +130,10 @@ function clientColorField(c){
 function editClient(c){form(t('edit'),[field('firstName','text',c.firstName),field('lastName','text',c.lastName),contactFormFields('email','email',c.emails||[]),contactFormFields('phone','tel',c.phones||[]),field('street','text',c.street||''),field('postalCode','text',c.postalCode||''),field('city','text',c.city||''),field('country','text',c.country||''),field('tags','text',c.tags),field('custom','textarea',c.info),clientColorField(c)],v=>mutate('edit',{cid:c.id,patch:{...readContactForm(v),info:v.custom}}))}
 function browserBrand(){return globalThis.CLIENTORA_FIREFOX?'Clientora':'Clientora Chrome'}
 async function ffLaunch(c,itemId=null){
- // Do not open the sidebar in the dashboard window before launching.
- // Firefox requires a user gesture for sidebar operations; the worker may
- // create/focus a different window, so only try opening for a new workspace.
- if(c.archived)throw Error('Client archived');
- const bindings=(await browser.storage.local.get('clientoraFirefoxContainers')).clientoraFirefoxContainers||{};
- const existing=bindings[c.id]?await browser.tabs.query({cookieStoreId:bindings[c.id]}):[];
- const target=await api(itemId===null?'open':'openSavedSite',{cid:c.id,...(itemId===null?{}:{itemId})});
- if(!isPanel&&!existing.length){try{const win=await browser.windows.getLastFocused();if(win.id===target)await browser.sidebarAction.open()}catch(e){console.warn('Clientora sidebar: user gesture required',e.message)}}
- return target;
+ if(!c||c.archived)throw Error('Client archived');
+ const item=itemId===null?null:(c.sites||[]).find(x=>x.id===itemId);
+ if(itemId!==null&&!item)throw Error('Site unavailable');
+ return openIsolatedWorkspace(c,item);
 }
 async function workspace(c){if(globalThis.CLIENTORA_FIREFOX)return ffLaunch(c);return openIsolatedWorkspace(c)}
 function siteStartupField(value=true){return el('label',{class:'site-startup-choice'},el('input',{type:'checkbox',name:'openOnStartup',value:'yes',checked:value!==false}),el('span',{},t('siteOpenOnStartup')))}
@@ -292,7 +287,7 @@ function liteDashboard(){const cs=active(),tasks=cs.flatMap(c=>openItems(c,'task
 function liteMode(){return true}
 function litePages(){return ['clients','tasks','siteLibrary','settings']}
 function liteSections(){return ['customerInfo','files','tasks','notes','sites','credentials']}
-function customerSectionLabel(k){return t(k==='credentials'?'litePasswords':k==='documents'?'liteDocuments':k)}
+function customerSectionLabel(k){return t(k==='credentials'?'profileRegistration':k==='documents'?'liteDocuments':k)}
 function normalizeLiteRoute(){if(!litePages().includes(page)&&page!=='documentStatus'){page='clients';filter='all'}if(section==='documents'){section='files';path=['Dokumente'];filter='all'}if(!liteSections().includes(section)){section='customerInfo';filter='all'}if(filter==='progress'||filter==='waiting')filter='all'}
 /* Shared customer heading, actions and metrics across all full-page sections. */
 function selectCustomerSection(k){taskFocus=null;taskFocusPending=false;section=k;filter='all';if(k==='files')path=['Dokumente'];render()}
@@ -306,7 +301,7 @@ function customerHeaderMetrics(c,compact=false){
 
 function customerPageHeader(c){
  const tabs=liteSections();
- const actions=[b(t('edit'),()=>editClient(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived)),!globalThis.CLIENTORA_FIREFOX&&!c.archived?b(t('hubPairCode'),()=>issueHubCode(c)):null].filter(Boolean);
+ const actions=[b(t('edit'),()=>editClient(c)),b(c.archived?t('reactivateClient'):t('archiveClient'),()=>changeArchive(c,!c.archived)),!c.archived?b(t('hubPairCode'),()=>issueHubCode(c)):null].filter(Boolean);
  return div('customer-page-header',
   div('customer-title-row',
    el('button',{type:'button',class:'customer-back',title:t('clients'),'aria-label':t('clients'),onclick:()=>navigate('clients')},'‹'),
@@ -358,7 +353,7 @@ function liteSettings(){
  const languages=[['de','Deutsch'],['en','English'],['tr','Türkçe'],['auto',t('auto')]];
  const storageState=small(t(folderState==='ready'?'storageReady':folderState==='permission'?'storagePermission':'storageMissing'));
  const storageActions=div('settings-list-buttons',b(t(folderState==='ready'?'settingsChangeFolder':'root'),selectStorage,folderState==='missing'?'primary':''),folderState==='permission'?b(t('permission'),reconnectStorage,'primary'):null);
- const permissions=requiredPermissionsCard(true);
+ const permissions=settingsListRow('shield',t('profileNativePasswords'),small(t('profileNativePasswordsHint')),null);
  const auto=el('input',{type:'checkbox',class:'settings-switch',role:'switch','aria-label':t('autoBackupEnabled'),checked:data.settings.autoBackupEnabled!==false,onchange:e=>mutate('settings',{patch:{autoBackupEnabled:e.target.checked}}).catch(err)});
  const backupDetails=div('settings-list-detail',backupStatus.last?small(t('lastBackup')+': '+fmt(backupStatus.last)):null,folderState==='ready'?null:small(t('storageMissing')),backupStatus.error?small(t('backupError')+': '+backupStatus.error):null);
  const trash=el('details',{class:'settings-trash'},el('summary',{},settingsListIcon('trash'),el('strong',{},t('trash')),sp(),small(String(data.trash.length)),el('span',{class:'settings-trash-chevron'},'›')),div('settings-trash-items',...data.trash.map((x,i)=>row(div('spacer',x.item.name||x.item.title||x.kind),small(fmt(x.at)),b(t('restore'),()=>mutate('restoreTrash',{index:i})))),!data.trash.length?small(t('empty')):null));
@@ -415,11 +410,11 @@ function vaultView(c){
  if(!Vault.key){if(Vault.modeOf(data.vault)==='master')return card(h(t('credentials')),small(t('vaultLegacyNotice')),b(t('vaultLegacyConvert'),()=>form(t('vaultLegacyConvert'),[small(t('vaultDisableWarning')),field('legacyPassword','password')],async v=>{await mutate('vaultMode',{revision:Vault.revisionOf(data.vault),mode:'local',oldPassword:v.legacyPassword});toast(t('saved'))}),'primary'));return card(h(t('credentials')),small(t('vaultLocalUnavailable')),b(t('refresh'),()=>refresh(),'primary'))}
  const content=div('credential-list'),revision=Vault.revision,epoch=Vault.epoch;
  (async()=>{try{
-  const entries=await Promise.all(c.credentials.map(async x=>({x,secret:await Vault.decrypt(x,c.id)})));const tab=isPanel?await currentWorkspaceTab(c).catch(()=>null):null;
+  const entries=await Promise.all(c.credentials.map(async x=>({x,secret:await Vault.decrypt(x,c.id)})));const tab=null;
   if(!content.isConnected||!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id||section!=='credentials')return;
   content.replaceChildren(...entries.map(({x,secret})=>credentialCard(c,x,secret,revision,epoch,tab)),!entries.length?empty():el('span',{}));
  }catch(e){if(content.isConnected)content.replaceChildren(small(e.message))}})();
- return div('card credential-vault',div('credential-vault-heading',h(t('credentials')),b('+ '+t('add'),()=>newCredential(c),'primary')),small(c.name),content);
+ return div('card credential-vault',div('credential-vault-heading',h(t('credentials')),b('+ '+t('add'),()=>newCredential(c),'primary')),small(t('profileRegistrationHint')),div('credential-list',...credentialEmailChoices(c).map(email=>row(div('spacer',email),credentialIconButton('copy',t('clipboardCopy'),async()=>{if(current()?.id!==c.id||section!=='credentials')throw Error('Workspace mismatch');await navigator.clipboard.writeText(email);toast(t('clipboardCopied'))})))),content);
 }
 function credentialIcon(name){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
@@ -436,7 +431,7 @@ function credentialIconButton(name,label,fn){
  return el('button',{type:'button',class:'credential-icon',title:label,'aria-label':label,onclick:()=>Promise.resolve().then(fn).catch(err)},credentialIcon(name));
 }
 function credentialCard(c,x,secret,revision,epoch,tab=null){
- const ensure=()=>{if(!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id||section!=='credentials')throw Error('vaultChanged');Vault.touch()};
+ const ensure=()=>{if(!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id||current()?.archived||!current()?.credentials.some(r=>r.id===x.id&&r.cipher===x.cipher)||section!=='credentials')throw Error('vaultChanged');Vault.touch()};
  const copy=async value=>{ensure();await navigator.clipboard.writeText(String(value));toast(t('clipboardCopied'))};
  const masked='••••••••••••',value=el('span',{class:'credential-password'},masked);
  let shown=false,timer;
@@ -457,12 +452,13 @@ function credentialCard(c,x,secret,revision,epoch,tab=null){
  return div('credential-entry credential-list-item',div('credential-heading',div('credential-site-mark',credentialIcon('globe')),div('credential-site',el('strong',{title:secret.title||secret.origin},secret.title||secret.origin),el('small',{title:secret.origin},String(secret.origin||'').replace(/^https:\/\/(?:www\.)?/i,''))),div('credential-heading-actions',edit,panelMenu(actions))),
  div('credential-line credential-user-line',div('credential-value',el('span',{title:t('user'),'aria-label':t('user')+': '+(secret.user||'—')},secret.user||'—')),credentialIconButton('copy',t('user')+' · '+t('clipboardCopy'),()=>copy(secret.user))),
  div('credential-line credential-password-line',div('credential-value',value),toggle,credentialIconButton('copy',t('password')+' · '+t('clipboardCopy'),()=>copy(secret.password))),
- div('credential-footer',historyBox,isPanel?loginFillButton(c,x,secret,tab,'compact credential-fill',ensure):null));
+ div('credential-footer',historyBox));
 }
 function normalizeCredentialInput(v,previous=null){
- const url=new URL(String(v.origin||'').trim());if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS required for credentials');
- if(!v.password)throw Error('Password required');
- return {title:String(v.title||'').trim()||url.hostname,origin:url.origin,user:String(v.user||''),password:v.password,passwordHistory:credentialPasswordHistory(previous,v.password)};
+ const raw=String(v.origin||'').trim(),title=String(v.title||'').trim(),user=String(v.user||'').trim(),password=String(v.password||'');
+ let origin='';if(raw){const url=new URL(raw);if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS required for credentials');origin=url.origin}
+ if(!title||(!user&&!password))throw Error('Name and username or password required');
+ return {title,origin,user,password,passwordHistory:credentialPasswordHistory(previous,password)};
 }
 function credentialInlineEditor(c,x,draft,ensure){
  const conflict=x.cipher!==draft.expectedCipher;
@@ -505,7 +501,7 @@ function shortCredentialTitle(tab){
 async function newCredential(c){
  const emails=credentialEmailChoices(c);
  let secret={user:emails.length===1?emails[0]:''};const epoch=Vault.epoch,revision=Vault.revision;
- if(isPanel)try{const tab=await currentWorkspaceTab(c);secret={...secret,origin:tab.origin,title:shortCredentialTitle(tab)}}catch{}
+ // Registration data is manually entered; never read Firefox password storage.
  if(!Vault.key||Vault.epoch!==epoch||Vault.revision!==revision||current()?.id!==c.id||section!=='credentials')return;
  if(isPanel&&await api('context',{windowId:wid})!==c.id)return;
  if(!Vault.key||Vault.epoch!==epoch||Vault.revision!==revision||current()?.id!==c.id||section!=='credentials')return;
@@ -567,7 +563,7 @@ function credentialForm(c,x,secret={}){
  if(emails.length){users.append(emailGroup);users.disabled=false}
  users.append(savedUsers);
  const userField=div('credential-compact-field',div('credential-field-caption',el('span',{},t('user')),users),userInput);
- const passwordField=div('credential-compact-field',div('credential-field-caption',el('span',{},t('password')),passwords),div('credential-compact-password',input,reveal,generate));
+ const passwordField=div('credential-compact-field',div('credential-field-caption',el('span',{},t('password')),passwords),div('credential-compact-password',input,reveal));
  const footer=div('credential-compact-footer',both);
  form(t('credentials'),[field('title','text',secret.title||''),field('origin','url',secret.origin||''),userField,passwordField],async v=>{
   version++;await guard();
@@ -611,30 +607,7 @@ function fillPermissionFor(tab){
   return chrome.permissions.request(permission).then(value=>{granted=value;return value});
  };
 }
-function loginFillButton(c,x,secret,tab,cls='compact',guard=()=>{}){
- const requestPermission=fillPermissionFor(tab);
- const button=el('button',{type:'button',class:cls,onclick:async()=>{
-  try{
-   guard();
-   if(!tab)throw Error(t('formHttps'));
-   if(!Vault.key)throw Error('Vault locked');
-   const revision=Vault.revision,epoch=Vault.epoch;
-   const ensure=()=>{guard();if(!Vault.key||Vault.revision!==revision||Vault.epoch!==epoch||current()?.id!==c.id||current()?.credentials.find(r=>r.id===x.id)?.cipher!==x.cipher)throw Error('vaultChanged')};
-   // Explicit selection permits filling on any supported active HTTPS site.
-   // Preserve the actual target-origin, workspace, vault and browser-access checks.
-   ensure();
-   if(secret.origin!==tab.origin&&!confirm(t('fillDifferentSiteConfirm')+'\n'+t('origin')+': '+secret.origin+'\n'+t('fillTargetSite')+': '+tab.origin))return;
-   if(!await requestPermission())throw Error(t('fillPermissionDenied'));
-   const now=await currentWorkspaceTab(c);ensure();
-   if(now.id!==tab.id||now.origin!==tab.origin)throw Error(t('fillTabChanged'));
-   const result=await chrome.scripting.executeScript({target:{tabId:tab.id},func:fillLoginFields,args:[tab.origin,secret.user,secret.password,'both']});
-   const outcome=result?.[0]?.result;
-   if(!outcome?.user&&!outcome?.password)throw Error(t(outcome?.reason==='ambiguous'?'fillAmbiguous':'formFieldMissing'));
-   Vault.touch();toast(t(outcome.user&&outcome.password?'fillBothDone':outcome.user?'fillUserDone':'fillPasswordDone'));
-  }catch(e){err(e)}
- }},t('fill'));
- return button;
-}
+function loginFillButton(){throw Error('Use Firefox password manager')}
 function fillLoginFields(origin,user,password,mode='both'){
  const result={user:false,password:false,reason:'missing'};
  if(location.origin!==origin||location.protocol!=='https:')return result;
@@ -784,12 +757,12 @@ async function nativeOpen(c,getHandle,action,entry,permission){
   const handle=await getHandle(),root=await FS.root(),relative=await root.resolve(handle);
   if(!relative||!['Kunden','Musteriler'].includes(relative[0])||relative[1]!==c.folder||action==='openFile'&&relative.length<3)throw Error(t('nativeWrongFolder'));
   const marker=await FS.nativeFolderMarker(root);
-  const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action,marker,parts:relative});
+  const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action,marker,parts:relative});
   if(!result?.ok)throw Error(result?.error||'No response from helper');
   if(dialog.open)dialog.close();
  }catch(e){
   if(e?.name==='AbortError')return;
-  dialog.replaceChildren(h(t('nativeSetup')),small(t('nativeHelpUpdated')),small(t('nativeError')+': '+localError(String(e.message||e))),el('label',{},t('extensionId'),el('input',{value:chrome.runtime.id,readonly:'readonly'})),b(t('setupPackages'),()=>chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/releases'})),row(entry&&canPreview(entry.name)?b(t('browserPreview'),()=>preview(entry)):null,b(t('copyId'),async()=>{await navigator.clipboard.writeText(chrome.runtime.id);toast(t('saved'))}),b(t('cancel'),()=>dialog.close())));
+  dialog.replaceChildren(h(t('nativeSetup')),small(t('nativeHelpUpdated')),small(t('nativeError')+': '+localError(String(e.message||e))),el('label',{},t('extensionId'),el('input',{value:chrome.runtime.id,readonly:'readonly'})),b(t('setupPackages'),()=>chrome.tabs.create({url:'https://github.com/mbkurt06/clientora/tree/firefox-profile'})),row(entry&&canPreview(entry.name)?b(t('browserPreview'),()=>preview(entry)):null,b(t('copyId'),async()=>{await navigator.clipboard.writeText(chrome.runtime.id);toast(t('saved'))}),b(t('cancel'),()=>dialog.close())));
   if(!dialog.open)dialog.showModal();
  }
 }
@@ -973,26 +946,24 @@ async function currentWorkspaceTab(c){
  if(!tab?.url||!/^https:\/\//i.test(tab.url))throw Error(t('formHttps'));if(globalThis.CLIENTORA_FIREFOX&&await api('context',{windowId:wid,tabId:tab.id})!==c.id)throw Error('Workspace mismatch');
  return {id:tab.id,origin:new URL(tab.url).origin,title:typeof tab.title==='string'?tab.title.trim().slice(0,250):''};
 }
-function requiredPermissionsCard(compact=false){
- const permission=globalThis.CLIENTORA_FIREFOX?{permissions:['privacy'],origins:['https://*/*']}:{origins:['https://*/*']},status=small(t('permissionUnknown'));
- const setup=el('button',{type:'button',class:'primary',onclick:async()=>{try{if(!await chrome.permissions.request(permission)){toast(t('fillPermissionDenied'));return}if(globalThis.CLIENTORA_FIREFOX){const setting=chrome.privacy?.services?.passwordSavingEnabled;if(setting){const info=await setting.get({});if(info.value&&['controllable_by_this_extension','controlled_by_this_extension'].includes(info.levelOfControl))await setting.set({value:false})}}}catch(e){err(e)}finally{await update()}}},t('requiredPermissions'));
- async function update(){try{const granted=await chrome.permissions.contains(permission);if(!granted){status.textContent=t('requiredPermissionsPending');setup.disabled=false;return}const passwordOff=!globalThis.CLIENTORA_FIREFOX||(await chrome.privacy.services.passwordSavingEnabled.get({})).value===false;status.textContent=t(passwordOff?'requiredPermissionsReady':'requiredPermissionsPartial');setup.disabled=passwordOff}catch{status.textContent=t('permissionUnknown');setup.disabled=false}}
- update();if(compact)return settingsListRow('shield',t('requiredPermissions'),status,setup);return div('card settings-compact-card',h(t('requiredPermissions')),div('settings-compact-line',div('settings-compact-text',small(t('requiredPermissionsShort')),status),setup))
-}
+function requiredPermissionsCard(){return small(t('profileNativePasswordsHint'))}
 async function openIsolatedWorkspace(c,item=null){
  if(c.archived){toast(t('archiveNotice'));return}
  try{
   // Never open customer websites in the dashboard's shared Chrome profile.
   const granted=await chrome.permissions.request({permissions:['nativeMessaging']});
   if(!granted)throw Error(t('nativePermissionDenied'));
-  const ping=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',{action:'ping'});
-  if(!ping?.ok||!/^0\.1\.(?:3[4-9]|[4-9]\d|\d{3,})$/.test(ping.version||''))throw Error(t('isolatedHelperOld'));
+  const ping=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'ping'});
+  if(!ping?.ok||ping.version!=='0.2.0')throw Error(t('isolatedHelperOld'));
   const root=await FS.root(),handle=await FS.client(c),parts=await root.resolve(handle);
   if(!parts||parts.length!==2||!['Kunden','Musteriler'].includes(parts[0])||parts[1]!==c.folder)throw Error(t('nativeWrongFolder'));
   const marker=await FS.nativeFolderMarker(root),urls=(item?[item]:(c.sites||[]).filter(x=>x.openOnStartup!==false)).map(x=>x.url);
   const message={action:'openProfile',marker,parts,clientId:c.id,urls,openSite:!!item};
+  const existing=(await chrome.storage.local.get('clientoraHubBindings')).clientoraHubBindings||{};
+  await chrome.storage.local.set({clientoraHubBindings:{...existing,[c.id]:{marker,parts}}});
+  await api('hubPublishView',{cid:c.id,marker,parts});
   if(new TextEncoder().encode(JSON.stringify(message)).length>65536)throw Error(t('isolatedTooManySites'));
-  const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',message);
+  const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',message);
   if(!result?.ok)throw Error(result?.error||t('isolatedHelperOld'));
   toast(t(result.connected?'hubFocusRequested':'isolatedLaunched'));
  }catch(e){
@@ -1001,7 +972,7 @@ async function openIsolatedWorkspace(c,item=null){
  }
 }
 async function hubNative(message){
- const result=await chrome.runtime.sendNativeMessage('com.clientora.filemanager',message);
+ const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',message);
  if(!result?.ok)throw Error(result?.error||t('isolatedHelperOld'));return result;
 }
 async function issueHubCode(c){
