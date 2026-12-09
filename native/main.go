@@ -15,7 +15,7 @@ import (
 const hostName = "com.clientora.profilemanager"
 const viewerHostName = "com.clientora.profileviewer"
 const viewerID = "clientora-profile-panel@clientora.local"
-const helperVersion = "0.2.2"
+const helperVersion = "0.2.3"
 const firefoxID = "clientora-profiles@clientora.local"
 // Set at release build time only after the official Web Store listing exists.
 var storeID string
@@ -62,7 +62,7 @@ func viewerNative(r io.Reader,w io.Writer){
 func native(origin string,r io.Reader,w io.Writer){
  res:=response{Version:helperVersion};name:="config.json";if origin==firefoxID{name="firefox-config.json"};c,e:=readConfig(filepath.Join(appDir(),name))
  if e==nil&&c.Origin!=origin{e=errors.New("Erweiterung nicht autorisiert")}
- if e==nil{var q request;q,e=readMessage(r);if e==nil{switch q.Action{case "ping":case "notificationStatus","notificationSync","notificationAck","notificationReset":res.Notification,e=retiredNotificationRequest(q.Action,q.Notification);case "fsRoot","fsStat","fsList","fsMkdir","fsFile","fsRead","fsBegin","fsChunk","fsCommit","fsAbort","fsRemove":if origin!=firefoxID{e=errors.New("Firefox-Dateizugriff erforderlich")}else{res.File,e=firefoxFile(c,q)};case "openProfile":res.Connected,e=focusOrOpen(c,q);case "hubPublish":e=hubPublish(c,q);case "hubPairCode":res.Token,e=hubPairCode(c,q);case "customerEditRead","customerEditAck":res.File,e=managerEdit(c,q);case "hubGet":res.Snapshot,e=hubGet(q.Token);case "hubWatch":e=hubWatch(q.Token,r,w);if e==nil{return};default:var p string;p,e=resolve(c,q);if e==nil{e=openLocal(p,q.Action=="openFolder")}}}}
+ if e==nil{var q request;q,e=readMessage(r);if e==nil{switch q.Action{case "ping":case "updateStatus":res.File,e=updateStatus();case "notificationStatus","notificationSync","notificationAck","notificationReset":res.Notification,e=retiredNotificationRequest(q.Action,q.Notification);case "fsRoot","fsStat","fsList","fsMkdir","fsFile","fsRead","fsBegin","fsChunk","fsCommit","fsAbort","fsRemove":if origin!=firefoxID{e=errors.New("Firefox-Dateizugriff erforderlich")}else{res.File,e=firefoxFile(c,q)};case "openProfile":res.Connected,e=focusOrOpen(c,q);case "hubPublish":e=hubPublish(c,q);case "hubPairCode":res.Token,e=hubPairCode(c,q);case "customerEditRead","customerEditAck":res.File,e=managerEdit(c,q);case "hubGet":res.Snapshot,e=hubGet(q.Token);case "hubWatch":e=hubWatch(q.Token,r,w);if e==nil{return};default:var p string;p,e=resolve(c,q);if e==nil{e=openLocal(p,q.Action=="openFolder")}}}}
  if e!=nil{res.Error=e.Error();if os.IsNotExist(e){res.Code="NotFoundError"}}else{res.OK=true};_ = writeMessage(w,res)
 }
 func main(){
