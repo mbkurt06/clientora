@@ -401,3 +401,6 @@ body:not(.panel) .customer-page-scroll .document-status-row{scroll-margin-top:va
 .customer-note-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
 .customer-note-row>.panel-more{flex:0 0 30px;width:30px;height:30px;padding:3px}
 .customer-notes> .row{margin-bottom:4px}
+
+/* Profile preview retains the original desktop horizontal navigation. */
+body:not(.panel) header>nav{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap}

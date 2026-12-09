@@ -1,11 +1,11 @@
 /* Adapt the existing file API to the shared native Helper, with scoped local paths. */
 async function ffFileMessage(action,extra={}){
- const r=await browser.runtime.sendNativeMessage('com.clientora.filemanager',{action,...extra});
+ const r=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action,...extra});
  if(!r?.ok){const e=Error(r?.error||'Firefox Helper unavailable');if(r?.code)e.name=r.code;throw e}
  return r.file;
 }
 class FFHandle{
- constructor(root,parts=[],kind='directory',info={}){this.rootPath=root;this.parts=parts;this.kind=kind;this.name=parts.at(-1)||'Clientora-Firefox';this.info=info}
+ constructor(root,parts=[],kind='directory',info={}){this.rootPath=root;this.parts=parts;this.kind=kind;this.name=parts.at(-1)||'Clientora-Firefox-Profiles';this.info=info}
  async call(action,extra={}){return ffFileMessage(action,{root:this.rootPath,parts:this.parts,...extra})}
  async queryPermission(){try{const r=await ffFileMessage('fsRoot');return r.root===this.rootPath?'granted':'denied'}catch{return 'denied'}}
  async requestPermission(){return this.queryPermission()}

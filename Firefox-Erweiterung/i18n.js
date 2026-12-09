@@ -432,7 +432,7 @@ plainBackupShortWarning:["Backups are not password-protected. Restrict folder ac
 settingsChangeFolder:["Change folder","Ordner wechseln","Klasörü değiştir"],
 settingsChooseFile:["Choose file","Datei auswählen","Dosya seç"],
 clientFilterFavorites:["Favorites","Favoriten","Favoriler"],
-openSession:["Open session","Sitzung öffnen","Oturumu aç"],
+openSession:["Open profile","Profil öffnen","Profili aç"],
 firstName:["First name","Vorname","Ad"],
 lastName:["Last name","Nachname","Soyad"],
 completedTasks:["Completed tasks","Erledigte Aufgaben","Tamamlananlar"]
@@ -461,6 +461,15 @@ Object.assign(words,{
  privacyNoticeHint:['Local storage and Windows helper; backups may contain sensitive data.','Lokale Speicherung und Windows-Helfer; Sicherungen können sensible Daten enthalten.','Yerel depolama ve Windows helper; yedekler hassas veri içerebilir.'],
  fillDifferentSiteConfirm:['Fill a login on a different website? Check the destination before continuing.','Zugangsdaten auf einer anderen Webseite ausfüllen? Bitte Zieladresse prüfen.','Giriş bilgileri farklı bir sitede doldurulsun mu? Önce hedef adresi kontrol edin.'],
  fillTargetSite:['Destination','Zieladresse','Hedef adres']
+});
+Object.assign(words,{
+ profileRegistration:['Registration details','Zugangsdaten','Kayıt bilgileri'],
+ profileRegistrationHint:['Manually saved registration details for copying. Firefox manages website passwords independently.','Manuell gespeicherte Zugangsdaten zum Kopieren. Webseiten-Passwörter verwaltet Firefox separat.','Elle kaydedilen, kopyalanabilir kayıt bilgileri. Site parolalarını Firefox bağımsız yönetir.'],
+ profileNativePasswords:['Firefox password manager','Firefox-Passwortverwaltung','Firefox parola yöneticisi'],
+ profileNativePasswordsHint:['Firefox saves and fills website passwords in each customer profile. No automatic transfer to Clientora.','Firefox speichert und füllt Webseiten-Passwörter im jeweiligen Kundenprofil. Keine automatische Übertragung an Clientora.','Firefox her müşteri profilinde site parolalarını kaydeder ve doldurur. Clientora ile otomatik aktarım yoktur.']
+});
+Object.assign(words,{
+ profileLaunchHint:['The separate Windows profile helper is required. Pair the customer panel once for live focus and scoped data.','Der separate Windows-Profilhelfer ist erforderlich. Kundenpanel einmalig verbinden.','Ayrı Windows profil helper gerekli. Canlı geçiş ve müşteri verileri için paneli bir kez bağla.']
 });
 let lang='de';function setLang(v){let l=v==='auto'?(chrome.i18n.getUILanguage()||'de').slice(0,2):v;lang=['en','de','tr'].includes(l)?l:'de';document.documentElement.lang=lang}function t(k){const value=words[k]?.[['en','de','tr'].indexOf(lang)]||k;if(!globalThis.CLIENTORA_FIREFOX)return value;if(k==='sessionWarning')return ['Firefox isolates website cookies and sessions by customer container. Verify the signed-in account.','Firefox trennt Cookies und Sitzungen nach Kunden-Container. Angemeldetes Konto prüfen.','Firefox çerezleri ve oturumları müşteri konteynerine göre ayırır. Giriş yapılan hesabı kontrol et.'][['en','de','tr'].indexOf(lang)];return ["vaultLocalWarning","profileAutofill","reportHint","autoBackupHint"].includes(k)?value.replace(/Google Chrome|Chrome/g,'Firefox'):value}function fmt(x){return x?clockFormat(x,lang,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}):'—'}
 

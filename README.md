@@ -8,6 +8,9 @@ Separate experimental branch. The existing submitted Container edition v0.1.106,
 - Separate manager and customer viewer extension IDs and native hosts; viewer supports token-scoped reads, focus, contact-edit requests, and document listing/opening. The paired panel receives an expiring projection of the selected customer. Manually entered registration data can be copied, encrypted for transport with the random pairing token and customer ID, without sending the central vault key. Firefox native passwords and bookmarks are independent.
 - Existing unencrypted local backups are disabled by default; enabling requires acknowledging the risk. Old backups may contain vault keys.
 
+## Firefox-only packages
+Load `Firefox-Erweiterung/manifest.json` for the manager and `profile-panel/manifest.json` for the customer panel. Both are Firefox-only. The root directory is source code, not an installable extension; the old Chrome entry manifest and legacy release workflow have been removed from this branch. Existing main/Container releases are unchanged. The committed manager package is ready for temporary loading; rebuild after editing sources. macOS can test the UI only; the native profile helper is currently Windows-only.
+
 ## Build
 Use Windows x64, Go 1.23.12, Node.js 22.x (npm included), Firefox Desktop 140+. Install Go from https://go.dev/dl/ and Node from https://nodejs.org/en/download.
 ```powershell

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');const root=path.resolve(__dirname,'..');const m=JSON.parse(fs.readFileSync(path.join(root,'Firefox-Erweiterung/manifest.json')));
 assert(m.permissions.includes('contextualIdentities')&&m.permissions.includes('cookies'));assert(!m.permissions.includes('sidePanel'));
 for(const file of m.background.scripts)new vm.Script(fs.readFileSync(path.join(root,'Firefox-Erweiterung',file),'utf8'),{filename:file});
-assert.equal(m.version,JSON.parse(fs.readFileSync(path.join(root,'manifest.json'))).version);
+assert.equal(m.version,JSON.parse(fs.readFileSync(path.join(root,'firefox/manifest.json'))).version);
 const source=fs.readFileSync(path.join(root,'firefox/firefox-workspace.js'),'utf8');
 (async()=>{
  const a={id:'a',number:1,name:'A',sites:[{id:'one',url:'https://a.example/'}]},b={id:'b',number:2,name:'B',sites:[{id:'two',url:'https://a.example/'}]};let state={data:{clients:[a,b]}},tabs=[],windows=[],counter=0,created=0;
