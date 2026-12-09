@@ -126,3 +126,5 @@ console.log('Chrome and Firefox: website terminology PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 assert.equal(m.browser_specific_settings.gecko.id,'clientora@clientora.local');assert.equal(m.browser_specific_settings.gecko.strict_min_version,'140.0');assert.equal(m.incognito,'not_allowed');assert(m.browser_specific_settings.gecko.data_collection_permissions.required.includes('authenticationInfo'));assert(!m.browser_specific_settings.gecko.data_collection_permissions.required.includes('none'));assert(!m.optional_host_permissions.includes('http://*/*'));assert(!m.permissions.includes('downloads'));assert(fs.existsSync(path.join(root,'Firefox-Erweiterung','privacy.html')));assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'firefox','updates.json'),'utf8')).addons[m.browser_specific_settings.gecko.id].updates,[]);console.log('PASS: signing manifest, no private browsing, local privacy notice and no unsigned updates');
+
+assert.equal(m.name,'Clientora');assert.equal(m.action.default_title,'Clientora');assert(!/mozilla|firefox/i.test(m.name));console.log('PASS: AMO trademark-safe add-on name');

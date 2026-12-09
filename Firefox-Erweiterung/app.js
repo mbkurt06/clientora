@@ -128,7 +128,7 @@ function clientColorField(c){
  return el('label',{},t('color'),div('client-color-select',swatch,select))
 }
 function editClient(c){form(t('edit'),[field('firstName','text',c.firstName),field('lastName','text',c.lastName),contactFormFields('email','email',c.emails||[]),contactFormFields('phone','tel',c.phones||[]),field('street','text',c.street||''),field('postalCode','text',c.postalCode||''),field('city','text',c.city||''),field('country','text',c.country||''),field('tags','text',c.tags),field('custom','textarea',c.info),clientColorField(c)],v=>mutate('edit',{cid:c.id,patch:{...readContactForm(v),info:v.custom}}))}
-function browserBrand(){return globalThis.CLIENTORA_FIREFOX?'Clientora Firefox':'Clientora Chrome'}
+function browserBrand(){return globalThis.CLIENTORA_FIREFOX?'Clientora':'Clientora Chrome'}
 async function ffLaunch(c,itemId=null){
  // Do not open the sidebar in the dashboard window before launching.
  // Firefox requires a user gesture for sidebar operations; the worker may

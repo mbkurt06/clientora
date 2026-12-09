@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Clientora Firefox",
-  "version": "0.1.105",
+  "name": "Clientora",
+  "version": "0.1.106",
   "description": "Lokale Kundenverwaltung und Browser-Arbeitsbereiche",
   "permissions": [
     "storage",
@@ -26,7 +26,7 @@
     ]
   },
   "action": {
-    "default_title": "Clientora Firefox",
+    "default_title": "Clientora",
     "default_icon": "icon.png"
   },
   "icons": {

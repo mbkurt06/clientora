@@ -1,4 +1,4 @@
-# Clientora Firefox – AMO submission preparation (Windows x64)
+# Clientora – AMO submission preparation (Windows x64)
 
 - Distribution: Unlisted / self-distributed. Firefox desktop 140+. ID: clientora@clientora.local. Native host: com.clientora.filemanager. Windows registration: HKCU\\Software\\Mozilla\\NativeMessagingHosts; helper manifest allows exactly the fixed Firefox ID. The helper is installed separately by the user, not downloaded or launched from a website by the extension.
 - Build: from this commit run node scripts/build-firefox.cjs; zip the contents of Firefox-Erweiterung at the archive root. The helper source is in the native-build branch, commit 764e8769c977ff4f2d2920c6909c1b62a0f0831e. No server, telemetry or remotely executed code is intended. Submit source and helper instructions to Mozilla. The production extension starts with an empty customer list and has no demo generator. Reviewers can manually create fictional customers.
