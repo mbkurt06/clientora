@@ -446,7 +446,7 @@ function hubProjection(s,cid){
  const clip=(v,n=1500)=>String(v??'').slice(0,n);
  const safeURL=raw=>{try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol))return '';u.username='';u.password='';u.search='';u.hash='';return u.href}catch{return ''}};
  const select=(items,keys)=> (items||[]).slice(0,120).map(x=>Object.fromEntries(keys.map(k=>[k,typeof x[k]==='string'?clip(x[k]):x[k]??null])));
- const snapshot={cid,contact:profileContact(c),name:clip(c.name,250),number:c.number,color:c.color,containerColor:c.containerColor,lang:s.settings.lang,theme:s.settings.theme,clockMode:s.settings.clockMode,viewMode:s.settings.viewMode||'full',status:c.status,email:clip(c.email,300),emails:(c.emails||[]).slice(0,20).map(x=>clip(x,300)),phone:clip(c.phone,100),address:clip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),
+ const contact=profileContact(c);const snapshot={cid,...(validProfileContact(contact)?{contact}:{}),name:clip(c.name,250),number:c.number,color:c.color,containerColor:c.containerColor,lang:s.settings.lang,theme:s.settings.theme,clockMode:s.settings.clockMode,viewMode:s.settings.viewMode||'full',status:c.status,email:clip(c.email,300),emails:(c.emails||[]).slice(0,20).map(x=>clip(x,300)),phone:clip(c.phone,100),address:clip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),
  tasks:select(c.tasks,['id','title','description','status','due','priority']),
  notes:select(c.notes,['id','title','description','created']),
  documents:select(c.documents,['id','title','description','status']),

@@ -46,8 +46,8 @@ async function refresh(){
  if(g!==generation)return;
  // Refresh expiry checks but avoid rebuilding unchanged contents.
  if(pending){const status=(await native('customerEditStatus',b.token)).file;if(status?.id===pending){pending=null;stamp='';alert(status.status==='saved'?'Gespeichert':status.status==='conflict'?'Daten wurden im Hauptprofil geändert. Bitte erneut bearbeiten.':'Änderung abgelehnt.')} }
- const fingerprint=JSON.stringify([section,s.contact,docPath,pending,s.cid,s.name,s.email,s.emails,s.phone,s.address,s.tasks,s.documents,s.notes,s.sites,s.partial,s.registration,s.registrationUnavailable]);
- if(fingerprint===stamp)return;stamp=fingerprint;
+ const fingerprint=JSON.stringify([section,s.contact,docPath,pending,s.cid,s.name,s.email,s.emails,s.phone,s.address,s.tasks,s.documents,s.notes,s.sites,s.partial,section==='credentials'?records:null,s.registrationUnavailable]);
+ if(fingerprint===stamp&&section!=='documents')return;stamp=fingerprint;
  const select=node('select');for(const [v,l] of [['general','Kundendaten'],['documents','Dokumente'],['tasks','Aufgaben'],['notes','Notizen'],['sites','Webseiten'],['credentials','Zugangsdaten']]){const opt=node('option',l);opt.value=v;select.append(opt)}select.value=section;select.onchange=()=>{section=select.value;docPath=[];stamp='';refresh().catch(showError)};
  root.replaceChildren(node('h2',s.name),node('p','#'+String(s.number||'').padStart(6,'0'),'muted'),select,node('p','Kundendaten · mit Hauptprofil verbunden','muted'));
  if(s.partial)root.append(node('p','Teilansicht – vollständige Daten im Hauptprofil.','muted'));

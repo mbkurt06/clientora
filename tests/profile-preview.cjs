@@ -9,8 +9,9 @@ assert(panel.includes("com.clientora.profileviewer"));assert(!panel.includes("co
 assert(w.includes('openDashboard().catch(console.warn);startHubWatch()'));assert(w.includes('autoBackupEnabled:false'));assert(fs.readFileSync('style.css','utf8').includes('flex-direction:row'));
 const get=(s,k,end)=>s.slice(s.indexOf(k),s.indexOf(end,s.indexOf(k)));
 const ctx=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,URL,btoa,atob,setTimeout,clearTimeout,console});
-vm.runInContext(v+'\n'+get(w,'function hubProjection(','async function publishBoundViews(')+'\nthis.testVault=Vault;this.project=profileSnapshot;',ctx);
+vm.runInContext(v+'\n'+get(w,'function hubProjection(','async function publishBoundViews(')+'\nthis.testVault=Vault;this.project=profileSnapshot;this.validContact=validProfileContact;this.sameContact=sameProfileContact;',ctx);
 (async()=>{
+ const base={firstName:'A',lastName:'B',emails:['a@example.invalid'],phones:[],street:'',postalCode:'',city:'',country:''};assert(ctx.validContact(base));assert(!ctx.validContact({...base,archived:true}));assert(!ctx.sameContact(base,{...base,city:'Changed'}));assert(ctx.sameContact(base,{...base}));
  const Vault=ctx.testVault,config=(await Vault.createConfig('local')).config,key=await Vault.openKey(config);
  const tokenA='11'.repeat(32),tokenB='22'.repeat(32),a={id:'a',name:'A',emails:['a@example.invalid'],credentials:[await Vault.encryptWith(key,{title:'Manual',user:'userA',password:'fake-password-A'},'a')]},b={id:'b',name:'B',credentials:[await Vault.encryptWith(key,{title:'Manual',user:'userB',password:'fake-password-B'},'b')]};
  const s={clients:[a,b],vault:config,settings:{lang:'de'}};

@@ -1,0 +1,86 @@
+package main
+
+import (
+ "archive/zip"
+ "encoding/json"
+ "errors"
+ "io"
+ "net/url"
+ "os"
+ "os/exec"
+ "path/filepath"
+ "strings"
+ "syscall"
+)
+
+const mainProfileName = "Clientora-Main"
+func mainProfileDirectory()(string,error){
+ dir:=filepath.Join(filepath.Dir(appDir()),"MainProfile")
+ if e:=os.MkdirAll(dir,0700);e!=nil{return "",e}
+ dir,e:=filepath.Abs(dir);if e!=nil{return "",e}
+ actual,e:=filepath.EvalSymlinks(dir);if e!=nil||!samePath(actual,dir){return "",errors.New("Ungültiger Hauptprofilordner")}
+ return dir,nil
+}
+func setupMainProfile()error{
+ exe,e:=firefoxExecutable();if e!=nil{return e}
+ // Use Firefox itself to register the profile. No edits to profiles.ini,
+ // installs.ini, selectable profile databases or existing browser shortcuts.
+ running,e:=ps("if(Get-Process firefox -ErrorAction SilentlyContinue){ Write-Output 'running' } else { Write-Output 'closed' }");if e!=nil||running!="closed"{return errors.New("Bitte alle Firefox-Fenster schließen und Setup erneut öffnen.")}
+ dir,e:=mainProfileDirectory();if e!=nil{return e}
+ cmd:=exec.Command(exe,"-no-remote","-CreateProfile",mainProfileName+" "+dir);cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true}
+ if e=cmd.Run();e!=nil{return e}
+ // Read back Firefox's own registration, refusing a name collision.
+ ini,e:=os.ReadFile(filepath.Join(os.Getenv("APPDATA"),"Mozilla","Firefox","profiles.ini"));if e!=nil{return e}
+ found:=false
+ for _,block:=range strings.Split(strings.ReplaceAll(string(ini),"\r\n","\n"),"["){
+  vals:=map[string]string{};for _,line:=range strings.Split(block,"\n"){kv:=strings.SplitN(line,"=",2);if len(kv)==2{vals[kv[0]]=kv[1]}}
+  if vals["Name"]==mainProfileName{if vals["IsRelative"]!="0"||!samePath(filepath.Clean(vals["Path"]),dir){return errors.New("Der Profilname existiert bereits mit anderem Pfad")};found=true}
+ }
+ if !found{return errors.New("Firefox hat das Profil nicht registriert")}
+ // A new, explicitly named shortcut, not an overwrite of Firefox's own link.
+ _,e=ps("$desktop=[Environment]::GetFolderPath('Desktop'); $p=Join-Path $desktop 'Clientora Main.lnk'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($p); $a='-profile '+[char]34+$env:CLIENTORA_ARG_1+[char]34; if((Test-Path $p) -and ($s.TargetPath -ne $env:CLIENTORA_ARG_0 -or $s.Arguments -ne $a)){exit 1}; $s.TargetPath=$env:CLIENTORA_ARG_0; $s.Arguments=$a; $s.Description='Clientora Main'; $s.Save(); Write-Output OK",exe,dir)
+ if e!=nil{return e}
+ // Firefox's own supported default-selection UI; user confirms the selection.
+ return launchMainProfile(exe,dir)
+}
+func launchMainProfile(exe,dir string)error{
+ cmd:=exec.Command(exe,"-profile",dir,"-url","about:profiles");if e:=cmd.Start();e!=nil{return e};return cmd.Process.Release()
+}
+func viewerXPI(path string)(string,error){
+ if strings.ToLower(filepath.Ext(path))!=".xpi"{return "",errors.New("Eine signierte XPI-Datei ist erforderlich")}
+ st,e:=os.Stat(path);if e!=nil||!st.Mode().IsRegular()||st.Size()>16*1024*1024{return "",errors.New("Ungültige XPI-Datei")}
+ z,e:=zip.OpenReader(path);if e!=nil{return "",e};defer z.Close()
+ var manifest []byte;signature:=false
+ for _,f:=range z.File{
+  if f.Name=="manifest.json"{if f.UncompressedSize64>65536{return "",errors.New("Manifest zu groß")};r,e:=f.Open();if e!=nil{return "",e};manifest,e=io.ReadAll(io.LimitReader(r,65537));r.Close();if e!=nil{return "",e}}
+  if strings.EqualFold(f.Name,"META-INF/mozilla.rsa")||strings.EqualFold(f.Name,"META-INF/cose.sig"){signature=true}
+ }
+ var m struct{Version string `json:"version"`;Browser struct{Gecko struct{ID string `json:"id"`} `json:"gecko"`} `json:"browser_specific_settings"`}
+ if json.Unmarshal(manifest,&m)!=nil||m.Browser.Gecko.ID!=viewerID||!signature||m.Version==""||len(m.Version)>80||strings.ContainsAny(m.Version,"/\\:"){return "",errors.New("Nicht das signierte Clientora-Kundenpanel")}
+ // Presence of signature files is only a format check. Firefox verifies
+ // the cryptographic Mozilla signature during installation.
+ return m.Version,nil
+}
+func viewerPolicy(path string)(string,error){
+ if !filepath.IsAbs(path){return "",errors.New("Absoluter XPI-Pfad erforderlich")}
+ u:=url.URL{Scheme:"file",Path:"/"+filepath.ToSlash(path)}
+ raw,e:=json.Marshal(map[string]any{viewerID:map[string]string{"installation_mode":"normal_installed","install_url":u.String()}})
+ return string(raw),e
+}
+func setupViewerPolicy()error{
+ path,e:=ps("$d=New-Object System.Windows.Forms.OpenFileDialog; $d.Filter='Mozilla signed add-on (*.xpi)|*.xpi'; if($d.ShowDialog() -ne 'OK'){exit 1}; Write-Output $d.FileName");if e!=nil{return e}
+ _,e=viewerXPI(path);if e!=nil{return e}
+ // Retain a unique immutable package. Never rename an unsigned ZIP.
+ raw,e:=os.ReadFile(path);if e!=nil{return e}
+ hash,e:=randomHex(16);if e!=nil{return e}
+ dir:=filepath.Join(appDir(),"SignedPanel");if e=os.MkdirAll(dir,0700);e!=nil{return e}
+ target:=filepath.Join(dir,hash+".xpi");if e=privateWrite(target,raw);e!=nil{return e}
+ policy,e:=viewerPolicy(target);if e!=nil{return e}
+ // Refuse to override an existing policy (machine or user, value or subkey).
+ // Install only the viewer, never the central manager globally. Firefox
+ // still verifies signatures, and optional permissions/pairing need consent.
+ _,e=ps("$u='HKCU:\\Software\\Policies\\Mozilla\\Firefox'; $m='HKLM:\\Software\\Policies\\Mozilla\\Firefox'; foreach($k in @($u,$m)){if(Test-Path (Join-Path $k 'ExtensionSettings')){exit 1}; if(Test-Path $k){$v=Get-ItemProperty $k -ErrorAction Stop; if($v.PSObject.Properties.Name -contains 'ExtensionSettings'){exit 1}}}; New-Item $u -Force | Out-Null; New-ItemProperty -Path $u -Name ExtensionSettings -PropertyType MultiString -Value @($env:CLIENTORA_ARG_0) -ErrorAction Stop | Out-Null; Write-Output OK",policy)
+ if e!=nil{_ = os.Remove(target);return errors.New("Vorhandene Firefox-Unternehmensrichtlinie oder Zugriff verweigert. Keine Richtlinie überschrieben.")}
+ alert("Clientora Kundenpanel","Installationsrichtlinie gesetzt. Firefox neu starten und about:policies prüfen. Das signierte Kundenpanel wird in allen Profilen dieses Windows-Kontos installiert; nur gekoppelte Profile erhalten Kundendaten.")
+ return nil
+}
