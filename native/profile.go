@@ -19,6 +19,9 @@ func profileDir(base, marker, clientID string) (string,error) {
  root,e=filepath.EvalSymlinks(root);if e!=nil{return "",e}
  for _,part:=range []string{"BrowserProfiles",strings.ToLower(marker),strings.ToLower(clientID)}{
   p:=filepath.Join(root,part)
+  if part==strings.ToLower(clientID){
+   if _,e=os.Lstat(filepath.Join(root,".delete-"+part));e==nil{return "",errors.New("profileDeletePending")}else if !os.IsNotExist(e){return "",e}
+  }
   if e=os.Mkdir(p,0700);e!=nil&&!os.IsExist(e){return "",e}
   info,e:=os.Lstat(p);if e!=nil{return "",e}
   if !info.IsDir()||info.Mode()&os.ModeSymlink!=0{return "",errors.New("Profilordner ist keine lokale Verzeichnisstruktur")}

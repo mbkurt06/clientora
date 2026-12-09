@@ -69,7 +69,9 @@ def verify_xpi(path, source, guid, version, component):
             raise ValueError("Unexpected XPI manifest")
         if not any(n.lower() in ("meta-inf/mozilla.rsa", "meta-inf/cose.sig") for n in names):
             raise ValueError("Missing signature metadata")
-        expected = {p.relative_to(source).as_posix():p for p in source.rglob("*") if p.is_file()}
+        # web-ext sign writes a local upload tracking marker; it is not
+        # part of the submitted extension. No other files are excluded.
+        expected = {p.relative_to(source).as_posix():p for p in source.rglob("*") if p.is_file() and p.relative_to(source).as_posix() != ".amo-upload-uuid"}
         actual = {n for n in names if not n.upper().startswith("META-INF/")}
         if actual != set(expected):
             missing = sorted(set(expected)-actual)

@@ -51,6 +51,8 @@ class Tests(unittest.TestCase):
                 with zipfile.ZipFile(xpi,"w") as z:
                     z.write(src/"manifest.json","manifest.json");z.writestr("app.js",data);z.writestr("META-INF/mozilla.rsa","test signature metadata only")
             write("test");self.assertTrue(p.verify_xpi(xpi,src,guid,"0.2.2","manager").startswith("sha256:"))
+            (src/".amo-upload-uuid").write_text("local upload tracker")
+            self.assertTrue(p.verify_xpi(xpi,src,guid,"0.2.2","manager").startswith("sha256:"))
             write("altered");self.assertRaises(ValueError,p.verify_xpi,xpi,src,guid,"0.2.2","manager")
             write("test")
             with zipfile.ZipFile(xpi,"a") as z: z.writestr("unexpected.js","test")

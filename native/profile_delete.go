@@ -6,7 +6,7 @@ import("encoding/json";"errors";"os";"path/filepath";"strings";"time")
 func existingOwnedPath(base,kind,marker,cid string)(string,error){
  if (kind!="BrowserProfiles"&&kind!="Hub")||!markerRE.MatchString(marker)||!markerRE.MatchString(cid){return "",errors.New("Ungültige Kundenkennung")}
  root,e:=filepath.Abs(base);if e!=nil{return "",e}
- resolved,e:=filepath.EvalSymlinks(root);if os.IsNotExist(e){return "",nil};if e!=nil||!samePath(root,resolved)||!realDirectory(root){return "",errors.New("Ungültiger Clientora-Ordner")}
+ resolved,e:=filepath.EvalSymlinks(root);if os.IsNotExist(e){return "",nil};if e!=nil||!realDirectory(resolved){return "",errors.New("Ungültiger Clientora-Ordner")};root=resolved
  for _,part:=range []string{kind,strings.ToLower(marker),strings.ToLower(cid)}{
   root=filepath.Join(root,part);st,e:=os.Lstat(root);if os.IsNotExist(e){return "",nil};if e!=nil{return "",e}
   actual,e:=filepath.EvalSymlinks(root)
@@ -15,6 +15,7 @@ func existingOwnedPath(base,kind,marker,cid string)(string,error){
  return root,nil
 }
 func deleteOwnedProfile(base,marker,cid string,locked func(string)bool)error{
+ canonical,e:=filepath.EvalSymlinks(base);if os.IsNotExist(e){return nil};if e!=nil{return e};base=canonical
  p,e:=existingOwnedPath(base,"BrowserProfiles",marker,cid);if e!=nil{return e}
  h,e:=existingOwnedPath(base,"Hub",marker,cid);if e!=nil{return e}
  if p!=""{
