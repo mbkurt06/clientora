@@ -1,0 +1,48 @@
+name: Clientora Profiles - AMO signed updates
+on:
+  push:
+    branches: [firefox-profile]
+    paths:
+      - firefox/manifest.json
+      - profile-panel/manifest.json
+      - .github/workflows/profiles-sign.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clientora-profiles-sign
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          node scripts/build-firefox.cjs
+          for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect; do node "tests/$test.cjs"; done
+          python3 tests/signed-updates.py
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
+  sign:
+    needs: verify
+    if: github.ref == 'refs/heads/firefox-profile'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node scripts/build-firefox.cjs
+      - name: Sign, verify approval and publish updates
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish-signed.py

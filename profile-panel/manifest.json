@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clientora Customer Panel",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Scoped customer panel for Clientora Profiles development preview",
   "permissions": [
     "storage",
@@ -39,7 +39,8 @@
           "personalCommunications",
           "locationInfo"
         ]
-      }
+      },
+      "update_url": "https://raw.githubusercontent.com/mbkurt06/clientora/profiles-updates/panel.json"
     }
   },
   "incognito": "not_allowed"

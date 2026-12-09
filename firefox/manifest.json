@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clientora Profiles",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Local customer management with independent browser profiles (development preview)",
   "permissions": [
     "storage",
@@ -63,7 +63,8 @@
           "personalCommunications",
           "locationInfo"
         ]
-      }
+      },
+      "update_url": "https://raw.githubusercontent.com/mbkurt06/clientora/profiles-updates/manager.json"
     }
   },
   "incognito": "not_allowed"
