@@ -1,0 +1,58 @@
+name: Clientora Profiles preview (Windows)
+on:
+  push:
+    branches: [firefox-profile]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clientora-profiles-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Test and build Windows native helper
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist
+          Set-Location native
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CGO_ENABLED = '0'
+          $env:GOARCH = 'amd64'
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o ../dist/Clientora-Profiles-Setup-Windows-x64.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and verify profile extensions
+        shell: pwsh
+        run: |
+          node scripts/build-firefox.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($test in @('smoke','notifications','datetime','clock','client-colors','document-dashboard','activities','profile-preview')) {
+            node "tests/$test.cjs"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package preview
+        shell: pwsh
+        run: |
+          Copy-Item Firefox-Erweiterung -Destination dist/Manager -Recurse
+          Copy-Item profile-panel -Destination dist/CustomerPanel -Recurse
+          Copy-Item README.md dist/README.md
+          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.0-preview.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Clientora-Profiles-0.2.0-preview
+          path: Clientora-Profiles-0.2.0-preview.zip
+          if-no-files-found: error

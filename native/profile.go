@@ -73,6 +73,7 @@ func openProfile(c config,q request)error{
  check:=q;check.Action="openFolder";if _,e:=resolve(c,check);e!=nil{return e}
  exe,e:=firefoxExecutable();if e!=nil{return e}
  dir,e:=profileDir(filepath.Dir(appDir()),q.Marker,q.ClientID);if e!=nil{return e}
+ if profileLockActive(dir){return errors.New("Firefox-Profil bereits geöffnet. Kundenpanel verbinden oder vorhandenes Fenster verwenden.")}
  args,e:=firefoxProfileArgs(dir,q.URLs);if e!=nil{return e}
  // Firefox owns the profile lock. Never delete or bypass it.
  cmd:=exec.Command(exe,args...);cmd.Stdin=nil;cmd.Stdout=nil;cmd.Stderr=nil

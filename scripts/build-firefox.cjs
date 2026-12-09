@@ -13,4 +13,4 @@ for(const name of ['index.html','panel.html']){
  html=html.replace('<script src="i18n.js">','<script src="platform.js"></script><script src="i18n.js">').replace('<script src="vault.js">','<script src="firefox-files.js"></script><script src="vault.js">');
  fs.writeFileSync(path.join(out,name),html);
 }
-console.log('Firefox extension built:',m.version);
+console.log('Firefox profile manager built:',m.version);

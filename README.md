@@ -1,15 +1,33 @@
-# Clientora Lite – Firefox / Windows x64
+# Clientora Profiles 0.2.0 – development preview (Windows x64)
 
-Lokale Kundenverwaltung: Kundendaten, Dokumente, Aufgaben, Notizen, Webseiten und Zugangsdaten. Firefox-Container trennen Kunden-Sitzungen. Der Windows-Helfer verarbeitet lokale Dokumente. Ab 0.1.105 wird nur Windows x64 mit Firefox paketiert; der bisherige Chrome-Quellcode und andere Helper-Plattformen bleiben als Entwicklungsquellen erhalten. Neue Installationen enthalten keine Demo-Kunden. Einstellungen → Kundendaten zurücksetzen leert vorhandene Kundendaten, nicht aber Webseiten-Gruppen, lokale Dateien, ältere Sicherungen oder Browser-Cookies.
+Separate experimental branch. The existing submitted Container edition v0.1.106, its extension ID, native helper, and data are unchanged. Do NOT submit or use the preview with real customer data until runtime/security validation succeeds.
 
-## Installation
+## Implemented
+- Central manager retains existing desktop horizontal navigation and customer/document/task/note/website modules, without a customer quota.
+- A separate Windows GUI-subsystem helper creates persistent, isolated Firefox profile directories under %LOCALAPPDATA%\\ClientoraProfiles\\BrowserProfiles\\<data-marker>\\<customer-id> and launches Firefox with its official profile arguments. Existing browser profiles are not copied or deleted. Archived profiles are retained. The helper does not read Firefox password storage or alter native password settings.
+- Separate manager and customer viewer extension IDs and native hosts; viewer only supports token-scoped reads/focus. The paired panel receives an expiring read-only projection of the selected customer. Manually entered registration data can be copied, encrypted for transport with the random pairing token and customer ID, without sending the central vault key. Firefox native passwords and bookmarks are independent.
+- Existing unencrypted local backups are disabled by default; enabling requires acknowledging the risk. Old backups may contain vault keys.
 
-Siehe [Windows-Anleitung](Setup/INSTALLATION-DE.txt) und [Releases](https://github.com/mbkurt06/clientora/releases). Vor der Mozilla-Signierung ist das Firefox-Paket nur für temporäre Entwicklungstests geeignet. Die Windows-EXE besitzt noch keine öffentliche Authenticode-Signatur. Sicherheitswarnungen nicht umgehen.
+## Build
+Use Windows x64, Go 1.23.12, Node.js 22.x (npm included), Firefox Desktop 140+. Install Go from https://go.dev/dl/ and Node from https://nodejs.org/en/download.
+```powershell
+node scripts/build-firefox.cjs
+node tests/profile-preview.cjs
+node tests/smoke.cjs
+cd native
+go test ./...
+$env:CGO_ENABLED = '0'
+$env:GOARCH = 'amd64'
+go build -trimpath -ldflags "-s -w -H windowsgui" -o ../Clientora-Profiles-Setup-Windows-x64.exe .
+```
+The workflow also runs Mozilla web-ext lint and creates a test ZIP. It does not publish to the existing main release.
 
-## Datenschutz und Freigabe
+## Manual preview setup (fictional data only)
+1. On a Windows test machine create a new Firefox profile named Clientora Main in about:profiles and open it. Choose it as default only after verifying the intended profile. Existing Firefox profiles remain untouched. Use Firefox's ordinary profile manager; the helper does not modify profiles.ini, browser policies or signing settings.
+2. Run the new helper setup and choose a separate data folder. Do not install over the existing Container helper. Temporarily load Firefox-Erweiterung/manifest.json in the main profile via about:debugging. Connect storage in Clientora settings.
+3. Create a fictional customer. Click Profil öffnen. A new customer profile is launched. The main dashboard opens on normal main-profile startup after a persistent installation; temporary add-ons vanish after restart.
+4. In that customer profile temporarily load profile-panel/manifest.json using about:debugging. In main Clientora's customer options create a connection code; in the customer viewer click the toolbar and paste the code, verifying the displayed customer name. Keep the main profile running; the viewer expires if the main profile stops publishing.
+5. Test separate site logins, Firefox passwords, bookmarks, copy-only manual registration records, archive/reopen, reconnect, and focus. Pair only in the intended customer profile. No automatic installation or profile-identity attestation is implemented.
 
-[Datenschutzhinweise](privacy.html) · [Mozilla-Prüfunterlagen](AMO-REVIEW.md). Sicherungen sind nicht passwortgeschützt und können Schlüsselmaterial enthalten. Ordnerberechtigungen und Festplattenverschlüsselung verwenden. Die Freigabe für echte Kundendaten setzt Sicherheits- und Windows-Funktionstests voraus.
-
-## Entwicklung
-
-Gemeinsame Quellen in app.js, worker.js, files.js, vault.js, i18n.js und style.css; Firefox-Adapter unter firefox/. `node scripts/build-firefox.cjs` erzeugt Firefox-Erweiterung. Der Workflow testet, prüft mit Mozilla web-ext lint und baut den gepinnten Go-Helper aus native-build. Eine signierte XPI-Datei darf erst nach erfolgreicher Mozilla-Freigabe in firefox/updates.json eingetragen werden.
+## Remaining work / blockers
+Real Windows Firefox runtime tests, authenticated profile identity and automatic scoped signed installation, writable customer side panel, file access in viewer, startup behavior, automatic default profile configuration with consent, robust migration, permissions/data declaration review and Mozilla submission remain incomplete. The preview may show existing shared Chrome-only code lint warnings. No permanent signing is attempted. Use the existing Container version for production testing until a secure migration is ready.

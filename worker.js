@@ -68,7 +68,7 @@ function ensureClientColors(clients){
 /* End Clientora customer container colors. */
 
 
-const BASE={clients:[],next:1,settings:{viewMode:'lite',lang:'de',theme:'auto',clockMode:'berlin',detail:'sameTab',panel:true,autoBackupEnabled:true,panelEdge:false,customerReports:true,downloads:'auto',relative:false,dashboardView:'today',notificationsEnabled:false,notifyAppointments:true,notifyTasks:true,notifyStandalone:true,backgroundNotifications:false},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
+const BASE={clients:[],next:1,settings:{viewMode:'lite',lang:'de',theme:'auto',clockMode:'berlin',detail:'sameTab',panel:true,autoBackupEnabled:false,panelEdge:false,customerReports:true,downloads:'auto',relative:false,dashboardView:'today',notificationsEnabled:false,notifyAppointments:true,notifyTasks:true,notifyStandalone:true,backgroundNotifications:false},templates:[],siteGroups:[],vault:null,history:[],trash:[]};
 let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
 async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(s.settings.viewMode!=='lite'||s.settings.detail!=='sameTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='sameTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)||typeof c.firstName!=='string'||typeof c.lastName!=='string'||!Array.isArray(c.emails)||!Array.isArray(c.phones)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
@@ -463,11 +463,13 @@ async function profileSnapshot(s,cid,token){
  if(snapshot.archived)return snapshot;
  const c=s.clients.find(x=>x.id===cid);if(!c||!token||!(/^[a-f0-9]{64}$/i.test(token)))throw Error('Invalid profile binding');
  // Only manually entered Clientora records; never access Firefox logins.
+ if(c.credentials?.length&&Vault.modeOf(s.vault)!=='local')snapshot.registrationUnavailable=true;
  if(Vault.modeOf(s.vault)==='local'&&c.credentials?.length){
   try{
    const sourceKey=await Vault.openKey(s.vault);
    const transportKey=await crypto.subtle.importKey('raw',Uint8Array.from(token.match(/../g),v=>parseInt(v,16)),{name:'AES-GCM'},false,['encrypt']);
    const records=[];
+   if(c.credentials.length>80)snapshot.registrationUnavailable=true;
    for(const record of c.credentials.slice(0,80)){
     const value=await Vault.decryptWith(sourceKey,record,cid);
     records.push({title:String(value.title||'').slice(0,250),user:String(value.user||'').slice(0,500),password:String(value.password||'').slice(0,2000)});

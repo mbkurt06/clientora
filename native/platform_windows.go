@@ -22,3 +22,10 @@ func firefoxManifestDir()string{return filepath.Join(appDir(),"Firefox")}
 func registerFirefoxManifest(path string)error{return exec.Command("reg.exe","add","HKCU\\Software\\Mozilla\\NativeMessagingHosts\\"+hostName,"/ve","/t","REG_SZ","/d",path,"/f").Run()}
 
 func registerViewerManifest(path string)error{return exec.Command("reg.exe","add","HKCU\\Software\\Mozilla\\NativeMessagingHosts\\"+viewerHostName,"/ve","/t","REG_SZ","/d",path,"/f").Run()}
+
+// Check the browser-owned lock without deleting, writing or bypassing it.
+func profileLockActive(dir string)bool{
+ path:=filepath.Join(dir,"parent.lock");if _,e:=os.Stat(path);os.IsNotExist(e){return false}else if e!=nil{return true}
+ p,e:=syscall.UTF16PtrFromString(path);if e!=nil{return true}
+ h,e:=syscall.CreateFile(p,syscall.GENERIC_READ,0,nil,syscall.OPEN_EXISTING,syscall.FILE_ATTRIBUTE_NORMAL,0);if e!=nil{return true};_ = syscall.CloseHandle(h);return false
+}

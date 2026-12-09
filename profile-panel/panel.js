@@ -12,11 +12,17 @@ async function decryptRegistration(s,token){
  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:Uint8Array.from(atob(s.registration.iv),x=>x.charCodeAt(0)),additionalData:new TextEncoder().encode('clientora-profile-registration-v1:'+s.cid)},key,Uint8Array.from(atob(s.registration.cipher),x=>x.charCodeAt(0)));
  return JSON.parse(new TextDecoder().decode(raw));
 }
-async function liveCopy(b,value){
+async function liveCopy(b,value,kind,record=null){
  const {binding}=await browser.storage.local.get('binding');if(binding?.token!==b.token||binding?.cid!==b.cid)throw Error('Kundenverbindung geändert');
- checked((await native('hubGet',b.token)).snapshot,b);await navigator.clipboard.writeText(String(value||''));
+ const latest=checked((await native('hubGet',b.token)).snapshot,b);
+ let valid=false;
+ if(record!==null){const records=await decryptRegistration(latest,b.token);valid=records.some(r=>r.title===record.title&&r.user===record.user&&r.password===record.password&&r[kind]===value)}
+ else if(kind==='email')valid=[...(latest.emails||[]),latest.email].includes(value);
+ else if(kind==='phone'||kind==='address')valid=latest[kind]===value;
+ if(!valid)throw Error('Daten geändert. Bitte aktualisieren.');
+ await navigator.clipboard.writeText(String(value||''));
 }
-function copyLine(label,value,b,secret=false){const line=node('div','','line'),text=node('span',label+': '+(secret?'••••••••':value||'—'));line.append(text,button('Kopieren',()=>liveCopy(b,value)));return line}
+function copyLine(label,value,b,kind,record=null){const line=node('div','','line'),text=node('span',label+': '+(kind==='password'?'••••••••':value||'—'));const copy=button('Kopieren',()=>liveCopy(b,value,kind,record));copy.disabled=!value;line.append(text,copy);return line}
 function pair(){
  root.replaceChildren(node('h2','Kundenprofil verbinden'),node('p','Verbindungscode aus dem Clientora-Hauptprofil einfügen.','muted'));
  const input=node('input');input.type='password';input.autocomplete='off';input.placeholder='Verbindungscode';
@@ -37,17 +43,17 @@ async function refresh(){
  try{s=checked((await native('hubGet',b.token)).snapshot,b);if(section==='credentials')records=await decryptRegistration(s,b.token)}catch(e){if(g===generation)showError(e);return}
  if(g!==generation)return;
  // Refresh expiry checks but avoid rebuilding unchanged contents.
- const fingerprint=JSON.stringify([section,s.cid,s.name,s.email,s.emails,s.phone,s.address,s.tasks,s.documents,s.notes,s.sites,s.partial,records]);
+ const fingerprint=JSON.stringify([section,s.cid,s.name,s.email,s.emails,s.phone,s.address,s.tasks,s.documents,s.notes,s.sites,s.partial,s.registration,s.registrationUnavailable]);
  if(fingerprint===stamp)return;stamp=fingerprint;
  const select=node('select');for(const [v,l] of [['general','Kundendaten'],['documents','Dokumente'],['tasks','Aufgaben'],['notes','Notizen'],['sites','Webseiten'],['credentials','Zugangsdaten']]){const opt=node('option',l);opt.value=v;select.append(opt)}select.value=section;select.onchange=()=>{section=select.value;stamp='';refresh().catch(showError)};
  root.replaceChildren(node('h2',s.name),node('p','#'+String(s.number||'').padStart(6,'0'),'muted'),select,node('p','Nur lesende Ansicht · Änderungen im Hauptprofil','muted'));
  if(s.partial)root.append(node('p','Teilansicht – vollständige Daten im Hauptprofil.','muted'));
  if(section==='general'||section==='credentials'){
-  for(const mail of [...new Set([...(s.emails||[]),s.email].filter(Boolean))])root.append(copyLine('E-Mail',mail,b));
-  if(section==='general'){if(s.phone)root.append(copyLine('Telefon',s.phone,b));if(s.address)root.append(copyLine('Adresse',s.address,b));}
+  for(const mail of [...new Set([...(s.emails||[]),s.email].filter(Boolean))])root.append(copyLine('E-Mail',mail,b,'email'));
+  if(section==='general'){if(s.phone)root.append(copyLine('Telefon',s.phone,b,'phone'));if(s.address)root.append(copyLine('Adresse',s.address,b,'address'));}
   else{
    root.append(node('p','Manuelle Zugangsdaten. Firefox-Passwörter bleiben getrennt.','muted'));
-   for(const r of records){const box=node('div','','item');box.append(node('h3',r.title),copyLine('Benutzername',r.user,b),copyLine('Passwort',r.password,b,true));root.append(box)}
+   for(const r of records){const box=node('div','','item');box.append(node('h3',r.title),copyLine('Benutzername',r.user,b,'user',r),copyLine('Passwort',r.password,b,'password',r));root.append(box)}
    if(s.registrationUnavailable)root.append(node('p','Zugangsdaten im Hauptprofil verfügbar.','muted'));
   }
  }else{
