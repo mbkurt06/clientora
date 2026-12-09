@@ -1,8 +1,0 @@
-CLIENTORA LITE – FIREFOX / WINDOWS (x64)
-
-1. Windows-ZIP vollständig entpacken. Firefox 140 oder neuer verwenden.
-2. Clientora-Setup-Windows-x64.exe starten, sofern der Herausgeber bzw. die Prüfsumme vertrauenswürdig verifiziert wurde. Die EXE ist noch nicht öffentlich Authenticode-signiert. Keine Sicherheitswarnungen umgehen. Im bisherigen Setup Firefox wählen, den vorgesehenen lokalen Datenordner bestätigen. Keine Go- oder Python-Installation erforderlich.
-3. Nach Mozilla-Signierung: Firefox about:addons öffnen, Zahnrad → Add-on aus Datei installieren → signierte XPI auswählen. Die nicht signierte AMO-ZIP ist keine dauerhafte Installation. Für Entwicklungstests: about:debugging#/runtime/this-firefox → Temporäres Add-on laden → Firefox-Erweiterung/manifest.json.
-4. Clientora öffnen, Datenschutzhinweise lesen, lokalen Ordnerzugriff bei Bedarf erlauben. Die Anmeldung in Kunden-Containern und das manuelle Ausfüllen auf einer HTTPS-Webseite testen.
-5. Neue Profile beginnen ohne Kunden. Bestehende Test- und Kundendaten bei Bedarf über Einstellungen → Kundendaten zurücksetzen nach Bestätigung löschen. Webseiten-Gruppen bleiben erhalten. Lokale Dateien, Sicherungen und Cookies werden nicht automatisch gelöscht.
-6. Vor echtem Einsatz Zugriffsrechte, Datensicherung, Browser-Isolation und Windows-Helfer prüfen. Keine echten Kundendaten in Prüfunterlagen oder GitHub hochladen.

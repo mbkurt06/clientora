@@ -1,0 +1,9 @@
+Clientora Profiles 0.2.0 – Testversion (nur fiktive Kundendaten)
+
+1. Firefox vollständig beenden.
+2. Setup für Ihr Betriebssystem ausführen. macOS Apple Silicon: Clientora-Profiles-Setup-macOS-arm64. Intel: Clientora-Profiles-Setup-macOS-amd64. Windows: Clientora-Profiles-Setup-Windows-x64.exe.
+3. Separaten Datenordner auswählen und optional Hauptprofil erstellen. In about:profiles das Clientora-Main-Profil bei Bedarf als Standard auswählen.
+4. Bis Mozilla signiert hat, den Manager nur über about:debugging temporär im Hauptprofil laden (Manager/manifest.json). Kundenpanel (CustomerPanel/manifest.json) temporär im Test-Kundenprofil laden. Nach Neustart verschwinden temporäre Erweiterungen.
+5. Native Messaging in der Erweiterung bestätigen, Datenordner verbinden, fiktiven Kunden anlegen, Profil öffnen. Verbindungscode im Manager erstellen und im passenden Kundenpanel eingeben.
+6. Mit einem echten Mozilla-signierten Panel-XPI kann Setup die optionale Installationsrichtlinie für alle Profile einrichten. Auf macOS Konfigurationsprofil in Systemeinstellungen prüfen/bestätigen. Firefox neu starten, about:policies prüfen. Keine automatische Kopplung.
+Die Setup-Dateien sind unsignierte Entwicklungs-Builds; macOS kann sie blockieren. Nicht die Sicherheitseinstellungen allgemein deaktivieren. Die Vorschau wurde noch nicht vollständig auf realen Geräten validiert.

@@ -1,51 +1,44 @@
-# Clientora Profiles 0.2.0 – development preview (Windows x64 and macOS)
+# Clientora Profiles 0.2.0 — Mozilla review source
 
-Separate experimental branch. The existing submitted Container edition v0.1.106, its extension ID, native helper, and data are unchanged. Do NOT submit or use the preview with real customer data until runtime/security validation succeeds.
+Distribution: unlisted / self-distributed. Two separate Firefox extensions, both version 0.2.0:
+- Clientora Profiles (manager), ID: clientora-profiles@clientora.local.
+- Clientora Customer Panel (viewer), ID: clientora-profile-panel@clientora.local.
 
-## Implemented
-- Central manager retains existing desktop horizontal navigation and customer/document/task/note/website modules, without a customer quota.
-- A separate Windows GUI-subsystem helper creates persistent, isolated Firefox profile directories under %LOCALAPPDATA%\\ClientoraProfiles\\BrowserProfiles\\<data-marker>\\<customer-id> and launches Firefox with its official profile arguments. Existing browser profiles are not copied or deleted. Archived profiles are retained. The helper does not read Firefox password storage or alter native password settings.
-- Separate manager and customer viewer extension IDs and native hosts; viewer supports token-scoped reads, focus, contact-edit requests, and document listing/opening. The paired panel receives an expiring projection of the selected customer. Manually entered registration data can be copied, encrypted for transport with the random pairing token and customer ID, without sending the central vault key. Firefox native passwords and bookmarks are independent.
-- Existing unencrypted local backups are disabled by default; enabling requires acknowledging the risk. Old backups may contain vault keys.
+Original extension and native source revision: e285a82edacf342ab45f54fa75be873c3d51bb0b.
+This source-only archive contains the original readable JS, HTML, CSS and Go source. No minification, external runtime scripts, binary installers, credentials or customer data. The two extensions are submitted separately; this same source archive covers both. Their generated packages have manifest.json at the ZIP root.
 
-## Firefox-only packages
-Load `Firefox-Erweiterung/manifest.json` for the manager and `profile-panel/manifest.json` for the customer panel. Both are Firefox-only. The root directory is source code, not an installable extension; the old Chrome entry manifest and legacy release workflow have been removed from this branch. Existing main/Container releases are unchanged. The committed manager package is ready for temporary loading; rebuild after editing sources. macOS ARM64 and Intel helper sources are included; automated and real-device validation are required.
+## Reproduce both submitted extensions
 
-## Lite cleanup
-Calendar, reminders, template asset copying and the old Chrome sidebar/injection and companion code are retired. Existing historical record fields and files are preserved, and the old notification shutdown safeguard remains for migration. The Firefox API alias and date/time picker remain; they are not Chrome support or a calendar module.
+Build tools: Node.js 22.x (npm included), standard Node modules only, and zip/unzip. The packaging workflow uses Ubuntu Linux. macOS and Windows can reproduce the extension contents with Node.js 22.
 
-## Build
-Use Windows x64, Go 1.23.12, Node.js 22.x (npm included), Firefox Desktop 140+. Install Go from https://go.dev/dl/ and Node from https://nodejs.org/en/download.
+1. Extract the source archive, change to its root (where scripts/ and firefox/ are located).
+2. Run `node scripts/build-firefox.cjs`. It copies the original manager sources, Firefox-specific adapters, manifest and HTML script references into Firefox-Erweiterung/. There is no transpilation or dependency installation.
+3. Run `node tests/profile-preview.cjs`, `node tests/smoke.cjs`, `node tests/activities.cjs`. The current CI additionally runs notifications, datetime, clock, client-colors and document-dashboard.
+4. Create the manager ZIP: `(cd Firefox-Erweiterung && zip -qr ../Clientora-Profiles-Manager-AMO-0.2.0.zip .)`.
+5. Create the viewer ZIP: `(cd profile-panel && zip -qr ../Clientora-Profiles-Panel-AMO-0.2.0.zip .)`. Viewer source is packaged unchanged. Both ZIPs have manifest.json at the root. ZIP compression metadata may differ; extension file contents match.
+6. Optional Mozilla lint (downloads linter, not used to generate extension code): `npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung` and `npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel`.
+
+## Native helper, separate from the extensions
+
+Go 1.23.12, standard library only. Native host IDs: com.clientora.profilemanager (manager only), com.clientora.profileviewer (viewer only). Build Windows x64 on Windows using PowerShell:
 ```powershell
-node scripts/build-firefox.cjs
-node tests/profile-preview.cjs
-node tests/smoke.cjs
 cd native
 go test ./...
-$env:CGO_ENABLED = '0'
-$env:GOARCH = 'amd64'
+$env:CGO_ENABLED='0'
+$env:GOARCH='amd64'
 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../Clientora-Profiles-Setup-Windows-x64.exe .
 ```
-The workflow also runs Mozilla web-ext lint and creates a test ZIP. It does not publish to the existing main release.
+For macOS, with Go installed:
+```bash
+cd native
+go test ./...
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o ../Clientora-Profiles-Setup-macOS-arm64 .
+CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -o ../Clientora-Profiles-Setup-macOS-amd64 .
+```
+The setup is unsigned/unnotarized preview software, not part of an XPI. It registers only the two Firefox hosts with their fixed extension IDs, creates a separate data folder, optionally registers a main Firefox profile, and launches independent customer profiles. Only install it deliberately. Existing Container edition remains separate. No Firefox password-store access.
 
-## Manual preview setup (fictional data only)
-1. On a Windows test machine run the new helper setup and choose a separate data folder. Optionally let setup create Clientora-Main and its shortcut with Firefox closed. In about:profiles verify the profile and select it as default. Alternatively create the main profile yourself. Do not install over the existing Container helper.
-2. Open the main profile and temporarily load Firefox-Erweiterung/manifest.json via about:debugging. Connect storage in Clientora settings. For preview testing decline the optional signed-panel policy until a real Mozilla-signed XPI is available.
-3. Create a fictional customer. Click Profil öffnen. A new customer profile is launched. The main dashboard opens on normal main-profile startup after a persistent installation; temporary add-ons vanish after restart.
-4. In that customer profile temporarily load profile-panel/manifest.json using about:debugging. In main Clientora's customer options create a connection code; in the customer viewer click the toolbar and paste the code, verifying the displayed customer name. Keep the main profile running; the viewer expires if the main profile stops publishing.
-5. Test separate site logins, Firefox passwords, bookmarks, copy-only manual registration records, archive/reopen, reconnect, and focus. Pair only in the intended customer profile. Optional enterprise installation is available after signing; per-profile automatic installation without a policy and profile-identity attestation are not implemented.
+Review with fictional data only. Install manager in its own main profile, accept optional nativeMessaging, connect a local folder, create a customer, launch a separate profile. Load the viewer there, generate a one-customer connection code in the manager and explicitly pair in the viewer. Keep the manager running; projections expire. Test contact edits, document access and encrypted manual registration transfer. The unpaired viewer cannot get customer data or watch a customer; there is no automatic profile identity attestation. Do not copy tokens to personal profiles. The optional all-profile policy installs only the Mozilla-signed viewer and requires user/admin consent. No automatic pairing. macOS policy/runtime testing is still pending. See AMO-REVIEW.md and native/README.md.
 
-## Remaining work / blockers
-Real Windows Firefox runtime tests, authenticated profile identity and automatic pairing, ordinary-profile-only automatic signed installation, editing beyond basic contact fields, file upload/deletion, startup behavior, automatic default profile configuration with consent, robust migration, permissions/data declaration review and Mozilla submission remain incomplete. The preview may show existing shared Chrome-only code lint warnings. No permanent signing is attempted. Use the existing Container version for production testing until a secure migration is ready.
+## Signing and security
 
-## Customer panel updates
-Contact fields can be edited in the customer panel; the management profile applies only the scoped allowlisted contact fields if the original values still match. The manager must remain open and rejects stale edits. Document access is limited to listing folders and opening supported existing files under the paired customer's Dokumente folder. No upload, deletion or arbitrary file access is exposed. Rotate preview pairing codes created before this change.
-
-## Setup assistance and optional enterprise installation
-The Windows setup offers to create Clientora-Main via Firefox -CreateProfile (Firefox must be closed), register an explicit desktop shortcut and open about:profiles. Select 'Set as default profile' once in Firefox; the helper does not rewrite Firefox profile registry files. The ordinary Firefox icon uses this default only after the user selects it. On a dedicated Windows work account only, setup offers optional automatic installation of the separately Mozilla-signed customer panel via the official ExtensionSettings normal_installed policy (HKCU). It affects all Firefox profiles for that account, does not install the manager globally, refuses existing ExtensionSettings rather than overwriting them, and keeps browser signature checks. Choose an actual signed XPI; no signed profile packages exist yet. Pairing is still explicit. After restart check about:policies and installed add-ons. If opting out, have the Windows administrator remove only the Clientora-owned ExtensionSettings value after checking it contains no other policy. Do not enable on a personal/mixed account.
-
-## macOS preview
-Close Firefox completely (Cmd+Q) before creating the main profile. Build locally in the repository: `cd native && go test ./... && go build -o ../Clientora-Profiles-Setup-macOS .`. Run the resulting executable as the normal user. The helper is installed separately under ~/Library/Application Support/ClientoraProfiles/Native and registers the two Firefox native hosts in ~/Library/Application Support/Mozilla/NativeMessagingHosts. Existing Container helper is not replaced. For the main profile choose its default in about:profiles. With a Mozilla-signed customer panel XPI, the setup generates a user-scope .mobileconfig; install it explicitly in macOS System Settings, then restart Firefox and check about:policies. No Firefox.app modification, no signature bypass, no central manager auto-install. Remove only the Clientora configuration profile to undo the policy; existing enterprise policies require administrator review. Automatic profile identity attestation is not implemented: pair explicitly with a customer code. Test with fictional records only.
-
-## Mozilla signing
-Submit the manager and customer panel separately as unlisted/self-distributed extensions in the AMO Developer Hub, or run web-ext sign with your own local AMO API credentials (never commit them). The CI ZIP files are unsigned. Mozilla alone signs/approves XPIs; local ZIPs are not installable signed extensions.
+Upload the two AMO ZIPs separately as On your own (self-distribution) and upload this archive for source review in each submission. Mozilla issues signed XPI files; the ZIPs are not signed. No AMO credentials are stored in the repository. No production use until runtime/security validation succeeds.

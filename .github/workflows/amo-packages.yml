@@ -1,0 +1,59 @@
+name: Clientora Profiles 0.2.0 unsigned review packages
+on:
+  push:
+    branches: [amo-source-v0.2.0-profiles]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Build and verify extensions
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/build-firefox.cjs
+          for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview; do node "tests/$test.cjs"; done
+          mkdir -p dist
+          (cd Firefox-Erweiterung && zip -qr ../dist/Clientora-Profiles-Manager-AMO-0.2.0.zip .)
+          (cd profile-panel && zip -qr ../dist/Clientora-Profiles-Panel-AMO-0.2.0.zip .)
+          git archive --format=zip --prefix=Clientora-Profiles-Source-0.2.0/ HEAD -o dist/Clientora-Profiles-Source-0.2.0.zip
+      - name: Build separate preview installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bundle-mac/Manager bundle-mac/CustomerPanel bundle-win/Manager bundle-win/CustomerPanel
+          (cd native && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o ../bundle-mac/Clientora-Profiles-Setup-macOS-arm64 .)
+          (cd native && CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -o ../bundle-mac/Clientora-Profiles-Setup-macOS-amd64 .)
+          (cd native && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../bundle-win/Clientora-Profiles-Setup-Windows-x64.exe .)
+          for dir in bundle-mac bundle-win; do cp -a Firefox-Erweiterung/. "$dir/Manager/"; cp -a profile-panel/. "$dir/CustomerPanel/"; cp INSTALLATION-DE.txt "$dir/"; done
+          (cd bundle-mac && zip -qr ../dist/Clientora-Profiles-macOS-0.2.0-Preview.zip .)
+          (cd bundle-win && zip -qr ../dist/Clientora-Profiles-Windows-0.2.0-Preview.zip .)
+          for f in dist/*.zip; do unzip -tq "$f"; done
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Clientora-Profiles-0.2.0-review-packages
+          path: dist/*
+          if-no-files-found: error
+      - name: Publish immutable unsigned preview ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=profiles-v0.2.0-preview
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Preview release already exists; will not overwrite."
+            exit 0
+          fi
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles 0.2.0 – unsigned test and AMO review packages" --notes "Development preview; fictional test data only. Separate unsigned Firefox manager and panel ZIPs, source ZIP, macOS and Windows test installers. No Mozilla signature, no notarization, macOS runtime validation and profile identity attestation pending. Existing Container releases unchanged."
