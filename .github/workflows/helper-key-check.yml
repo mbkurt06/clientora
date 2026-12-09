@@ -1,0 +1,42 @@
+name: Clientora Helper - verify signing configuration
+on:
+  push:
+    branches: [firefox-profile]
+    paths:
+      - .github/workflows/helper-key-check.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-key:
+    if: github.ref == 'refs/heads/firefox-profile'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify configured Ed25519 key pair (no publication)
+        env:
+          PUBLIC_KEY: ${{ vars.CLIENTORA_HELPER_PUBLIC_KEY }}
+          SIGNING_KEY: ${{ secrets.CLIENTORA_HELPER_SIGNING_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ ! "$PUBLIC_KEY" =~ ^[0-9a-f]{64}$ || -z "$SIGNING_KEY" ]]; then
+            echo "::error::Missing or invalid Helper signing configuration"
+            exit 1
+          fi
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$tmp/private.pem"
+          unset SIGNING_KEY
+          openssl pkey -in "$tmp/private.pem" -pubout -outform DER > "$tmp/public.der"
+          actual="$(xxd -p -c 1000 "$tmp/public.der")"
+          if [[ "$actual" != "302a300506032b6570032100$PUBLIC_KEY" ]]; then
+            echo "::error::Configured Helper public and private keys do not match"
+            exit 1
+          fi
+          openssl pkey -in "$tmp/private.pem" -pubout -out "$tmp/public.pem"
+          printf '%s\n' 'Clientora signing configuration check only; not a release manifest' > "$tmp/challenge.txt"
+          openssl pkeyutl -sign -rawin -inkey "$tmp/private.pem" -in "$tmp/challenge.txt" -out "$tmp/challenge.sig"
+          openssl pkeyutl -verify -rawin -pubin -inkey "$tmp/public.pem" -in "$tmp/challenge.txt" -sigfile "$tmp/challenge.sig"
+          echo "Helper signing configuration verified. No release published."
