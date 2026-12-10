@@ -15,7 +15,7 @@ import (
 const hostName = "com.clientora.profilemanager"
 const viewerHostName = "com.clientora.profileviewer"
 const viewerID = "clientora-profile-panel@clientora.local"
-const helperVersion = "0.2.9"
+const helperVersion = "0.2.10"
 const firefoxID = "clientora-profiles@clientora.local"
 // Set at release build time only after the official Web Store listing exists.
 var storeID string
