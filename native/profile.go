@@ -88,8 +88,16 @@ func openProfile(c config,q request)error{
  if ticket.Nonce!=""{ticket.PID=cmd.Process.Pid;_ = saveLaunchTicket(ticket)}
  // Observe early failures instead of silently reporting a successful Start().
  done:=make(chan error,1);go func(){done<-cmd.Wait()}()
- select{case e:=<-done:if e!=nil{return fmt.Errorf("Firefox konnte das Kundenfenster nicht öffnen: %w",e)};return nil
- case <-time.After(1500*time.Millisecond):return nil}
+ wait:=1500*time.Millisecond
+ if locked&&runtime.GOOS=="darwin"{wait=8*time.Second}
+ select{
+ case e:=<-done:
+  if e!=nil{return fmt.Errorf("Firefox konnte das Kundenfenster nicht öffnen: %w",e)}
+  return nil
+ case <-time.After(wait):
+  if locked&&runtime.GOOS=="darwin"&&profileLockActive(dir){return errors.New("Firefox hat den Fensterbefehl noch nicht bestätigt. Bitte prüfen, ob das Kundenfenster sichtbar ist.")}
+  return nil
+ }
 }
 
 func profileLaunchEnv(env []string,nonce string)[]string{

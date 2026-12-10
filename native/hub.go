@@ -96,6 +96,10 @@ func focusOrOpen(c config,q request)(bool,error){
  d,e:=checkedHub(c,q);if e!=nil{return false,e}
  urls,e:=profileURLs(q.URLs);if e!=nil{return false,e}
  dir,e:=profileDir(filepath.Dir(appDir()),q.Marker,q.ClientID);if e!=nil{return false,e}
+ // A Panel acknowledgement is not proof that a macOS window is visible.
+ // Firefox itself can dispatch -new-window to the exact selected profile.
+ // This path is independent of Panel pairing and never removes profile locks.
+ if runtime.GOOS=="darwin"{return false,openProfile(c,q)}
  if !profileLockActive(dir){return false,openProfile(c,q)}
  // Send even if the viewer is reconnecting. It can pick up the pending
  // request after connection; an old heartbeat is not proof of success.
@@ -109,13 +113,11 @@ func focusOrOpen(c config,q request)(bool,error){
    }
   }
  }
- // Without a paired Panel, use Firefox's profile-specific local dispatch.
- if id==""&&runtime.GOOS=="darwin"{return false,openProfile(c,q)}
  focused,ready:=waitProfileReady(func()bool{return profileLockActive(dir)},func()bool{
   if id==""{return false};ack,_:=os.ReadFile(filepath.Join(d,"focus-ack"));return string(ack)==id
  },10*time.Second,200*time.Millisecond)
  if focused{return true,nil}
- if ready||runtime.GOOS=="darwin"{return false,openProfile(c,q)}
+ if ready{return false,openProfile(c,q)}
  return false,errors.New("Firefox-Profil läuft noch, aber das Kundenpanel konnte kein Fenster öffnen. Vorhandenes Kundenfenster öffnen (macOS: Cmd+N) und das Kundenpanel verbinden. Danach erneut versuchen.")
 }
 func hubWatch(token string,r io.Reader,w io.Writer)error{

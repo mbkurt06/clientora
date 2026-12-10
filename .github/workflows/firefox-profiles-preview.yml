@@ -55,11 +55,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package native Helper for Windows
         shell: pwsh
-        run: Compress-Archive -Path dist/Clientora-Profiles-Setup-Windows-x64.exe -DestinationPath Clientora-Helper-Windows-0.2.6.zip
+        run: Compress-Archive -Path dist/Clientora-Profiles-Setup-Windows-x64.exe -DestinationPath Clientora-Helper-Windows-0.2.7.zip
       - uses: actions/upload-artifact@v6
         with:
           name: helper-windows
-          path: Clientora-Helper-Windows-0.2.6.zip
+          path: Clientora-Helper-Windows-0.2.7.zip
           if-no-files-found: error
       - name: Package preview
         shell: pwsh
@@ -103,11 +103,11 @@ jobs:
           npx --yes web-ext@10.6.0 build --source-dir Firefox-Erweiterung --artifacts-dir dist
           npx --yes web-ext@10.6.0 build --source-dir profile-panel --artifacts-dir dist
           (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.6-preview.zip *)
-          (cd dist && zip -q ../Clientora-Helper-macOS-0.2.6.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
+          (cd dist && zip -q ../Clientora-Helper-macOS-0.2.7.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
       - uses: actions/upload-artifact@v6
         with:
           name: helper-macos
-          path: Clientora-Helper-macOS-0.2.6.zip
+          path: Clientora-Helper-macOS-0.2.7.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
@@ -134,10 +134,10 @@ jobs:
           HELPER_UPDATE_SIGNING_KEY: ${{ secrets.CLIENTORA_HELPER_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          if gh release view profiles-helper-v0.2.6 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view profiles-helper-v0.2.7 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Helper version already published; no overwrite"
           else
-            python3 scripts/sign-helper-release.py packages 0.2.6
+            python3 scripts/sign-helper-release.py packages 0.2.7
             (cd packages && sha256sum *.zip helper-update.json helper-update.sig > SHA256SUMS.txt)
-            gh release create profiles-helper-v0.2.6 packages/*.zip packages/helper-update.json packages/helper-update.sig packages/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles Helper 0.2.6" --notes "Customer profile reopen recovery: bounded lock wait, pending focus replay and scoped window acknowledgement. Pair with Clientora Panel 0.2.5. Signed release manifest; native binaries are not platform code-signed. Test with fictional data."
+            gh release create profiles-helper-v0.2.7 packages/*.zip packages/helper-update.json packages/helper-update.sig packages/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles Helper 0.2.7" --notes "macOS customer window reopen: use Firefox exact-profile local window dispatch, without forcing a new instance. Preserve Windows focus acknowledgement. Pair with Clientora Panel 0.2.5. Signed release manifest; native binaries are not platform code-signed. Test with fictional data."
           fi
