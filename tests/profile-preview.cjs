@@ -11,8 +11,8 @@ assert(!fs.readFileSync('firefox/firefox-workspace.js','utf8').includes('context
 assert(panel.includes("com.clientora.profileviewer"));assert(!panel.includes("com.clientora.profilemanager"));
 assert(w.includes('openDashboard().catch(console.warn)'));assert(!w.includes('chrome.scripting'));assert(!w.includes('chrome.sidePanel'));assert(!a.includes('chrome.sidePanel'));assert(w.includes('autoBackupEnabled:false'));assert(fs.readFileSync('style.css','utf8').includes('flex-direction:row'));
 const get=(s,k,end)=>s.slice(s.indexOf(k),s.indexOf(end,s.indexOf(k)));
-const ctx=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,URL,btoa,atob,setTimeout,clearTimeout,console});
-vm.runInContext(v+'\n'+get(w,'function hubProjection(','async function publishBoundViews(')+'\nthis.testVault=Vault;this.project=profileSnapshot;this.validContact=validProfileContact;this.sameContact=sameProfileContact;',ctx);
+const ctx=vm.createContext({id:()=>webcrypto.randomUUID(),collectClientWebsite:()=>true,crypto:webcrypto,TextEncoder,TextDecoder,URL,btoa,atob,setTimeout,clearTimeout,console});
+vm.runInContext(v+'\n'+get(w,'function hubClip(','async function publishBoundViews(')+'\nthis.testVault=Vault;this.project=profileSnapshot;this.validContact=validProfileContact;this.sameContact=sameProfileContact;this.item=profileItem;this.applyCollection=applyPanelCollectionEdit;this.applyCredential=applyPanelCredentialEdit;this.digest=panelDigest;this.projection=hubProjection;',ctx);
 (async()=>{
  const base={firstName:'A',lastName:'B',emails:['a@example.invalid'],phones:[],street:'',postalCode:'',city:'',country:''};assert(ctx.validContact(base));assert(!ctx.validContact({...base,archived:true}));assert(!ctx.sameContact(base,{...base,city:'Changed'}));assert(ctx.sameContact(base,{...base}));
  const Vault=ctx.testVault,config=(await Vault.createConfig('local')).config,key=await Vault.openKey(config);
@@ -25,6 +25,20 @@ vm.runInContext(v+'\n'+get(w,'function hubProjection(','async function publishBo
  const wrong=await webcrypto.subtle.importKey('raw',Buffer.from(tokenB,'hex'),{name:'AES-GCM'},false,['decrypt']);
  await assert.rejects(()=>Vault.decryptWith(wrong,snap.registration,'clientora-profile-registration-v1:a'));
  await assert.rejects(()=>Vault.decryptWith(transport,snap.registration,'clientora-profile-registration-v1:b'));
+ const task={id:'11111111-1111-1111-1111-111111111111',title:'Test',description:'',status:'todo',due:null,priority:'normal',completed:null};a.tasks=[task];s.trash=[];
+ assert.equal(ctx.applyCollection(s,a,{kind:'tasks',operation:'update',itemId:task.id,base:ctx.item('tasks',task),patch:{status:'done'}}),'saved');assert.equal(a.tasks[0].status,'done');
+ assert.equal(ctx.applyCollection(s,a,{kind:'tasks',operation:'update',itemId:task.id,base:ctx.item('tasks',task),patch:{status:'todo'}}),'conflict');
+ assert.equal(ctx.applyCollection(s,a,{kind:'tasks',operation:'update',itemId:task.id,base:ctx.item('tasks',a.tasks[0]),patch:{clientId:'b'}}),'rejected');
+ assert.equal(ctx.projection(s,'a').metrics.tasks,0);
+ a.credentials[0].id='22222222-2222-2222-2222-222222222222';const fresh=await ctx.project(s,'a',tokenA);const current=(await Vault.decryptWith(transport,fresh.registration,'clientora-profile-registration-v1:a'))[0];
+ const editId='ab'.repeat(16),aad='clientora-profile-edit-v1:a:'+editId+':update:'+current.id;
+ const encrypted=await Vault.encryptWith(transport,{base:await ctx.digest(current),value:{title:'Manual',origin:'',user:'userA',password:'replacement'}},aad);
+ const edit={id:editId,kind:'credentials',operation:'update',itemId:current.id,base:null,patch:encrypted};
+ assert.equal(await ctx.applyCredential(s,a,edit,tokenB),'rejected');
+ assert.equal(await ctx.applyCredential(s,a,edit,tokenA),'saved');
+ const saved=await Vault.decryptWith(key,a.credentials[0],'a');assert.equal(saved.password,'replacement');assert.equal(saved.passwordHistory[0].password,'fake-password-A');
+ assert.equal(await ctx.applyCredential(s,a,edit,tokenA),'conflict');
+ assert(!JSON.stringify(edit).includes('replacement'));assert(!JSON.stringify(edit).includes('fake-password-A'));
  a.archived=true;const archived=await ctx.project(s,'a',tokenA);assert(archived.archived&&!archived.registration);
  const normalize=new Function('credentialPasswordHistory',get(aCode(),'function normalizeCredentialInput(','function credentialInlineEditor(')+'\nreturn normalizeCredentialInput')(()=>[]);
  assert.equal(normalize({title:'Username',user:'copy-me'}).origin,'');assert.equal(normalize({title:'Registration',password:'manual'}).password,'manual');

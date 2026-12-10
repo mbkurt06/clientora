@@ -38,10 +38,11 @@ func viewerScoped(q request)(json.RawMessage,error){
   list,e:=os.ReadDir(p);if e!=nil{return nil,e};if len(list)>1000{return nil,errors.New("Zu viele Dateien")}
   out:=[]ffInfo{};for _,x:=range list{if !safePart(x.Name())||strings.HasPrefix(x.Name(),"."){continue};target,e:=ffPath(c,append(append([]string{},parts...),x.Name()),false);if e!=nil{continue};v,e:=ffStat(target);if e==nil&&(v.Kind=="directory"||allowed[strings.ToLower(filepath.Ext(v.Name))]){out=append(out,v)}}
   return jsonResult(out)
- case "customerEdit":
+ case "customerEdit","customerCollectionEdit":
   var req editRequest
   if len(q.Snapshot)>18000||json.Unmarshal(q.Snapshot,&req)!=nil||!editID.MatchString(req.ID)||len(req.Base)==0||len(req.Patch)==0{return nil,errors.New("Ungültige Änderung")}
-  if req.Kind!=""{
+  if (q.Action=="customerCollectionEdit")!=(req.Kind!=""){return nil,errors.New("Ungültige Änderung")}
+  if req.Kind=="details"{if req.Operation!="update"||req.ItemID!=""{return nil,errors.New("Ungültige Änderung")}}else if req.Kind!=""{
    switch req.Kind{case "tasks","notes","documents","sites","credentials":default:return nil,errors.New("Ungültiger Kundenbereich")}
    switch req.Operation{case "add":if req.ItemID!=""{return nil,errors.New("Ungültiger Eintrag")};case "update","remove","move":if !markerRE.MatchString(req.ItemID){return nil,errors.New("Ungültiger Eintrag")};default:return nil,errors.New("Ungültige Änderung")}
    if req.Operation=="move"&&req.Kind!="sites"{return nil,errors.New("Ungültige Änderung")}

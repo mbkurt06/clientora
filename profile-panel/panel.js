@@ -1,6 +1,49 @@
 'use strict';
+/* Shared civil clock: stored timestamps remain absolute. */
+let clientClockMode='berlin';
+function setClientClock(mode){clientClockMode=mode==='local'?'local':'berlin'}
+function clientTimeZone(){return clientClockMode==='local'?(new Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'):'Europe/Berlin'}
+const clockFormatters=new Map();
+function clockCivil(value=Date.now()){
+ const instant=new Date(value);if(!Number.isFinite(+instant))throw Error('Invalid date');
+ const zone=clientTimeZone();if(!clockFormatters.has(zone))clockFormatters.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}));
+ const parts=Object.fromEntries(clockFormatters.get(zone).formatToParts(instant).filter(p=>p.type!=='literal').map(p=>[p.type,+p.value]));
+ const d=new Date(0);d.setUTCFullYear(parts.year,parts.month-1,parts.day);d.setUTCHours(parts.hour,parts.minute,parts.second,instant.getUTCMilliseconds());return d;
+}
+function clockResolve(wall,allowGap=false){
+ const target=+wall;if(!Number.isFinite(target))throw Error('Invalid date');
+ const offsets=new Set([-36,0,36].map(h=>{const sample=target+h*3600000;return +clockCivil(sample)-sample}));
+ let best=Infinity,forward=Infinity,deltaMin=Infinity;
+ for(const offset of offsets){const candidate=target-offset,delta=+clockCivil(candidate)-target;if(delta===0)best=Math.min(best,candidate);else if(delta>0&&delta<deltaMin){forward=candidate;deltaMin=delta}}
+ if(Number.isFinite(best))return best;
+ if(allowGap&&Number.isFinite(forward))return forward;
+ throw Error('Invalid local time');
+}
+function clockInputString(value){return clockCivil(value).toISOString().slice(0,16)}
+function clockInput(value,previous){
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))throw Error('Invalid date');
+ const wall=new Date(value+':00.000Z');if(!Number.isFinite(+wall)||wall.toISOString().slice(0,16)!==value)throw Error('Invalid date');
+ if(Number.isFinite(previous)&&clockInputString(previous)===value)return previous;
+ return clockResolve(wall);
+}
+function clockDayKey(value=Date.now()){return clockCivil(value).toISOString().slice(0,10)}
+function clockDate(year,month,day,hour=0,minute=0){const wall=new Date(0);wall.setUTCFullYear(year,month,day);wall.setUTCHours(hour,minute,0,0);return new Date(clockResolve(wall,true))}
+function clockAddDays(value,n){const d=clockCivil(value);d.setUTCDate(d.getUTCDate()+n);return new Date(clockResolve(d,true))}
+function clockDayStart(value=Date.now()){const d=clockCivil(value);return clockDate(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())}
+function clockFormat(value,locale,options={}){return new Intl.DateTimeFormat(locale,{...options,timeZone:clientTimeZone()}).format(new Date(value))}
+function clockTime(value,locale){return clockFormat(value,locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}
+function clockRepeat(value,repeat){
+ const d=clockCivil(value),orig=d.getUTCDate();
+ if(repeat==='daily')d.setUTCDate(orig+1);
+ else if(repeat==='weekly')d.setUTCDate(orig+7);
+ else if(repeat==='monthly'){d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);const last=new Date(+d);last.setUTCMonth(last.getUTCMonth()+1,0);d.setUTCDate(Math.min(orig,last.getUTCDate()))}
+ else if(repeat==='yearly')d.setUTCFullYear(d.getUTCFullYear()+1);
+ else return null;
+ return clockResolve(d,true);
+}
+/* End shared civil clock. */
 const host='com.clientora.profileviewer',root=document.getElementById('app'),dialog=document.getElementById('dialog');
-let section='credentials',generation=0,stamp='',editing=false,pending=null,docPath=[],documentFilter='all',scrollKey='',completedOpen=false,docsOpen=true,credentialEpoch=0,lastPairAttempt=0,refreshBusy=false;
+let inlineDirty=false;let section='credentials',generation=0,stamp='',editing=false,pending=null,docPath=[],documentFilter='all',scrollKey='',completedOpen=false,docsOpen=true,credentialEpoch=0,lastPairAttempt=0,refreshBusy=false;
 const sections=[['general','Kundendaten'],['documents','Dokumente'],['tasks','Aufgaben'],['notes','Notizen'],['sites','Webseiten'],['credentials','Passwörter']];
 const statuses={missing:'Fehlend',requested:'Angefordert',received:'Prüfung',verified:'Erledigt'};
 function node(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=String(text);if(cls)e.className=cls;return e}
@@ -69,7 +112,7 @@ function pair(){
  const box=card(h('Clientora'),hint,allow,fallback);box.classList.add('profile-pair');root.replaceChildren(div('wrap',box));
  browser.permissions.contains({permissions:['nativeMessaging']}).then(granted=>{if(granted&&allow.isConnected){allow.textContent='Erneut verbinden';hint.textContent='Keine automatische Startverbindung verfügbar. Öffnen Sie das Kundenprofil erneut über Clientora Manager.'}}).catch(()=>{});
 }
-function selectSection(v,filter='all'){section=v;docPath=[];documentFilter=filter;stamp='';credentialEpoch++;return refresh(true)}
+function selectSection(v,filter='all'){if(inlineDirty&&!confirm('Ungespeicherte Änderungen verwerfen?')){const select=document.getElementById('panel-section-select');if(select)select.value=section;return}inlineDirty=false;section=v;docPath=[];documentFilter=filter;stamp='';credentialEpoch++;return refresh(true)}
 function metric(value,label,cls,active,fn){const m=button('',fn,'metric '+cls+(active?' customer-metric-selected':''));m.setAttribute('aria-pressed',String(active));m.append(div('number',String(value)),small(label));return m}
 function metrics(s){const counts=s.metrics||{tasks:(s.tasks||[]).filter(x=>x.status!=='done').length,outstanding:(s.documents||[]).filter(x=>!['verified','received'].includes(x.status)).length,review:(s.documents||[]).filter(x=>x.status==='received').length};return div('dashboard-metrics unified-overview-metrics customer-header-metrics',metric(counts.tasks,'Aufgaben','',section==='tasks',()=>selectSection('tasks')),metric(counts.outstanding,'Fehlende','doc-metric doc-outstanding',section==='documents'&&documentFilter==='outstanding',()=>selectSection('documents','outstanding')),metric(counts.review,'Prüfung','doc-metric doc-review',section==='documents'&&documentFilter==='review',()=>selectSection('documents','review')))}
 function heading(s,b){
@@ -79,8 +122,8 @@ function heading(s,b){
  const select=node('select','','panel-section-select');select.id='panel-section-select';select.setAttribute('aria-label','Bereich');
  for(const [v,label] of sections){const option=node('option',label);option.value=v;select.append(option)}select.value=section;select.onchange=()=>selectSection(select.value);
  const label=node('label','Bereich','panel-section-label');label.htmlFor=select.id;
- const save=button('+ Aktuelle Webseite speichern',()=>saveCurrentSite(s,b),'primary panel-save-site');save.disabled=!!pending;
- const refreshButton=iconButton('refresh','Aktualisieren',()=>refresh(true));
+ const save=button('+ Aktuelle Webseite speichern',()=>saveCurrentSite(s,b),'primary panel-save-site');save.disabled=!!pending||s.panelEditSchema!==2;
+ const refreshButton=iconButton('refresh','Aktualisieren',()=>{if(inlineDirty&&!confirm('Ungespeicherte Änderungen verwerfen?'))return;inlineDirty=false;return refresh(true)});
  const hide=button('‹',()=>browser.sidebarAction.close(),'panel-hide','Seitenleiste ausblenden');
  return div('panel-client-heading',name,div('profile-heading-actions',save,refreshButton,hide),div('panel-section-picker',label,select),metrics(s));
 }
@@ -104,7 +147,7 @@ function beginEdit(title,fields,onSave){
 }
 async function submitEdit(b,kind,operation,item,patch,baseOverride){
  if(pending)throw Error('Eine Änderung wartet noch auf Clientora Manager.');
- await live(b);
+ const fresh=await live(b);if(kind&&fresh.panelEditSchema!==2)throw Error('Bitte Clientora Manager aktualisieren.');
  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''),itemId=item?.id||'';
  let base=baseOverride===undefined?(item||null):baseOverride;
  if(kind==='credentials'){
@@ -115,28 +158,45 @@ async function submitEdit(b,kind,operation,item,patch,baseOverride){
   base=null;patch={iv:b64(iv),cipher:b64(cipher)};
  }
  const request={id,base,patch,...(kind?{kind,operation,...(itemId?{itemId}:{})}:{})};
- const r=await native('customerEdit',b.token,{snapshot:request});pending=r.file.id;await browser.storage.local.set({pendingEdit:{id:pending,cid:b.cid}});stamp='';if(!editing)await refresh(true);
+ const r=await native(kind?'customerCollectionEdit':'customerEdit',b.token,{snapshot:request});pending=r.file.id;await browser.storage.local.set({pendingEdit:{id:pending,cid:b.cid}});stamp='';if(!editing)await refresh(true);
 }
 function removeItem(s,b,kind,x){if(confirm('Eintrag wirklich entfernen?'))return submitEdit(b,kind,'remove',x,{});}
 function contactCopy(s,b,key,label,value,kind='contact',record=key){const copy=iconButton('copy',label+' · Kopieren',()=>liveCopy(b,value,kind,record));copy.disabled=!value;const input=node('input');input.value=value||'';input.readOnly=true;input.setAttribute('aria-label',label);return div('customer-info-row customer-copy-row',node('span',label,'customer-field-label'),input,copy)}
 function general(s,b){
- const c=s.contact||{},labels={firstName:'Vorname',lastName:'Nachname',street:'Straße',postalCode:'PLZ',city:'Ort',country:'Land'},lines=[];
- for(const k of ['firstName','lastName'])lines.push(contactCopy(s,b,k,labels[k],c[k]||''));
- for(const [k,label,kind] of [['emails','E-Mail','email'],['phones','Telefon','phone']]){const values=c[k]?.length?c[k]:[''];for(const value of values)lines.push(contactCopy(s,b,k,label,value,kind))}
- for(const k of ['street','postalCode','city','country'])lines.push(contactCopy(s,b,k,labels[k],c[k]||''));
- lines.push(contactCopy(s,b,'tags','Stichwörter',s.tags||'','extra'),contactCopy(s,b,'info','Weitere Informationen',s.info||'','extra'));
- const edit=button('Bearbeiten',()=>editContact(s,b),'primary compact');edit.disabled=!!pending||!s.contact;
- const out=[card(div('row',h('Kundendaten'),div('spacer'),edit),div('customer-info-list',...lines))];
+ const c=s.contact;if(!c)return [card(h('Kundendaten'),small('Kundendaten im Hauptprofil prüfen.'))];
+ const full=s.panelEditSchema===2,base=Object.fromEntries(Object.entries(full?{...c,tags:s.tags||'',info:s.info||''}:c).map(([k,v])=>[k,Array.isArray(v)?[...v]:v]));
+ const draft=Object.fromEntries(Object.entries(base).map(([k,v])=>[k,Array.isArray(v)?[...v]:v]));
+ const defs=[['firstName','Vorname','text'],['lastName','Nachname','text'],['emails','E-Mail','email'],['phones','Telefon','tel'],['street','Straße','text'],['postalCode','PLZ','text'],['city','Ort','text'],['country','Land','text'],['tags','Stichwörter','text'],['info','Weitere Informationen','textarea']];
+ const frm=node('form'),save=node('button','Speichern','primary compact');save.type='submit';save.disabled=true;
+ const state=small('');
+ const update=()=>{inlineDirty=Object.keys(base).some(k=>JSON.stringify(base[k])!==JSON.stringify(draft[k]));save.disabled=!!pending||!inlineDirty;state.textContent=inlineDirty?'Ungespeicherte Änderungen':''};
+ const copyInput=(label,input)=>{const copy=iconButton('copy',label+' · Kopieren',async()=>{await live(b);if(input.value)await navigator.clipboard.writeText(input.value)});copy.disabled=!input.value;return copy};
+ const lines=[];
+ for(const [key,label,type] of defs){
+  if(['emails','phones'].includes(key)){
+   const list=div('customer-contact-values'),values=draft[key];if(!values.length)values.push('');
+   const draw=()=>{list.replaceChildren(...values.map((value,i)=>{
+    const input=node('input');input.type=type;input.value=value;input.autocomplete='off';input.maxLength=300;input.disabled=!!pending;input.setAttribute('aria-label',label);
+    const copy=copyInput(label,input);input.oninput=()=>{values[i]=input.value;copy.disabled=!input.value;update()};
+    const remove=button('×',()=>{values.splice(i,1);draw();update()},'contact-remove','Entfernen');remove.disabled=!!pending;
+    return div('customer-contact-line',input,copy,values.length>1?remove:null);
+   }),button('+ '+label,()=>{if(pending)return;values.push('');draw();update();list.querySelectorAll('input')[values.length-1]?.focus()},'compact contact-add'))};
+   draw();lines.push(div('customer-info-row customer-contact-group',node('span',label,'customer-field-label'),list));continue;
+  }
+  const input=node(type==='textarea'?'textarea':'input');if(type!=='textarea')input.type=type;input.value=draft[key]??s[key]??'';input.autocomplete='off';input.maxLength=['tags','info'].includes(key)?1500:500;input.disabled=!!pending||(!full&&['tags','info'].includes(key));input.setAttribute('aria-label',label);
+  const copy=copyInput(label,input);input.oninput=()=>{draft[key]=input.value;copy.disabled=!input.value;update()};
+  lines.push(div('customer-info-row customer-copy-row',node('span',label,'customer-field-label'),input,copy));
+ }
+ // Empty placeholder lines are not changes until the user actually edits.
+ for(const k of ['emails','phones'])if(!base[k].length&&draft[k].length===1&&!draft[k][0])base[k]=[''];
+ frm.append(div('customer-info-list',...lines),div('row',state,div('spacer'),save));
+ frm.onsubmit=async ev=>{ev.preventDefault();if(!inlineDirty||pending)return;const patch=Object.fromEntries(Object.entries(draft).map(([k,v])=>[k,Array.isArray(v)?v.map(x=>x.trim()).filter(Boolean):String(v).trim()]));const original=Object.fromEntries(Object.entries(base).map(([k,v])=>[k,Array.isArray(v)?v.filter(Boolean):v]));if(!patch.firstName&&!patch.lastName){showError(Error('Name erforderlich'));return}
+  save.disabled=true;inlineDirty=false;try{await submitEdit(b,full?'details':'','update',null,patch,original)}catch(e){inlineDirty=true;save.disabled=false;showError(e)}
+ };
+ const out=[card(h('Kundendaten'),frm)];
  const custom=(s.fields||[]).filter(x=>String(x.value??'').trim()!=='');
  if(custom.length)out.push(card(h('Zusätzliche Felder'),...custom.map(x=>div('panel-custom-field',div('panel-custom-field-text',small(x.label),node('span',x.value)),iconButton('copy',x.label+' · Kopieren',()=>liveCopy(b,x.value,'field',x.id))))));
  return out;
-}
-function editContact(s,b){
- const labels={firstName:'Vorname',lastName:'Nachname',emails:'E-Mail-Adressen (eine pro Zeile)',phones:'Telefonnummern (eine pro Zeile)',street:'Straße',postalCode:'PLZ',city:'Ort',country:'Land'},c=s.contact;
- beginEdit('Kundendaten bearbeiten',Object.entries(labels).map(([k,label])=>[k,label,['emails','phones'].includes(k)?'textarea':'text',Array.isArray(c[k])?c[k].join('\n'):c[k],null,['emails','phones'].includes(k)?6000:500]),async values=>{
-  const patch=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,['emails','phones'].includes(k)?v.split(/\r?\n/).map(x=>x.trim()).filter(Boolean):v.trim()]));
-  if(!patch.firstName&&!patch.lastName)throw Error('Name erforderlich');await submitEdit(b,'','',null,patch,c);
- });
 }
 function credentialPasswordLine(b,r,password,label){
  const masked='••••••••••••',value=node('span',masked,'credential-password');let shown=false,timer=null;const epoch=credentialEpoch;
@@ -145,23 +205,23 @@ function credentialPasswordLine(b,r,password,label){
  const copy=iconButton('copy',label+' · Kopieren',async()=>{await liveCredential(b,r);await navigator.clipboard.writeText(password)});copy.disabled=!password;
  return div('credential-line credential-password-line',div('credential-value',value),toggle,copy);
 }
-function credentialEditor(s,b,r=null){
- beginEdit(r?'Passwort bearbeiten':'Passwort hinzufügen',[['title','Bezeichnung','text',r?.title||'',null,250],['origin','Webseite (optional)','url',r?.origin||'',null,8192],['user','Benutzername','text',r?.user||'',null,500],['password','Passwort','password',r?.password||'',null,2000]],async v=>{
+function credentialEditor(s,b,r=null,restorePassword=null){
+ beginEdit(r?'Passwort bearbeiten':'Passwort hinzufügen',[['title','Bezeichnung','text',r?.title||'',null,250],['origin','Webseite (optional)','url',r?.origin||'',null,8192],['user','Benutzername','text',r?.user||'',null,500],['password','Passwort','password',restorePassword??r?.password??'',null,2000]],async v=>{
   if(!v.title.trim()||(!v.user.trim()&&!v.password))throw Error('Bezeichnung und Benutzername oder Passwort erforderlich');
   if(v.origin){const u=new URL(v.origin);if(u.protocol!=='https:'||u.username||u.password)throw Error('HTTPS erforderlich');v.origin=u.origin}
   await submitEdit(b,'credentials',r?'update':'add',r,v);
  });
 }
 function credentials(s,b,records){
- const add=button('+ Hinzufügen',()=>credentialEditor(s,b),'primary');add.disabled=!!pending||!s.credentialsEditable;
+ const add=button('+ Hinzufügen',()=>credentialEditor(s,b),'primary');add.disabled=!!pending||!s.credentialsEditable||s.panelEditSchema!==2;
  const list=div('credential-list');
  for(const r of records){
   const userCopy=iconButton('copy','Benutzername · Kopieren',async()=>{await liveCredential(b,r);await navigator.clipboard.writeText(r.user||'')});userCopy.disabled=!r.user;
   const title=div('credential-site',node('strong',r.title),small(String(r.origin||'').replace(/^https:\/\/(?:www\.)?/i,'')));
-  const edit=iconButton('edit','Bearbeiten',()=>credentialEditor(s,b,r));edit.disabled=!!pending||!s.credentialsEditable||!r.id;
-  const more=menu([['Entfernen',()=>removeItem(s,b,'credentials',r),true]]);more.disabled=!!pending||!s.credentialsEditable||!r.id;
+  const edit=iconButton('edit','Bearbeiten',()=>credentialEditor(s,b,r));edit.disabled=!!pending||!s.credentialsEditable||s.panelEditSchema!==2||!r.id;
+  const more=menu([['Entfernen',()=>removeItem(s,b,'credentials',r),true]]);more.disabled=!!pending||!s.credentialsEditable||s.panelEditSchema!==2||!r.id;
   const history=node('details','','credential-history');history.append(node('summary','Passwortverlauf ('+(r.passwordHistory?.length||0)+'/5)'));
-  if(r.passwordHistory?.length)for(const [i,x] of r.passwordHistory.entries())history.append(div('credential-history-item',small('Vorheriges Passwort '+(i+1)+(x.changedAt?' · '+formatted(x.changedAt,s):'')),credentialPasswordLine(b,r,x.password,'Vorheriges Passwort'),button('Wiederherstellen',()=>credentialEditor(s,b,{...r,password:x.password}),'compact')));
+  if(r.passwordHistory?.length)for(const [i,x] of r.passwordHistory.entries())history.append(div('credential-history-item',small('Vorheriges Passwort '+(i+1)+(x.changedAt?' · '+formatted(x.changedAt,s):'')),credentialPasswordLine(b,r,x.password,'Vorheriges Passwort'),button('Wiederherstellen',()=>credentialEditor(s,b,r,x.password),'compact')));
   else history.append(small('Keine früheren Passwörter'));
   list.append(div('credential-entry credential-list-item',div('credential-heading',div('credential-site-mark',icon('globe')),title,div('credential-heading-actions',edit,more)),div('credential-line credential-user-line',div('credential-value',node('span',r.user||'—')),userCopy),credentialPasswordLine(b,r,r.password||'','Passwort'),div('credential-footer',history)));
  }
@@ -174,21 +234,21 @@ function collectionEditor(s,b,kind,x=null,preset={}){
  const label={tasks:'Aufgabe',documents:'Unterlage',notes:'Notiz',sites:'Webseite'}[kind],v=x||preset;
  const fields=[['title','Titel','text',v.title||'',null,250],['description','Beschreibung','textarea',v.description||'',null,1500]];
  if(kind==='documents')fields.push(['status','Status','select',v.status||'missing',Object.entries(statuses)]);
- if(kind==='tasks'){let due='';if(v.due){const d=new Date(v.due),offset=d.getTimezoneOffset();due=new Date(d.getTime()-offset*60000).toISOString().slice(0,16)}fields.push(['due','Fällig am','datetime-local',due])}
+ if(kind==='tasks'){let due='';if(v.due)due=clockInputString(v.due);fields.push(['due','Fällig am','datetime-local',due])}
  if(kind==='sites')fields.push(['url','Webseite','url',v.url||'',null,8192],['openOnStartup','Beim Profilstart öffnen','checkbox',v.openOnStartup!==false]);
  beginEdit(label+(x?' bearbeiten':' hinzufügen'),fields,async p=>{
   if(!p.title.trim())throw Error('Titel erforderlich');
-  if(kind==='tasks')p.due=p.due?new Date(p.due).getTime():null;
+  if(kind==='tasks')p.due=p.due?clockInput(p.due,x?.due):null;
   if(kind==='sites'){const u=new URL(p.url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Ungültige Webseite');u.search='';u.hash='';p.url=u.href}
   // Only changed fields are sent; don't truncate an unchanged long field.
   if(x)for(const k of Object.keys(p))if(p[k]===(x[k]??(typeof p[k]==='string'?'':null)))delete p[k];
   if(Object.keys(p).length)await submitEdit(b,kind,x?'update':'add',x,p);
  });
 }
-function addButton(s,b,kind){const a=button('+ Hinzufügen',()=>collectionEditor(s,b,kind),'primary compact');a.disabled=!!pending;return a}
-function actions(s,b,kind,x,extra=[]){return menu([...extra,['Bearbeiten',()=>collectionEditor(s,b,kind,x)],['Entfernen',()=>removeItem(s,b,kind,x),true]])}
+function addButton(s,b,kind){const a=button('+ Hinzufügen',()=>collectionEditor(s,b,kind),'primary compact');a.disabled=!!pending||s.panelEditSchema!==2;return a}
+function actions(s,b,kind,x,extra=[]){const m=menu([...extra,['Bearbeiten',()=>collectionEditor(s,b,kind,x)],['Entfernen',()=>removeItem(s,b,kind,x),true]]);m.disabled=!!pending||s.panelEditSchema!==2;return m}
 function taskRow(s,b,x){
- const done=x.status==='done',check=node('input');check.type='checkbox';check.checked=done;check.disabled=!!pending;check.setAttribute('aria-label','Erledigt');check.onchange=()=>{const wanted=check.checked;check.checked=done;submitEdit(b,'tasks','update',x,{status:wanted?'done':'todo'}).catch(showError)};
+ const done=x.status==='done',check=node('input');check.type='checkbox';check.checked=done;check.disabled=!!pending||s.panelEditSchema!==2;check.setAttribute('aria-label','Erledigt');check.onchange=()=>{const wanted=check.checked;check.checked=done;submitEdit(b,'tasks','update',x,{status:wanted?'done':'todo'}).catch(showError)};
  const title=node('strong',x.title,done?'done':x.due&&x.due<Date.now()?'overdue':''),body=div('spacer',title,x.description?div('muted',node('span',x.description)):null,x.due?div('lite-task-date',small(formatted(x.due,s)),!done&&x.due<Date.now()?node('span','Überfällig','overdue lite-task-overdue'):null):null);
  return div('lite-task-row',check,body,actions(s,b,'tasks',x))
 }
@@ -197,7 +257,7 @@ function documents(s,b){
  const items=(s.documents||[]).filter(x=>documentFilter==='all'||(documentFilter==='review'?x.status==='received':!['verified','received'].includes(x.status)));
  const details=node('details','','card lite-document-status');details.open=docsOpen;details.ontoggle=()=>{if(details.isConnected)docsOpen=details.open};
  const grid=div('document-status-grid');
- for(const x of items){const select=node('select','','document-status-select');for(const [v,label] of Object.entries(statuses)){const o=node('option',label);o.value=v;select.append(o)}select.value=x.status||'missing';select.disabled=!!pending;select.onchange=()=>{const status=select.value;select.value=x.status||'missing';submitEdit(b,'documents','update',x,{status}).catch(showError)};grid.append(div('document-status-row',div('document-status-name',node('strong',x.title),x.description?small(x.description):null),select,actions(s,b,'documents',x)))}
+ for(const x of items){const select=node('select','','document-status-select');for(const [v,label] of Object.entries(statuses)){const o=node('option',label);o.value=v;select.append(o)}select.value=x.status||'missing';select.disabled=!!pending||s.panelEditSchema!==2;select.onchange=()=>{const status=select.value;select.value=x.status||'missing';submitEdit(b,'documents','update',x,{status}).catch(showError)};grid.append(div('document-status-row',div('document-status-name',node('strong',x.title),x.description?small(x.description):null),select,actions(s,b,'documents',x)))}
  details.append(node('summary','Unterlagenstatus'),div('card compact-document-status',div('document-status-toolbar',documentFilter!=='all'?button('Alle anzeigen',()=>selectSection('documents')):null,div('spacer'),addButton(s,b,'documents')),grid,!items.length?empty():null));return [details];
 }
 function notes(s,b){const items=[...(s.notes||[])].sort((a,b)=>(b.created||0)-(a.created||0));return [div('card customer-notes',div('row',h('Notizen'),div('spacer'),addButton(s,b,'notes')),...items.map(x=>div('customer-note-row',div('customer-note-content',node('strong',x.title),x.created?small(formatted(x.created,s)):null,x.description?node('div',x.description,'customer-note-text'):null),actions(s,b,'notes',x))),!items.length?empty():null)]}
@@ -210,8 +270,8 @@ function sites(s,b){
  const list=div('compact-sites-list',div('compact-sites-row compact-sites-header',node('span'),node('span'),node('span'),node('span','Beim Start','compact-sites-start-label'),node('span')));
  const items=s.sites||[];
  for(const [i,x] of items.entries()){
-  const handle=button('⠿',()=>{},'compact-site-grip','Mit Pfeiltasten verschieben');handle.disabled=!!pending;handle.onkeydown=e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();submitEdit(b,'sites','move',x,{direction:e.key==='ArrowUp'?-1:1}).catch(showError)};
-  const check=node('input','','compact-site-startup');check.type='checkbox';check.checked=x.openOnStartup!==false;check.disabled=!!pending;check.title='Beim Profilstart öffnen';check.onchange=()=>{const wanted=check.checked;check.checked=x.openOnStartup!==false;submitEdit(b,'sites','update',x,{openOnStartup:wanted}).catch(showError)};
+  const handle=button('⠿',()=>{},'compact-site-grip','Mit Pfeiltasten verschieben');handle.disabled=!!pending||s.panelEditSchema!==2;handle.onkeydown=e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();submitEdit(b,'sites','move',x,{direction:e.key==='ArrowUp'?-1:1}).catch(showError)};
+  const check=node('input','','compact-site-startup');check.type='checkbox';check.checked=x.openOnStartup!==false;check.disabled=!!pending||s.panelEditSchema!==2;check.title='Beim Profilstart öffnen';check.onchange=()=>{const wanted=check.checked;check.checked=x.openOnStartup!==false;submitEdit(b,'sites','update',x,{openOnStartup:wanted}).catch(showError)};
   const label=div('compact-site-text',button(x.title,()=>openSite(b,x),'compact-site-link'),small(String(x.url).replace(/^https?:\/\/(?:www\.)?/i,'').replace(/\/$/,'')),x.description?small(x.description):null);
   const extra=[['Öffnen',()=>openSite(b,x)]];if(i>0)extra.push(['Nach oben',()=>submitEdit(b,'sites','move',x,{direction:-1})]);if(i<items.length-1)extra.push(['Nach unten',()=>submitEdit(b,'sites','move',x,{direction:1})]);
   list.append(div('compact-sites-row',handle,div('credential-site-mark',icon('globe')),label,check,actions(s,b,'sites',x,extra)));
@@ -234,7 +294,7 @@ async function renderFiles(b,g,container){
  if(g===generation&&container.isConnected)container.append(box);
 }
 async function refresh(force=false){
- if(editing||refreshBusy)return;refreshBusy=true;
+ if(editing||inlineDirty||refreshBusy)return;refreshBusy=true;
  try{
   const g=++generation,local=await browser.storage.local.get(['binding','pendingEdit']),b=local.binding;if(g!==generation)return;
   if(!b?.token){
@@ -247,16 +307,16 @@ async function refresh(force=false){
   if(pending){const status=(await native('customerEditStatus',b.token)).file;if(status?.id===pending){pending=null;await browser.storage.local.remove('pendingEdit');stamp='';if(status.status!=='saved')alert(status.status==='conflict'?'Daten wurden im Hauptprofil geändert. Bitte erneut bearbeiten.':'Änderung abgelehnt.');s=await live(b);if(section==='credentials')records=await decryptRegistration(s,b.token)}}
   const fingerprint=JSON.stringify([section,documentFilter,docPath,pending,{...s,expiresAt:0,registration:null},section==='credentials'?records:null]);
   if(!force&&fingerprint===stamp&&section!=='documents')return;stamp=fingerprint;credentialEpoch++;
-  document.documentElement.dataset.theme=s.theme==='dark'||s.theme==='light'?s.theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+  setClientClock(s.clockMode);document.documentElement.dataset.theme=s.theme==='dark'||s.theme==='light'?s.theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
   document.title='Clientora – '+s.name;browser.sidebarAction.setTitle({title:document.title}).catch(()=>{});
   const body=section==='general'?general(s,b):section==='credentials'?credentials(s,b,records):section==='documents'?documents(s,b):section==='tasks'?tasks(s,b):section==='notes'?notes(s,b):sites(s,b);
   const previous=root.querySelector('.panel-scroll'),key=JSON.stringify([b.cid,section,documentFilter,docPath]),top=scrollKey===key&&previous?previous.scrollTop:0;
   const scroll=div('wrap panel-scroll',...(s.partial?[small('Teilansicht – vollständige Daten im Hauptprofil.')]:[]),...body);
-  const footer=div('profile-footer',button('Verbindung trennen',async()=>{if(pending)throw Error('Bitte warten, bis die Änderung gespeichert ist.');if(confirm('Verbindung zu diesem Kunden trennen?')){await browser.storage.local.remove(['binding','pendingEdit']);stamp='';section='credentials';await refresh(true)}}));
+  const footer=div('profile-footer',button('Verbindung trennen',async()=>{if(pending)throw Error('Bitte warten, bis die Änderung gespeichert ist.');if(inlineDirty&&!confirm('Ungespeicherte Änderungen verwerfen?'))return;inlineDirty=false;if(confirm('Verbindung zu diesem Kunden trennen?')){await browser.storage.local.remove(['binding','pendingEdit']);stamp='';section='credentials';await refresh(true)}}));
   root.classList.add('panel-shell');root.replaceChildren(div('panel-fixed',heading(s,b),pending?node('div','Änderung wartet auf Clientora Manager …','profile-pending'):null),scroll);scrollKey=key;scroll.scrollTop=top;
   if(section==='documents')await renderFiles(b,g,scroll);if(g===generation)scroll.append(footer);
  }finally{refreshBusy=false}
 }
-dialog.addEventListener('close',()=>{editing=false;stamp='';refresh(true).catch(showError)});
+dialog.addEventListener('close',()=>{if(dialog.open)return;editing=false;stamp='';refresh(true).catch(showError)});
 browser.storage.onChanged.addListener((c,area)=>{if(area==='local'&&(c.binding||c.pendingEdit)){stamp='';refresh(true).catch(showError)}});
 refresh().catch(showError);setInterval(()=>refresh().catch(showError),3000);

@@ -371,7 +371,7 @@ function profileItem(kind,x){
 function hubProjection(s,cid){
  const c=s.clients.find(x=>x.id===cid);
  if(!c||c.archived)return {cid,archived:true,lang:s.settings.lang};
- const contact=profileContact(c);const snapshot={cid,...(validProfileContact(contact)?{contact}:{}),name:hubClip(c.name,250),number:c.number,color:c.color,containerColor:c.containerColor,lang:s.settings.lang,theme:s.settings.theme,clockMode:s.settings.clockMode,viewMode:s.settings.viewMode||'full',status:c.status,email:hubClip(c.email,300),emails:(c.emails||[]).slice(0,20).map(x=>hubClip(x,300)),phone:hubClip(c.phone,100),address:hubClip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),tags:hubClip(c.tags),info:hubClip(c.info),
+ const contact=profileContact(c);const snapshot={cid,panelEditSchema:2,...(validProfileContact(contact)?{contact}:{}),name:hubClip(c.name,250),number:c.number,color:c.color,containerColor:c.containerColor,lang:s.settings.lang,theme:s.settings.theme,clockMode:s.settings.clockMode,viewMode:s.settings.viewMode||'full',status:c.status,email:hubClip(c.email,300),emails:(c.emails||[]).slice(0,20).map(x=>hubClip(x,300)),phone:hubClip(c.phone,100),address:hubClip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),tags:hubClip(c.tags),info:hubClip(c.info),
  metrics:{tasks:(c.tasks||[]).filter(x=>x.status!=='done').length,outstanding:(c.documents||[]).filter(x=>!['verified','received'].includes(x.status)).length,review:(c.documents||[]).filter(x=>x.status==='received').length},
  ...Object.fromEntries(Object.keys(profileCollectionKeys).map(k=>[k,(c[k]||[]).slice(0,120).map(x=>profileItem(k,x)).filter(x=>k!=='sites'||x.url)])),
  partial:Object.keys(profileCollectionKeys).some(k=>(c[k]||[]).length>120||c[k]?.some(x=>String(x.description||x.value||'').length>1500))};
@@ -421,6 +421,8 @@ function applyPanelCollectionEdit(s,c,e){
  a[i]=value;return 'saved';
 }
 function profileCredential(record,value){
+ // Never copy a truncated password or username; omit oversized records.
+ if(String(value.title||'').length>250||String(value.user||'').length>500||String(value.password||'').length>2000||(value.passwordHistory||[]).some?.(x=>String(x?.password||'').length>2000))return null;
  const origin=String(value.origin||'');let safeOrigin='';try{const u=new URL(origin);if(u.protocol==='https:'&&!u.username&&!u.password)safeOrigin=u.origin}catch{}
  return {id:record.id,title:hubClip(value.title,250),origin:safeOrigin,user:hubClip(value.user,500),password:hubClip(value.password,2000),passwordHistory:(Array.isArray(value.passwordHistory)?value.passwordHistory:[]).slice(0,5).filter(x=>typeof x?.password==='string').map(x=>({password:hubClip(x.password,2000),changedAt:Number.isFinite(x.changedAt)?x.changedAt:0}))};
 }
@@ -437,7 +439,7 @@ async function applyPanelCredentialEdit(s,c,e,token){
   if(e.operation!=='add'){
    index=c.credentials.findIndex(x=>x.id===e.itemId);if(index<0)return 'conflict';
    previous=await Vault.decryptWith(key,c.credentials[index],c.id);
-   if(await panelDigest(profileCredential(c.credentials[index],previous))!==payload.base)return 'conflict';
+   const projected=profileCredential(c.credentials[index],previous);if(!projected||await panelDigest(projected)!==payload.base)return 'conflict';
   }else if(payload.base!==null)return 'rejected';
   if(e.operation==='remove'){const [item]=c.credentials.splice(index,1);s.trash.push({kind:'credentials',cid:c.id,item,at:Date.now()});return 'saved'}
   const p=payload.value;
@@ -458,6 +460,17 @@ function validProfileContact(p){
  if(Object.keys(p).length!==keys.length||keys.some(k=>!Object.hasOwn(p,k)))return false;
  return keys.every(k=>['emails','phones'].includes(k)?Array.isArray(p[k])&&p[k].length<=20&&p[k].every(v=>typeof v==='string'&&v.length<=300):typeof p[k]==='string'&&p[k].length<=500)&&!!(p.firstName.trim()||p.lastName.trim());
 }
+function panelContactDetails(c){return {...profileContact(c),tags:hubClip(c.tags),info:hubClip(c.info)}}
+function applyPanelDetailsEdit(c,e){
+ if(e.operation!=='update'||e.itemId||!e.base||!e.patch)return 'rejected';
+ const keys=[...Object.keys(profileContact({})),'tags','info'];
+ const valid=p=>p&&Object.keys(p).length===keys.length&&keys.every(k=>Object.hasOwn(p,k))&&typeof p.tags==='string'&&p.tags.length<=1500&&typeof p.info==='string'&&p.info.length<=1500&&validProfileContact(Object.fromEntries(keys.slice(0,-2).map(k=>[k,p[k]])));
+ if(!valid(e.base)||!valid(e.patch))return 'rejected';
+ const current=panelContactDetails(c);if(!keys.every(k=>JSON.stringify(current[k])===JSON.stringify(e.base[k])))return 'conflict';
+ applyClientContactPatch(c,e.patch);for(const k of ['street','postalCode','city','country'])c[k]=e.patch[k].trim();
+ for(const k of ['tags','info'])if(e.patch[k]!==e.base[k])c[k]=e.patch[k];
+ return 'saved';
+}
 function sameProfileContact(a,b){return validProfileContact(a)&&validProfileContact(b)&&Object.keys(profileContact({})).every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));}
 async function processProfileEdits(){
  const local=await chrome.storage.local.get('clientoraHubBindings'),bindings=local.clientoraHubBindings||{};
@@ -472,6 +485,7 @@ async function processProfileEdits(){
     if(c.lastProfileEditId===e.id){status='saved'}
     else{
      if(e.kind==='credentials')status=await applyPanelCredentialEdit(s,c,e,b.token);
+     else if(e.kind==='details')status=applyPanelDetailsEdit(c,e);
      else if(e.kind)status=applyPanelCollectionEdit(s,c,e);
      else if(validProfileContact(e.patch)&&validProfileContact(e.base)){
       if(!sameProfileContact(profileContact(c),e.base))status='conflict';
@@ -499,7 +513,7 @@ async function profileSnapshot(s,cid,token){
    if(c.credentials.length>80)snapshot.registrationUnavailable=true;
    for(const record of c.credentials.slice(0,80)){
     const value=await Vault.decryptWith(sourceKey,record,cid);
-    records.push(profileCredential(record,value));
+    const projected=profileCredential(record,value);if(projected)records.push(projected);else snapshot.registrationUnavailable=true;
    }
    // Ciphertext is scoped to the paired customer's random 256-bit token and customer ID.
    // No shared vault key or plaintext passwords are written to the Hub.
