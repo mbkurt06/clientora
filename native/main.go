@@ -56,7 +56,7 @@ func resolve(c config,q request)(string,error){
 func viewerNative(r io.Reader,w io.Writer){
  res:=response{Version:helperVersion}
  q,e:=readMessage(r)
- if e==nil{switch q.Action{case "hubAutoPair":res.Token,res.Snapshot,e=claimLaunchTicket();case "hubGet":res.Snapshot,e=hubGet(q.Token);case "focusAck":e=acknowledgeFocus(q.Token,q.FocusID);case "hubWatch":e=hubWatch(q.Token,r,w);if e==nil{return};case "customerList","customerOpen","customerOpenFolder","customerMkdir","customerEdit","customerCollectionEdit","customerEditStatus":res.File,e=viewerScoped(q);default:e=errors.New("Kundenzugriff nicht erlaubt")}}
+ if e==nil{switch q.Action{case "hubAutoPair":res.Token,res.Snapshot,e=claimLaunchTicket();case "hubGet":res.Snapshot,e=hubGet(q.Token);case "focusAck":e=acknowledgeFocus(q.Token,q.FocusID);case "hubWatch":e=hubWatch(q.Token,r,w);if e==nil{return};case "customerList","customerOpen","customerOpenFolder","customerMkdir","customerEdit","customerCollectionEdit","customerEditStatus","customerFileCreate","customerUploadBegin","customerUploadChunk","customerUploadCommit","customerUploadAbort":res.File,e=viewerScoped(q);if e==nil&&q.Action=="customerList"{res.Code="customer-files-v1"};default:e=errors.New("Kundenzugriff nicht erlaubt")}}
  if e!=nil{res.Error=e.Error()}else{res.OK=true};_ = writeMessage(w,res)
 }
 func native(origin string,r io.Reader,w io.Writer){
