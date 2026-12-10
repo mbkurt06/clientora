@@ -406,6 +406,13 @@ function hubProjection(s,cid){
  const size=()=>new TextEncoder().encode(JSON.stringify(snapshot)).length;
  while(size()>50000&&snapshot.siteLibrary.length){snapshot.siteLibrary.pop();snapshot.partial=true}
  while(size()>50000){const key=Object.keys(profileCollectionKeys).sort((a,b)=>snapshot[b].length-snapshot[a].length)[0];if(!snapshot[key].length)throw Error('Customer view too large');snapshot[key].pop();snapshot.partial=true}
+ // A complete eligible set is mandatory before a missing site can be interpreted
+ // as a deletion. Invalid or redacted URLs are explicitly excluded by ID.
+ const source=c.sites||[],eligible=source.filter(bookmarkSyncValue);
+ snapshot.bookmarkSyncSchema=1;
+ snapshot.bookmarkExcluded=source.filter(x=>!bookmarkSyncValue(x)).slice(0,120).map(x=>x.id);
+ snapshot.bookmarkComplete=source.length<=120&&eligible.every(x=>snapshot.sites.some(y=>y.id===x.id))&&new Set(source.map(x=>x.id)).size===source.length;
+ if(size()>50000){snapshot.bookmarkComplete=false;snapshot.bookmarkExcluded=[];}
  return snapshot;
 }
 function validPanelCollectionPatch(kind,p,op){
@@ -423,7 +430,39 @@ function validPanelCollectionPatch(kind,p,op){
  }
  return true;
 }
+// Bookmark sync is restricted to public HTTP(S) URLs without login data,
+ // query strings or fragments. Never publish imported bookmarks to the global library.
+function bookmarkSyncValue(x){
+ if(!x||typeof x.title!=='string'||!x.title.trim()||x.title.length>250||typeof x.url!=='string'||x.url.length>8192)return null;
+ try{const u=new URL(x.url);if(!hubSiteURL(x.url)||u.href!==hubSiteURL(x.url))return null;return {title:x.title.trim(),url:u.href}}catch{return null}
+}
+function applyBookmarkSyncBatch(s,c,e){
+ const batch=e.patch?.bookmarkSyncBatch;
+ if(e.kind!=='sites'||e.operation!=='add'||e.base!==null||e.itemId||Object.keys(e.patch||{}).length!==1||!Array.isArray(batch)||!batch.length||batch.length>20)return 'rejected';
+ const next=[...(c.sites||[])],removed=[];
+ for(const x of batch){
+  if(!x||!['add','update','remove'].includes(x.op))return 'rejected';
+  const keys=x.op==='add'?['op','title','url']:x.op==='update'?['op','base','title','url']:['op','base'];
+  if(Object.keys(x).length!==keys.length||keys.some(k=>!Object.hasOwn(x,k)))return 'rejected';
+  if(x.op==='add'){
+   const v=bookmarkSyncValue(x);if(!v)return 'rejected';
+   if(next.some(y=>hubSiteURL(y.url)===v.url)){if(next.some(y=>bookmarkSyncValue(y)?.url===v.url))continue;return 'conflict'}
+   if(next.length>=120)return 'rejected';
+   next.push({...v,id:id(),created:Date.now(),description:'',openOnStartup:false});continue;
+  }
+  const i=next.findIndex(y=>y.id===x.base?.id);if(i<0)return 'conflict';
+  const old=next[i];if(!bookmarkSyncValue(old)||JSON.stringify(profileItem('sites',old))!==JSON.stringify(x.base))return 'conflict';
+  if(x.op==='remove'){removed.push(...next.splice(i,1));continue}
+  const v=bookmarkSyncValue(x);if(!v)return 'rejected';
+  if(next.some((y,j)=>j!==i&&hubSiteURL(y.url)===v.url))return 'conflict';
+  next[i]={...old,...v};
+ }
+ c.sites=next;
+ for(const item of removed)s.trash.push({kind:'sites',cid:c.id,item,at:Date.now()});
+ return 'saved';
+}
 function applyPanelCollectionEdit(s,c,e){
+ if(e.kind==='sites'&&e.operation==='add'&&Object.hasOwn(e.patch||{},'bookmarkSyncBatch'))return applyBookmarkSyncBatch(s,c,e);
  const kind=e.kind,op=e.operation,a=c[kind];
  if(!['tasks','notes','documents','sites'].includes(kind)||!Array.isArray(a)||!['add','update','remove','move','assign','librarySave'].includes(op))return 'rejected';
  if(op==='assign'){

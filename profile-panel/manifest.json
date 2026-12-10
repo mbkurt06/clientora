@@ -9,11 +9,13 @@
     "alarms"
   ],
   "optional_permissions": [
-    "nativeMessaging"
+    "nativeMessaging",
+    "bookmarks"
   ],
   "background": {
     "scripts": [
-      "background.js"
+      "background.js",
+      "bookmark-sync.js"
     ]
   },
   "action": {
