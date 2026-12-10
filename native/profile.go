@@ -86,7 +86,10 @@ func openProfile(c config,q request)error{
  if e=privateWrite(filepath.Join(h,"launch-started"),[]byte("starting"));e!=nil{return e}
  if e=cmd.Start();e!=nil{_ = os.Remove(filepath.Join(h,"launch-started"));return e}
  if ticket.Nonce!=""{ticket.PID=cmd.Process.Pid;_ = saveLaunchTicket(ticket)}
- // Observe early failures instead of silently reporting a successful Start().\n done:=make(chan error,1);go func(){done<-cmd.Wait()}()\n select{case e:=<-done:if e!=nil{return fmt.Errorf("Firefox konnte das Kundenfenster nicht öffnen: %w",e)};return nil\n case <-time.After(1500*time.Millisecond):return nil}
+ // Observe early failures instead of silently reporting a successful Start().
+ done:=make(chan error,1);go func(){done<-cmd.Wait()}()
+ select{case e:=<-done:if e!=nil{return fmt.Errorf("Firefox konnte das Kundenfenster nicht öffnen: %w",e)};return nil
+ case <-time.After(1500*time.Millisecond):return nil}
 }
 
 func profileLaunchEnv(env []string,nonce string)[]string{
