@@ -2,6 +2,8 @@ package main
 
 import(
  "encoding/xml"
+ "bytes"
+ "encoding/json"
  "errors"
  "fmt"
  "net/url"
@@ -113,4 +115,25 @@ func offerManagerLauncher()error{
  if e=os.Rename(staged,path);e!=nil{return e}
  alert("Clientora Manager","Startsymbol erstellt: "+path+"\nSie können es ins Dock ziehen. Es öffnet immer das registrierte Hauptprofil.")
  return nil
+}
+
+// Read existing policy conservatively. Never replace unrelated enterprise settings.
+func readManagedPanelPolicy(dir string)(string,error){
+ current:=""
+ for _,domain:=range []string{"org.mozilla.firefox","/Library/Preferences/org.mozilla.firefox","/Library/Managed Preferences/org.mozilla.firefox"}{
+  raw,e:=exec.Command("/usr/bin/defaults","read",domain,"ExtensionSettings").Output();if e!=nil{continue}
+  cmd:=exec.Command("/usr/bin/plutil","-convert","json","-o","-","--","-");cmd.Stdin=bytes.NewReader(raw)
+  data,e:=cmd.Output();if e!=nil{return "",errors.New("Vorhandene Firefox-Richtlinie konnte nicht geprüft werden")}
+  if !json.Valid(data){return "",errors.New("Firefox-Richtlinie ungültig")}
+  u,e:=checkPanelPolicy(data,dir);if e!=nil{return "",e};if current!=""&&current!=u{return "",errors.New("Widersprüchliche Firefox-Richtlinien")};current=u
+ }
+ return current,nil
+}
+func activateManagedPanelPolicy(target,current string)(bool,error){
+ cfg,e:=viewerMobileConfig(target);if e!=nil{return false,e}
+ path:=filepath.Join(filepath.Dir(target),"Clientora-Panel.mobileconfig")
+ if e=privateWrite(path,cfg);e!=nil{return false,e}
+ if out,e:=exec.Command("/usr/bin/plutil","-lint",path).CombinedOutput();e!=nil{return false,fmt.Errorf("Ungültige Richtlinie: %s",out)}
+ // Explicit user approval in macOS Settings. Existing profile identifiers are retained.
+ if e=exec.Command("/usr/bin/open",path).Run();e!=nil{return false,e};return true,nil
 }

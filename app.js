@@ -395,6 +395,16 @@ async function installHelperFromUpdates(version){
  }catch(e){updateCenter={...updateCenter,busy:false,installing:false,error:e.message}}
  if(page==='updates'&&!cid)render();
 }
+async function prepareAllPanelUpdates(version){
+ if(updateCenter.busy||!confirm(t('panelBulkConfirm')))return;
+ updateCenter={...updateCenter,busy:true,preparingPanels:true,error:'',panelPrepared:null};render();
+ try{
+  const r=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'preparePanelUpdate',updateVersion:version});
+  if(!r?.ok||r.file?.version!==version)throw Error(r?.error||t('helperConnection'));
+  updateCenter={...updateCenter,busy:false,preparingPanels:false,panelPrepared:r.file};
+ }catch(e){updateCenter={...updateCenter,busy:false,preparingPanels:false,error:e.message}}
+ if(page==='updates'&&!cid)render();
+}
 function updatesView(){
  const r=updateCenter.result,installed=browser.runtime.getManifest().version;
  const status=(have,latest)=>{const c=compareUpdateVersions(have,latest);return t(c===null?'updatesUnknown':c<0?'updatesAvailable':'updatesCurrent')};
@@ -410,13 +420,15 @@ function updatesView(){
   const action=c&&!c.archived&&(stale||p.status!=='active')?b(t('openSession'),()=>openIsolatedWorkspace(c),'compact'):null;
   return div('update-profile-row',div('update-status-lines',el('strong',{},title),small((p.version||'—')+' · '+label),p.backgroundUpdates===0?small(t('updatesAutoDisabled')):null),action);
  });
- const panelCard=div('card',h('Clientora Panel','h3'),div('update-status-lines',small(t('updatesLatest')+': '+(r?.panel?.version||'—')),div('update-state '+(panelOld?'update-available':panelStatus===t('updatesCurrent')?'update-current':''),panelStatus),inventory?div('update-status-lines',small(t('updatesProfiles')+': '+inventory.total),...counts.map(([v,n])=>small(v+' · '+n)),small(t('updatesMissing')+': '+inventory.missing+' · '+t('updatesUnknown')+': '+inventory.unknown),small(t('updatesInventoryHint')),...profileRows,profileRows.length&&panelOld?small(t('updatesPerProfileHint')):null):null,r?.panel?.error?small(r.panel.error):null));
+ const bulk=b(t(updateCenter.preparingPanels?'updatesChecking':'panelBulkUpdate'),()=>prepareAllPanelUpdates(r.panel.version),'primary');bulk.disabled=updateCenter.busy||!r?.panel?.version||compareUpdateVersions(r?.installedHelper,'0.2.9')!==0&&compareUpdateVersions(r?.installedHelper,'0.2.9')!==1;
+ const panelCard=div('card',h('Clientora Panel','h3'),div('update-status-lines',small(t('updatesLatest')+': '+(r?.panel?.version||'—')),div('update-state '+(panelOld?'update-available':panelStatus===t('updatesCurrent')?'update-current':''),panelStatus),inventory?div('update-status-lines',small(t('updatesProfiles')+': '+inventory.total),...counts.map(([v,n])=>small(v+' · '+n)),small(t('updatesMissing')+': '+inventory.missing+' · '+t('updatesUnknown')+': '+inventory.unknown),small(t('updatesInventoryHint')),...profileRows,profileRows.length&&panelOld?small(t('updatesPerProfileHint')):null):null,r?.panel?.error?small(r.panel.error):null,r?.panel?.version?row(bulk):null,updateCenter.panelPrepared?small(t(updateCenter.panelPrepared.policyApprovalRequired?'panelBulkApprove':'panelBulkRestart')):null,r?.panel?.version&&bulk.disabled&&!updateCenter.busy?small(t('panelBulkHelperRequired')):null));
  const check=b(t(updateCenter.installing?'helperUpdateInstalling':updateCenter.busy?'updatesChecking':'updatesCheck'),checkClientoraUpdates,'primary');check.disabled=updateCenter.busy;
  const helperAvailable=compareUpdateVersions(r?.installedHelper,r?.helper?.version)===-1;
  const install=b(t('helperUpdateInstall'),()=>installHelperFromUpdates(r.helper.version),'primary');install.disabled=updateCenter.busy;
  const helper=entry('Clientora Helper',r?.installedHelper||helperStatus.version,r?.helper,helperAvailable?(r.canSelfUpdate?row(install):small(t('helperUpdateBootstrap'))):null);
  return [h(t('updates'),'h1'),card(div('update-status-lines',row(check,b(t('updatesFirefoxGuide'),()=>{dialog.replaceChildren(h(t('updatesFirefoxGuide')),small(t('updatesFirefoxSteps')),row(b(t('cancel'),()=>dialog.close())));if(!dialog.open)dialog.showModal()})),updateCenter.checkedAt?small(t('updatesLastCheck')+': '+fmt(updateCenter.checkedAt)):null,updateCenter.error?div('update-error',updateCenter.error):null)),entry('Clientora Manager',installed,r?.manager),panelCard,helper,card(div('update-status-lines',h(t('updatesRestart'),'h3'),small(t('helperUpdateRestartHint')),r&&!r.canSelfUpdate?small(t('helperUpdateBootstrap')):null))];
 }
+async function createTestCustomers(){if(!confirm(t('demoCustomersConfirm')))return;const ids=await mutate('addTestCustomers',{confirmed:true});try{if(await FS.get())for(const c of data.clients.filter(c=>ids.includes(c.id)))await FS.client(c)}catch(e){toast(e.message)}navigate('clients');toast(t('demoCustomersCreated')+': '+ids.length)}
 function liteSettings(){
  const languages=[['de','Deutsch'],['en','English'],['tr','Türkçe'],['auto',t('auto')]];
  const storageState=small(storageStatusText());
@@ -433,6 +445,7 @@ function liteSettings(){
  permissions,
  settingsListRow('backup',t('autoBackupEnabled'),backupDetails,auto),
  settingsListRow('restore',t('import'),small(t('plainBackupShortWarning')),b(t('settingsChooseFile'),importBackup)),
+ settingsListRow('folder',t('demoCustomers'),small(t('demoCustomersHint')),b(t('demoCustomers'),createTestCustomers)),
  settingsListRow('trash',t('resetCustomers'),small(t('resetCustomersHint')),b(t('resetCustomers'),resetCustomerRecords,'danger')),
  trash)];
 }

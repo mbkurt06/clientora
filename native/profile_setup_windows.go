@@ -81,3 +81,17 @@ func setupViewerPolicy()error{
 
 // Windows setup already creates the exact-profile Clientora Main shortcut.
 func offerManagerLauncher()error{return nil}
+
+func readManagedPanelPolicy(dir string)(string,error){
+ raw,e:=ps("$ErrorActionPreference='Stop'; $u='HKCU:\\Software\\Policies\\Mozilla\\Firefox'; $m='HKLM:\\Software\\Policies\\Mozilla\\Firefox'; if((Test-Path (Join-Path $u 'ExtensionSettings')) -or (Test-Path (Join-Path $m 'ExtensionSettings'))){exit 1}; if((Test-Path $m) -and ((Get-ItemProperty $m).PSObject.Properties.Name -contains 'ExtensionSettings')){exit 1}; if((Test-Path $u) -and ((Get-ItemProperty $u).PSObject.Properties.Name -contains 'ExtensionSettings')){[string]::Join('',(Get-ItemProperty $u).ExtensionSettings)}else{Write-Output 'NONE'}")
+ if e!=nil{return "",errors.New("Vorhandene Firefox-Richtlinie nicht eindeutig; keine Änderungen vorgenommen")}
+ if raw=="NONE"{return "",nil}
+ return checkPanelPolicy([]byte(raw),dir)
+}
+func activateManagedPanelPolicy(target,current string)(bool,error){
+ latest,e:=readManagedPanelPolicy(filepath.Dir(target));if e!=nil||latest!=current{return false,errors.New("Firefox-Richtlinie geändert; erneut prüfen")}
+ policy,e:=viewerPolicy(target);if e!=nil{return false,e}
+ // Compare-and-set exact old URL before altering only the dedicated user policy.
+ _,e=ps("$ErrorActionPreference='Stop'; $u='HKCU:\\Software\\Policies\\Mozilla\\Firefox'; $m='HKLM:\\Software\\Policies\\Mozilla\\Firefox'; if((Test-Path (Join-Path $u 'ExtensionSettings')) -or (Test-Path (Join-Path $m 'ExtensionSettings'))){exit 1}; if((Test-Path $m) -and ((Get-ItemProperty $m).PSObject.Properties.Name -contains 'ExtensionSettings')){exit 1}; $has=(Test-Path $u) -and ((Get-ItemProperty $u).PSObject.Properties.Name -contains 'ExtensionSettings'); if($has){$old=([string]::Join('',(Get-ItemProperty $u).ExtensionSettings)|ConvertFrom-Json); $props=@($old.PSObject.Properties); if($props.Count -ne 1 -or $props[0].Name -ne '"+viewerID+"'){exit 1}; $p=$props[0].Value; if($p.installation_mode -ne 'normal_installed' -or $p.install_url -cne $env:CLIENTORA_ARG_1){exit 1}; foreach($field in $p.PSObject.Properties){if($field.Name -notin @('installation_mode','install_url','updates_disabled') -or ($field.Name -eq 'updates_disabled' -and $field.Value -ne $false)){exit 1}}}elseif($env:CLIENTORA_ARG_1){exit 1}; New-Item $u -Force|Out-Null; New-ItemProperty -Path $u -Name ExtensionSettings -PropertyType MultiString -Value @($env:CLIENTORA_ARG_0) -Force | Out-Null; Write-Output OK",policy,current)
+ if e!=nil{return false,errors.New("Firefox-Richtlinie konnte nicht sicher aktualisiert werden")};return false,nil
+}

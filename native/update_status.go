@@ -19,7 +19,7 @@ import (
 const updateRepo="https://github.com/mbkurt06/clientora/releases"
 const updateFeed="https://raw.githubusercontent.com/mbkurt06/clientora/profiles-updates/"
 var updateVersionRE=regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
-type updateItem struct {Version string `json:"version,omitempty"`; URL string `json:"url,omitempty"`; Error string `json:"error,omitempty"`}
+type updateItem struct {Hash string `json:"hash,omitempty"`; Version string `json:"version,omitempty"`; URL string `json:"url,omitempty"`; Error string `json:"error,omitempty"`}
 type panelProfileStatus struct {ClientID string `json:"clientId,omitempty"`; Marker string `json:"marker,omitempty"`; Main bool `json:"main,omitempty"`; Version string `json:"version,omitempty"`; Status string `json:"status"`; BackgroundUpdates *int `json:"backgroundUpdates,omitempty"`}
 type panelInventory struct {Profiles []panelProfileStatus `json:"profiles"`; Versions map[string]int `json:"versions"`; Missing int `json:"missing"`; Unknown int `json:"unknown"`; Total int `json:"total"`}
 type updateInfo struct {Manager updateItem `json:"manager"`; Panel updateItem `json:"panel"`; Helper updateItem `json:"helper"`; InstalledHelper string `json:"installedHelper"`; CanSelfUpdate bool `json:"canSelfUpdate"`; Panels panelInventory `json:"panels"`}
@@ -48,7 +48,7 @@ func addonUpdate(component,guid string)updateItem{
   if !newerUpdate(u.Version,best.Version){continue}
   want:=updateRepo+"/download/profiles-"+component+"-v"+u.Version+"/Clientora-"+component+"-"+u.Version+".xpi"
   if u.Link!=want||!regexp.MustCompile(`^sha256:[a-f0-9]{64}$`).MatchString(u.Hash){continue}
-  best=updateItem{Version:u.Version,URL:want}
+  best=updateItem{Version:u.Version,URL:want,Hash:u.Hash}
  }
  if best.Version==""{best.Error="No verified update record"};return best
 }

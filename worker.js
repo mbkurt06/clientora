@@ -185,8 +185,32 @@ function workspaceURLs(c,startupOnly=false){
  }
  return urls;
 }
+// User-triggered fictional records only. Repeated clicks fill missing slots,
+// never replace real customers or existing demo edits.
+async function addTestCustomers(s){
+ const topics=[
+  ['Anna','Weber','Wohnungssuche','Mietvertrag prüfen','Wohnungsangebot vergleichen','Mietvertrag','Wohnungsbesichtigung'],
+  ['Thomas','Fischer','Arbeitsuche','Lebenslauf aktualisieren','Bewerbung prüfen','Lebenslauf','Bewerbungsunterlagen'],
+  ['Julia','Schneider','Unterlagenprüfung','Dokumente sortieren','Fehlende Angaben prüfen','Ausweiskopie','Antragsformular'],
+  ['Michael','Hoffmann','Allgemeine Beratung','Checkliste vorbereiten','Rückfrage dokumentieren','Nachweis','Gesprächsnotiz'],
+  ['Daniel','Wagner','Antragsübersicht','Bearbeitungsstand prüfen','Rückmeldung erfassen','Antrag','Bestätigung']
+ ];
+ const added=[],now=Date.now();
+ let key=null;if(Vault.modeOf(s.vault)==='local')try{key=await Vault.openKey(s.vault)}catch{}
+ for(const [i,[first,last,subject,task1,task2,doc1,doc2]] of topics.entries()){
+  const demoKey='clientora-test-v1-'+(i+1);
+  if(s.clients.some(c=>c.demoKey===demoKey)||s.trash.some(x=>x.kind==='client'&&x.item?.demoKey===demoKey))continue;
+  const number=s.next++,firstName='TEST '+first,lastName=last,name=firstName+' '+lastName;
+  const item=(title,extra={})=>({id:id(),title,created:now,...extra});
+  const c={id:id(),number,name,firstName,lastName,folder:String(number).padStart(6,'0')+'_'+clean(name),email:'test'+(i+1)+'@example.invalid',emails:['test'+(i+1)+'@example.invalid'],phones:[],phone:'',street:'',postalCode:'',city:'',country:'',status:'active',tags:'TEST',info:'Fiktiver Testkunde – keine echte Person. '+subject,favorite:false,archived:false,demo:true,demoKey,created:now,lastTabs:[],tasks:[item(task1,{description:'Simulierte Aufgabe',status:'todo',priority:'normal',due:now+(i+1)*86400000}),item(task2,{description:'Nur Testdaten',status:'done',priority:'normal',completed:now,due:null})],notes:[item('Erstgespräch',{description:'Fiktiver Vorgang: '+subject+'. Keine echte Anfrage.'}),item('Testnotiz',{description:'Panel-Bearbeitung und Synchronisierung prüfen.'})],documents:[item(doc1,{status:'missing',description:'Fiktive Unterlage'}),item(doc2,{status:'received',description:'Test – Prüfung'}),item('Checkliste',{status:'verified',description:'Test – erledigt'})],sites:[item('Beispiel-Webseite',{url:'https://example.com/',description:'Öffentliche Beispielseite',openOnStartup:false}),item('Test-Webseite',{url:'https://example.org/',description:'Keine echten Zugangsdaten',openOnStartup:false})],credentials:[]};
+  c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);for(const x of s.defaultFields)appendField(c.fields,x,true);
+  if(key)c.credentials.push({id:id(),created:now,...await Vault.encryptWith(key,{title:'Testzugang',origin:'',user:c.email,password:'DEMO-ONLY-'+(i+1),passwordHistory:[]},c.id)});
+  s.clients.push(c);log(s,c.id,'Testkunde erstellt');added.push(c.id);
+ }
+ return added;
+}
 async function dispatch(q){if(q.type==='profilePoll'){await processProfileEdits();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),local=await chrome.storage.local.get('clientoraHubBindings'),binding=local.clientoraHubBindings?.[q.cid];if(!binding?.token||binding.marker!==q.marker||JSON.stringify(binding.parts)!==JSON.stringify(q.parts))throw Error('Profile connection unavailable');const snapshot=await profileSnapshot(s,q.cid,binding.token);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='ffNewTab')throw Error('No customer profile bound');if(q.type==='context')return null;const s=await state();let c=q.cid?client(s,q.cid):null;let result;
-switch(q.type){case 'resetCustomerData':{if(q.confirmed!==true)throw Error('Permission denied');result=resetCustomerData(s);break}
+switch(q.type){case 'addTestCustomers':{if(q.confirmed!==true)throw Error('Permission denied');result=await addTestCustomers(s);break}case 'resetCustomerData':{if(q.confirmed!==true)throw Error('Permission denied');result=resetCustomerData(s);break}
 case 'create':{const name=(Object.hasOwn(q,'firstName')||Object.hasOwn(q,'lastName'))?[String(q.firstName??'').trim(),String(q.lastName??'').trim()].filter(Boolean).join(' '):String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);applyClientContactPatch(c,q);for(const x of s.defaultFields)appendField(c.fields,x,true);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':if(Object.hasOwn(q.patch,'containerColor')){if(!validClientColor(q.patch.containerColor))throw Error('Invalid item');c.containerColor=q.patch.containerColor;c.color=CLIENT_COLORS[c.containerColor]}applyClientContactPatch(c,q.patch);for(const k of ['street','postalCode','city','country','status','tags','info','favorite','archived','restore'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
 case 'openCustomerProfile':{
