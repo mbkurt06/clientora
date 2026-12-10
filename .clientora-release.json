@@ -1,6 +1,6 @@
 {
-  "manager": "0.2.9",
+  "manager": "0.2.10",
   "panel": "0.2.7",
-  "helper": "0.2.9",
-  "release": "opt-in-per-customer-bidirectional-firefox-bookmark-sync"
+  "helper": "0.2.10",
+  "release": "local-panel-inventory-refresh-and-installed-package-reconciliation"
 }
