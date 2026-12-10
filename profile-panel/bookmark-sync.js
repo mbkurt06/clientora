@@ -96,7 +96,14 @@ async function bookmarkMigrate(b,st,s){
    await browser.bookmarks.move(x.id,{parentId:bookmarkToolbar});
   }
   // Non-web bookmarks and nested folders are deliberately left untouched.
+  await bookmarkStill(b,st);
+  const [lastFolder]=await browser.bookmarks.get(folder.id);
+  if(lastFolder.parentId!==bookmarkToolbar||lastFolder.url)throw Error('Alter Clientora-Ordner wurde verschoben. Bitte manuell prüfen.');
   if(!(await browser.bookmarks.getChildren(folder.id)).length)await browser.bookmarks.remove(folder.id);
+ }else{
+  // If the old folder disappeared during migration, do not infer deletion.
+  const ids=new Set((await browser.bookmarks.getChildren(bookmarkToolbar)).map(x=>x.id));
+  if(Object.values(st.links||{}).some(x=>!ids.has(x.bid)))throw Error('Alter Clientora-Ordner fehlt. Verknüpfungen manuell prüfen.');
  }
  delete st.legacyFolderId;await bookmarkWrite(st);return st;
 }
