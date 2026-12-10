@@ -3,9 +3,9 @@
     "clientora-profiles@clientora.local": {
       "updates": [
         {
-          "version": "0.2.9",
-          "update_link": "https://github.com/mbkurt06/clientora/releases/download/profiles-manager-v0.2.9/Clientora-manager-0.2.9.xpi",
-          "update_hash": "sha256:8d4da63ffb6ba31062ae831e090633a16f231e1cf8df7d6b932f1b7b88260c6e"
+          "version": "0.2.10",
+          "update_link": "https://github.com/mbkurt06/clientora/releases/download/profiles-manager-v0.2.10/Clientora-manager-0.2.10.xpi",
+          "update_hash": "sha256:8f5a1ff52d06be19d4a4da454852fcc8480a83ad9f5903cc1907fe181c2eee74"
         }
       ]
     }
