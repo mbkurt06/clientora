@@ -27,8 +27,17 @@ func viewerScoped(q request)(json.RawMessage,error){
  if _,e=resolve(c,request{Action:"openFolder",Marker:b.Marker,Parts:b.Parts});e!=nil{return nil,e}
  hash,_:=tokenHash(q.Token);pending:=filepath.Join(d,"edit-"+hash+".json");result:=filepath.Join(d,"result-"+hash+".json")
  switch q.Action{
- case "customerList","customerOpen":
+ case "customerList","customerOpen","customerOpenFolder","customerMkdir":
   parts,e:=scopedParts(b,q.Parts);if e!=nil{return nil,e}
+  if q.Action=="customerOpenFolder"{
+   p,e:=resolve(c,request{Action:"openFolder",Marker:b.Marker,Parts:parts});if e!=nil{return nil,e}
+   if _,e=hubGet(q.Token);e!=nil{return nil,e};return nil,openLocal(p,true)
+  }
+  if q.Action=="customerMkdir"{
+   if len(q.Parts)==0{return nil,errors.New("Ordnername erforderlich")}
+   p,e:=ffPath(c,parts,true);if e!=nil{return nil,e}
+   if _,e=hubGet(q.Token);e!=nil{return nil,e};return nil,os.Mkdir(p,0700)
+  }
   if q.Action=="customerOpen"{
    if len(q.Parts)==0{return nil,errors.New("Datei erforderlich")}
    p,e:=resolve(c,request{Action:"openFile",Marker:b.Marker,Parts:parts});if e!=nil{return nil,e}
@@ -44,8 +53,8 @@ func viewerScoped(q request)(json.RawMessage,error){
   if (q.Action=="customerCollectionEdit")!=(req.Kind!=""){return nil,errors.New("Ungültige Änderung")}
   if req.Kind=="details"{if req.Operation!="update"||req.ItemID!=""{return nil,errors.New("Ungültige Änderung")}}else if req.Kind!=""{
    switch req.Kind{case "tasks","notes","documents","sites","credentials":default:return nil,errors.New("Ungültiger Kundenbereich")}
-   switch req.Operation{case "add":if req.ItemID!=""{return nil,errors.New("Ungültiger Eintrag")};case "update","remove","move":if !markerRE.MatchString(req.ItemID){return nil,errors.New("Ungültiger Eintrag")};default:return nil,errors.New("Ungültige Änderung")}
-   if req.Operation=="move"&&req.Kind!="sites"{return nil,errors.New("Ungültige Änderung")}
+   switch req.Operation{case "add","assign":if req.ItemID!=""{return nil,errors.New("Ungültiger Eintrag")};case "update","remove","move","librarySave":if !markerRE.MatchString(req.ItemID){return nil,errors.New("Ungültiger Eintrag")};default:return nil,errors.New("Ungültige Änderung")}
+   if (req.Operation=="move"||req.Operation=="assign"||req.Operation=="librarySave")&&req.Kind!="sites"{return nil,errors.New("Ungültige Änderung")}
   }else if req.Operation!=""||req.ItemID!=""{return nil,errors.New("Ungültige Änderung")}
   req.Created=time.Now().UnixMilli()
   raw,e:=json.Marshal(req);if e!=nil{return nil,e}
