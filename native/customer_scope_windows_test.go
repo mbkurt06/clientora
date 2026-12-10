@@ -12,6 +12,20 @@ func TestCustomerScopeEndToEnd(t *testing.T){
  a,b:=pair(aid,"000001_A"),pair(bid,"000002_B")
  raw,e:=viewerScoped(request{Action:"customerList",Token:a.Token,ClientID:bid,Root:root});if e!=nil||!strings.Contains(string(raw),"A.pdf")||strings.Contains(string(raw),"B.pdf")||strings.Contains(string(raw),"bad.exe"){t.Fatal(string(raw),e)}
  if _,e=viewerScoped(request{Action:"customerList",Token:a.Token,Parts:[]string{"..","000002_B"}});e==nil{t.Fatal("cross-client traversal")}
+ // Viewer uploads must be bound to the exact customer and destination.
+ upload:=request{Action:"customerUploadBegin",Token:a.Token,Parts:[]string{"new.txt"}}
+ raw,e=viewerScoped(upload);if e!=nil{t.Fatal(e)};if e=json.Unmarshal(raw,&upload.Upload);e!=nil{t.Fatal(e)}
+ chunk:=upload;chunk.Action="customerUploadChunk";chunk.Chunk="aGVsbG8="
+ other:=chunk;other.Token=b.Token;if _,e=viewerScoped(other);e==nil{t.Fatal("cross-customer upload")}
+ other=chunk;other.Parts=[]string{"other.txt"};if _,e=viewerScoped(other);e==nil{t.Fatal("cross-path upload")}
+ if _,e=viewerScoped(chunk);e!=nil{t.Fatal(e)}
+ commit:=upload;commit.Action="customerUploadCommit";commit.Offset=5;if _,e=viewerScoped(commit);e!=nil{t.Fatal(e)}
+ data,e:=os.ReadFile(filepath.Join(root,"Kunden","000001_A","Dokumente","new.txt"));if e!=nil||string(data)!="hello"{t.Fatal(string(data),e)}
+ if _,e=viewerScoped(upload);e==nil{t.Fatal("overwrite allowed")}
+ if _,e=viewerScoped(request{Action:"customerFileCreate",Token:a.Token,Parts:[]string{"..","bad.docx"}});e==nil{t.Fatal("create traversal")}
+ if _,e=viewerScoped(request{Action:"customerFileCreate",Token:a.Token,Parts:[]string{"bad.exe"}});e==nil{t.Fatal("executable creation")}
+ if _,e=viewerScoped(request{Action:"customerFileCreate",Token:a.Token,Parts:[]string{"new.docx"}});e!=nil{t.Fatal(e)}
+ if _,e=viewerScoped(request{Action:"customerFileCreate",Token:a.Token,Parts:[]string{"new.docx"}});e==nil{t.Fatal("overwrite on create")}
  req:=editRequest{ID:strings.Repeat("a",32),Base:json.RawMessage(`{"city":"A"}`),Patch:json.RawMessage(`{"city":"new"}`)};payload,_:=json.Marshal(req)
  if _,e=viewerScoped(request{Action:"customerEdit",Token:a.Token,Snapshot:payload});e!=nil{t.Fatal(e)}
  if _,e=viewerScoped(request{Action:"customerEdit",Token:a.Token,Snapshot:payload});e==nil{t.Fatal("overwritten pending edit")}
