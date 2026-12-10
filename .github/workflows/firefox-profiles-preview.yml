@@ -67,11 +67,11 @@ jobs:
           Copy-Item Firefox-Erweiterung -Destination dist/Manager -Recurse
           Copy-Item profile-panel -Destination dist/CustomerPanel -Recurse
           Copy-Item README.md dist/README.md
-          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.8-preview.zip
+          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.9-preview.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-0.2.8-preview
-          path: Clientora-Profiles-0.2.8-preview.zip
+          name: Clientora-Profiles-0.2.9-preview
+          path: Clientora-Profiles-0.2.9-preview.zip
           if-no-files-found: error
 
   macos:
@@ -102,7 +102,7 @@ jobs:
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
           npx --yes web-ext@10.6.0 build --source-dir Firefox-Erweiterung --artifacts-dir dist
           npx --yes web-ext@10.6.0 build --source-dir profile-panel --artifacts-dir dist
-          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.8-preview.zip *)
+          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.9-preview.zip *)
           (cd dist && zip -q ../Clientora-Helper-macOS-0.2.9.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
       - uses: actions/upload-artifact@v6
         with:
@@ -111,8 +111,8 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-macOS-0.2.8-preview
-          path: Clientora-Profiles-macOS-0.2.8-preview.zip
+          name: Clientora-Profiles-macOS-0.2.9-preview
+          path: Clientora-Profiles-macOS-0.2.9-preview.zip
           if-no-files-found: error
 
   helper-release:

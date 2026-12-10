@@ -1,6 +1,6 @@
 {
-  "manager": "0.2.8",
-  "panel": "0.2.6",
+  "manager": "0.2.9",
+  "panel": "0.2.7",
   "helper": "0.2.9",
-  "release": "central-panel-update-and-five-test-customers"
+  "release": "opt-in-per-customer-bidirectional-firefox-bookmark-sync"
 }
