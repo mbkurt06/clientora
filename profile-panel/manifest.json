@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clientora Panel",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Customer panel for Clientora Manager (development preview)",
   "permissions": [
     "storage",
