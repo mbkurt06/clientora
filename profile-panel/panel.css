@@ -418,3 +418,5 @@ body:not(.panel) .customer-page-scroll .document-status-row{scroll-margin-top:va
 .panel .profile-pending{padding:6px 10px;color:var(--muted);font-size:12px}
 .panel .profile-error{color:var(--danger);padding:8px}
 .panel .profile-footer{padding:8px 0}
+
+.bookmark-sync-card{display:flex;flex-direction:column;gap:8px}.bookmark-sync-card .row{flex-wrap:wrap}.bookmark-sync-actions{display:flex;gap:6px;flex-wrap:wrap}.bookmark-import-list{display:flex;flex-direction:column;max-height:45vh;overflow:auto;gap:6px}.bookmark-import-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}.bookmark-import-row input{width:auto;flex:none;margin-top:3px}.bookmark-import-row>.spacer{min-width:0;overflow-wrap:anywhere}.bookmark-import-row small{display:block;overflow-wrap:anywhere}

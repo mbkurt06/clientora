@@ -31,7 +31,7 @@ async function bookmarkContext(requireComplete=true){
  const b=await bookmarkBinding();
  if(!await browser.permissions.contains(bookmarkPermission))throw Error('Lesezeichen-Zugriff nicht erlaubt');
  const {snapshot:s}=await bookmarkNative(b,'hubGet');
- if(!s||s.cid!==b.cid||s.archived||s.expiresAt<=Date.now())throw Error('Hauptprofil öffnen und Kundenverbindung prüfen');
+ if(!s||s.cid!==b.cid||s.archived||!Number.isFinite(s.expiresAt)||s.expiresAt<=Date.now())throw Error('Hauptprofil öffnen und Kundenverbindung prüfen');
  if(s.bookmarkSyncSchema!==1)throw Error('Bitte Clientora Manager aktualisieren');
  if(requireComplete&&!s.bookmarkComplete)throw Error('Webseitenansicht unvollständig – Synchronisierung pausiert');
  return {b,s};
@@ -139,10 +139,10 @@ async function bookmarkSend(b,st,ops){
  // turn an acknowledged add/update into an unintended deletion.
  st.pending={id,ops:out,created:Date.now()};await bookmarkWrite(st);
  try{const r=await bookmarkNative(b,'customerCollectionEdit',{snapshot:{id,kind:'sites',operation:'add',base:null,patch:{bookmarkSyncBatch:wire}}});if(r.file?.id!==id)throw Error('Unbekannte Bestätigung')}
- catch(e){await bookmarkSetError(st,e);return}
+ catch(e){if(String(e.message).includes('Eine Änderung wartet noch auf das Hauptprofil')){st.pending=null;await bookmarkWrite(st)}await bookmarkSetError(st,e);return}
 }
 function bookmarkAck(st,s,children){
- const sites=bookmarkSource(s),byID=new Map(sites.map(x=>[x.id,x])),byBookmark=new Map(children.map(x=>[x.id,x]));
+ const sites=bookmarkSource(s),byID=new Map(sites.map(x=>[x.id,x]));
  const links={...st.links};
  for(const o of st.pending.ops){
   if(o.op==='remove'){if(byID.has(o.base.id)||(s.bookmarkExcluded||[]).includes(o.base.id))return null;delete links[o.base.id];continue}
@@ -206,7 +206,7 @@ async function bookmarkEnable(){
 }
 async function bookmarkDisable(){
  const b=await bookmarkBinding(),st=await bookmarkRead();
- if(bookmarkMatches(st,b)){st.enabled=false;await bookmarkWrite(st)}
+ if(bookmarkMatches(st,b)&&st.enabled){st.enabled=false;await bookmarkWrite(st)}
  return bookmarkStatus(st,b);
 }
 async function bookmarkReset(){

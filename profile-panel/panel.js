@@ -147,6 +147,8 @@ function beginEdit(title,fields,onSave){
 }
 async function submitEdit(b,kind,operation,item,patch,baseOverride){
  if(pending)throw Error('Eine Änderung wartet noch auf Clientora Manager.');
+ const local=await browser.storage.local.get('clientoraBookmarkSync');
+ if(local.clientoraBookmarkSync?.cid===b.cid&&local.clientoraBookmarkSync?.pending)throw Error('Lesezeichen-Synchronisierung wartet auf Clientora Manager. Bitte kurz erneut versuchen.');
  const fresh=await live(b);if(kind&&fresh.panelEditSchema!==2)throw Error('Bitte Clientora Manager aktualisieren.');
  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''),itemId=item?.id||'';
  let base=baseOverride===undefined?(item||null):baseOverride;
@@ -281,6 +283,65 @@ function saveLibrary(s,b,x){
  const groups=(s.siteLibrary||[]).map(g=>[g.id,g.name]);if(!groups.length)throw Error('Bitte zuerst eine Gruppe im Hauptprofil erstellen.');
  beginEdit('Webseite speichern',[['title','Bezeichnung','text',x.title,null,250],['gid','Gruppe','select',groups[0][0],groups]],v=>submitEdit(b,'sites','librarySave',x,v));
 }
+async function bookmarkMessage(action,extra={}){
+ const r=await browser.runtime.sendMessage({action,...extra});
+ if(!r?.ok)throw Error(r?.error||'Lesezeichen-Synchronisierung nicht verfügbar');
+ return r.value;
+}
+async function bookmarkImportDialog(s,b){
+ await live(b);
+ const entries=await bookmarkMessage('bookmarkSyncImportList');
+ editing=true;generation++;
+ const frm=node('form','','profile-editor'),checks=[];
+ const status=small('0 ausgewählt');
+ const selection=()=>{const n=checks.filter(x=>x.input.checked).length;status.textContent=n+' ausgewählt';submit.disabled=!n||n>120;};
+ const list=div('bookmark-import-list');
+ for(const x of entries){
+  const input=node('input');input.type='checkbox';input.onchange=selection;
+  checks.push({id:x.id,input});
+  const label=node('label','','bookmark-import-row');label.append(input,div('spacer',node('strong',x.title),small(x.url)));list.append(label);
+ }
+ const submit=node('button','Auswahl übernehmen','primary');submit.type='submit';submit.disabled=true;
+ const all=button('Erste 120 auswählen',()=>{checks.forEach((x,i)=>x.input.checked=i<120);selection()},'compact');
+ const none=button('Auswahl aufheben',()=>{checks.forEach(x=>x.input.checked=false);selection()},'compact');
+ frm.append(...[small('Ausgewählte öffentliche Webseiten werden in den Clientora-Ordner kopiert. Originale bleiben unverändert. Links mit Anmeldeinformationen, URL-Parametern oder Fragmenten werden nicht importiert.'),div('row',all,none,status),list,entries.length?null:empty('Keine weiteren geeigneten Lesezeichen'),div('row',div('spacer'),button('Abbrechen',()=>dialog.close()),submit)].filter(Boolean));
+ frm.onsubmit=async e=>{
+  e.preventDefault();const ids=checks.filter(x=>x.input.checked).map(x=>x.id);
+  if(!ids.length||ids.length>120)return;
+  submit.disabled=true;
+  try{await live(b);await bookmarkMessage('bookmarkSyncImport',{ids});dialog.close()}catch(e){submit.disabled=false;showError(e)}
+ };
+ dialog.replaceChildren(h('Firefox-Lesezeichen übernehmen'),frm);dialog.showModal();
+}
+async function paintBookmarkControl(box,s,b){
+ if(!box.isConnected||box.dataset.cid!==b.cid)return;
+ let state;
+ try{state=await bookmarkMessage('bookmarkSyncStatus')}catch(e){
+  if(box.isConnected)box.replaceChildren(h('Firefox-Lesezeichen'),small(e.message));return;
+ }
+ if(!box.isConnected||box.dataset.cid!==b.cid)return;
+ const enable=button(state.enabled?'Synchronisierung ausschalten':'Synchronisierung aktivieren',async()=>{
+  if(state.enabled){await bookmarkMessage('bookmarkSyncDisable');return paintBookmarkControl(box,s,b)}
+  if(!confirm('Webseiten dieses Kunden mit einem eigenen Clientora-Ordner in der Firefox-Lesezeichen-Symbolleiste synchronisieren? Nur Einträge in diesem Ordner werden automatisch geändert oder entfernt.'))return;
+  // Must request optional permission directly inside the user gesture.
+  if(!await browser.permissions.request({permissions:['bookmarks']}))return;
+  await live(b);await bookmarkMessage('bookmarkSyncEnable');return paintBookmarkControl(box,s,b);
+ },state.enabled?'compact':'primary compact');
+ enable.disabled=s.bookmarkSyncSchema!==1;
+ const message=s.bookmarkSyncSchema!==1?'Bitte Clientora Manager aktualisieren.':!s.bookmarkComplete?'Webseitenansicht unvollständig – Synchronisierung pausiert.':state.pending?'Änderung wartet auf Clientora Manager …':state.enabled?(state.conflict?'Konflikt – Synchronisierung pausiert':state.error?'Synchronisierung wartet':'Synchronisierung aktiv'):'Synchronisierung aus';
+ const info=small('Nur der verknüpfte Clientora-Ordner in der Lesezeichen-Symbolleiste wird automatisch synchronisiert. Andere Lesezeichen bleiben unverändert.');
+ const importButton=button('Vorhandene Lesezeichen übernehmen',()=>bookmarkImportDialog(s,b),'compact');importButton.disabled=!state.enabled||state.pending||state.conflict||!s.bookmarkComplete;
+ const now=button('Jetzt synchronisieren',async()=>{await bookmarkMessage('bookmarkSyncNow');return paintBookmarkControl(box,s,b)},'compact');now.disabled=!state.enabled||state.conflict||!s.bookmarkComplete;
+ const reset=button('Neu abgleichen',async()=>{
+  if(!confirm('Verknüpfungen zurücksetzen und beide Seiten neu zusammenführen? Vorhandene Webseiten und Lesezeichen werden dabei nicht gelöscht.'))return;
+  await bookmarkMessage('bookmarkSyncReset');return paintBookmarkControl(box,s,b);
+ },'compact');reset.disabled=!state.enabled||!s.bookmarkComplete;
+ box.replaceChildren(...[div('row',h('Firefox-Lesezeichen'),div('spacer'),enable),info,small(message+(state.enabled?' · '+state.linked+' verknüpft':'')),state.error?node('p',state.error,'profile-error'):null,state.enabled?div('bookmark-sync-actions',importButton,now,reset):null].filter(Boolean));
+}
+function bookmarkControl(s,b){
+ const box=card(h('Firefox-Lesezeichen'),small('Status wird geladen …'));box.classList.add('bookmark-sync-card');box.dataset.cid=b.cid;
+ queueMicrotask(()=>paintBookmarkControl(box,s,b).catch(showError));return box;
+}
 function sites(s,b){
  const list=div('compact-sites-list',div('compact-sites-row compact-sites-header',node('span'),node('span'),node('span'),node('span','Beim Start','compact-sites-start-label'),node('span')));
  const items=s.sites||[];
@@ -298,7 +359,7 @@ function sites(s,b){
   row.ondrop=e=>{e.preventDefault();const source=draggedSite;draggedSite=null;row.classList.remove('site-drop-before','site-drop-after');if(!source||source.id===x.id||pending)return;const bounds=row.getBoundingClientRect();submitEdit(b,'sites','move',source,{targetId:x.id,after:e.clientY>bounds.top+bounds.height/2}).catch(showError)};
   list.append(row);
  }
- const choose=button('Webseiten auswählen',()=>chooseLibrary(s,b));choose.disabled=!!pending||s.panelEditSchema!==2||!s.siteLibrary?.some(g=>g.sites?.length);return [card(div('row',h('Webseiten'),div('spacer'),choose,addButton(s,b,'sites')),list,!items.length?empty():null)];
+ const choose=button('Webseiten auswählen',()=>chooseLibrary(s,b));choose.disabled=!!pending||s.panelEditSchema!==2||!s.siteLibrary?.some(g=>g.sites?.length);return [card(div('row',h('Webseiten'),div('spacer'),choose,addButton(s,b,'sites')),list,!items.length?empty():null),bookmarkControl(s,b)];
 }
 async function saveCurrentSite(s,b){
  await live(b);const [tab]=await browser.tabs.query({currentWindow:true,active:true});if(!tab?.url)throw Error('Keine Webseite ausgewählt');
@@ -340,5 +401,9 @@ async function refresh(force=false){
  }finally{refreshBusy=false}
 }
 dialog.addEventListener('close',()=>{if(dialog.open)return;editing=false;stamp='';refresh(true).catch(showError)});
-browser.storage.onChanged.addListener((c,area)=>{if(area==='local'&&(c.binding||c.pendingEdit)){stamp='';refresh(true).catch(showError)}});
+browser.storage.onChanged.addListener((c,area)=>{
+ if(area!=='local')return;
+ if(c.binding||c.pendingEdit){stamp='';refresh(true).catch(showError)}
+ else if(c.clientoraBookmarkSync&&section==='sites'&&!editing){stamp='';refresh(true).catch(showError)}
+});
 refresh().catch(showError);setInterval(()=>refresh().catch(showError),3000);
