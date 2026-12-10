@@ -21,7 +21,7 @@
 									<key>clientora-profile-panel@clientora.local</key>
 									<dict>
 										<key>install_url</key>
-										<string>https://github.com/mbkurt06/clientora/releases/download/profiles-panel-v0.2.6/Clientora-panel-0.2.6.xpi</string>
+										<string>https://github.com/mbkurt06/clientora/releases/download/profiles-panel-v0.2.7/Clientora-panel-0.2.7.xpi</string>
 										<key>installation_mode</key>
 										<string>normal_installed</string>
 										<key>updates_disabled</key>
