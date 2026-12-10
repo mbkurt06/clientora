@@ -13,7 +13,24 @@ assert(w.includes('openDashboard().catch(console.warn)'));assert(!w.includes('ch
 const get=(s,k,end)=>s.slice(s.indexOf(k),s.indexOf(end,s.indexOf(k)));
 const ctx=vm.createContext({id:()=>webcrypto.randomUUID(),collectClientWebsite:()=>true,crypto:webcrypto,TextEncoder,TextDecoder,URL,btoa,atob,setTimeout,clearTimeout,console});
 vm.runInContext(v+'\n'+get(w,'function hubClip(','async function publishBoundViews(')+'\nthis.testVault=Vault;this.project=profileSnapshot;this.validContact=validProfileContact;this.sameContact=sameProfileContact;this.item=profileItem;this.applyCollection=applyPanelCollectionEdit;this.applyCredential=applyPanelCredentialEdit;this.digest=panelDigest;this.projection=hubProjection;',ctx);
+vm.runInContext(get(w,'async function addTestCustomers(','async function dispatch(q)')+'\nthis.addTestCustomers=addTestCustomers;',ctx);
+Object.assign(ctx,{clean:v=>v.replace(/ /g,'_'),chooseClientColor:()=>'blue',CLIENT_COLORS:{blue:'#37adff'},normalizeClient:c=>{c.fields=[];return c},appendField:()=>{},log:()=>{}});
 (async()=>{
+ const demoVault=(await ctx.testVault.createConfig('local')).config;
+ const existing={id:'real-customer',name:'Existing customer',tasks:[{title:'Keep this'}]};
+ const demos={clients:[existing],trash:[],defaultFields:[],next:2,vault:demoVault};
+ const demoBefore=JSON.stringify(existing);
+ assert.equal((await ctx.addTestCustomers(demos)).length,5);
+ assert.equal(demos.clients.length,6);assert.equal(JSON.stringify(existing),demoBefore);
+ assert.equal((await ctx.addTestCustomers(demos)).length,0);
+ const demoKey=await ctx.testVault.openKey(demoVault);
+ for(const d of demos.clients.slice(1)){
+  assert(d.demo&&d.name.startsWith('TEST '));assert(d.email.endsWith('@example.invalid'));
+  assert.equal(d.tasks.length,2);assert.equal(d.notes.length,2);assert.equal(d.documents.length,3);assert.equal(d.sites.length,2);
+  assert(d.sites.every(x=>x.openOnStartup===false));
+  assert.equal(d.credentials.length,1);assert(!JSON.stringify(d).includes('DEMO-ONLY-'));
+  assert((await ctx.testVault.decryptWith(demoKey,d.credentials[0],d.id)).password.startsWith('DEMO-ONLY-'));
+ }
  const base={firstName:'A',lastName:'B',emails:['a@example.invalid'],phones:[],street:'',postalCode:'',city:'',country:''};assert(ctx.validContact(base));assert(!ctx.validContact({...base,archived:true}));assert(!ctx.sameContact(base,{...base,city:'Changed'}));assert(ctx.sameContact(base,{...base}));
  const Vault=ctx.testVault,config=(await Vault.createConfig('local')).config,key=await Vault.openKey(config);
  const tokenA='11'.repeat(32),tokenB='22'.repeat(32),a={id:'a',name:'A',emails:['a@example.invalid'],credentials:[await Vault.encryptWith(key,{title:'Manual',user:'userA',password:'fake-password-A'},'a')]},b={id:'b',name:'B',credentials:[await Vault.encryptWith(key,{title:'Manual',user:'userB',password:'fake-password-B'},'b')]};

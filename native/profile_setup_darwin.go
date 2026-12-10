@@ -120,12 +120,16 @@ func offerManagerLauncher()error{
 // Read existing policy conservatively. Never replace unrelated enterprise settings.
 func readManagedPanelPolicy(dir string)(string,error){
  current:=""
- for _,domain:=range []string{"org.mozilla.firefox","/Library/Preferences/org.mozilla.firefox","/Library/Managed Preferences/org.mozilla.firefox"}{
+ home,e:=os.UserHomeDir();if e!=nil{return "",e}
+ for _,domain:=range []string{"org.mozilla.firefox","/Library/Preferences/org.mozilla.firefox","/Library/Managed Preferences/org.mozilla.firefox",filepath.Join("/Library/Managed Preferences",filepath.Base(home),"org.mozilla.firefox")}{
   raw,e:=exec.Command("/usr/bin/defaults","read",domain,"ExtensionSettings").Output();if e!=nil{continue}
   cmd:=exec.Command("/usr/bin/plutil","-convert","json","-o","-","--","-");cmd.Stdin=bytes.NewReader(raw)
   data,e:=cmd.Output();if e!=nil{return "",errors.New("Vorhandene Firefox-Richtlinie konnte nicht geprüft werden")}
-  if !json.Valid(data){return "",errors.New("Firefox-Richtlinie ungültig")}
-  u,e:=checkPanelPolicy(data,dir);if e!=nil{return "",e};if current!=""&&current!=u{return "",errors.New("Widersprüchliche Firefox-Richtlinien")};current=u
+  var settings map[string]map[string]any
+  if json.Unmarshal(data,&settings)!=nil{return "",errors.New("Firefox-Richtlinie ungültig")}
+  if p:=settings[viewerID];p!=nil{if v,ok:=p["updates_disabled"].(string);ok&&v=="0"{p["updates_disabled"]=false}else if v,ok:=p["updates_disabled"].(float64);ok&&v==0{p["updates_disabled"]=false}}
+  normalized,e:=json.Marshal(settings);if e!=nil{return "",e}
+  u,e:=checkPanelPolicy(normalized,dir);if e!=nil{return "",e};if current!=""&&current!=u{return "",errors.New("Widersprüchliche Firefox-Richtlinien")};current=u
  }
  return current,nil
 }

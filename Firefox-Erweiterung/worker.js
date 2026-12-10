@@ -196,7 +196,7 @@ async function addTestCustomers(s){
   ['Daniel','Wagner','Antragsübersicht','Bearbeitungsstand prüfen','Rückmeldung erfassen','Antrag','Bestätigung']
  ];
  const added=[],now=Date.now();
- let key=null;if(Vault.modeOf(s.vault)==='local')try{key=await Vault.openKey(s.vault)}catch{}
+ let key=null;if(!s.vault)await switchVaultMode(s,'local');if(Vault.modeOf(s.vault)==='local')key=await Vault.openKey(s.vault);
  for(const [i,[first,last,subject,task1,task2,doc1,doc2]] of topics.entries()){
   const demoKey='clientora-test-v1-'+(i+1);
   if(s.clients.some(c=>c.demoKey===demoKey)||s.trash.some(x=>x.kind==='client'&&x.item?.demoKey===demoKey))continue;
