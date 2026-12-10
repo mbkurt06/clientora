@@ -31,3 +31,29 @@ const context=vm.createContext({browser,URL,console});vm.runInContext(fs.readFil
  sandbox.route('tasks');await sandbox.run(true);assert.equal(current.scrollTop,0);
  console.log('PASS: document polling avoids unchanged redraw; async files preserve latest scroll; forced refresh preserves scroll; route changes reset scroll');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+ const w=fs.readFileSync('worker.js','utf8'),code=w.slice(w.indexOf('let lastLegacyEditPoll=0;'),w.indexOf('async function profileSnapshot('));
+ const cid='11111111-1111-1111-1111-111111111111',other='22222222-2222-2222-2222-222222222222';
+ const bindings={[cid]:{token:'a',marker:'m',parts:['Kunden','A']},[other]:{token:'b',marker:'m',parts:['Kunden','B']}};
+ const customer={id:cid,notes:[]},calls=[];
+ const edit={id:'a'.repeat(32),created:Date.now(),kind:'notes',operation:'add',base:null,patch:{title:'Note'}};
+ let pending=true,failPublish=true;
+ const chrome={storage:{local:{get:async()=>({clientoraHubBindings:bindings})}},runtime:{sendNativeMessage:async(host,q)=>{
+  calls.push(q.action+':'+(q.clientId||''));
+  if(q.action==='customerEditPending')return {ok:true,file:pending?[cid]:[]};
+  if(q.action==='customerEditRead')return {ok:true,file:pending?edit:null};
+  if(q.action==='customerEditAck'){pending=false;return {ok:true}}
+  throw Error('unexpected native request');
+ }}};
+ const ctx=vm.createContext({chrome,console:{warn(){}},state:async()=>({clients:[customer]}),applyPanelCollectionEdit:(s,c,e)=>{c.notes.push(e.patch);return 'saved'},log(){},save:async(s,publish)=>{assert.equal(publish,false);calls.push('save')},publishCustomerView:async(s,id,b)=>{assert.equal(id,cid);calls.push('publish');if(failPublish)throw Error('temporarily unavailable')},publishBoundViews:async()=>{throw Error('unrelated views must not be published')}});
+ vm.runInContext(code+'\nthis.poll=processProfileEdits;',ctx);
+ await ctx.poll(true);
+ assert.equal(customer.notes.length,1);assert.equal(pending,true);assert(!calls.some(x=>x.startsWith('customerEditAck')));
+ assert(!calls.some(x=>x.endsWith(other)));
+ failPublish=false;calls.length=0;await ctx.poll(true);
+ assert.equal(customer.notes.length,1);assert.equal(pending,false);
+ assert.equal(calls.join(','),'customerEditPending:,customerEditRead:'+cid+',publish,customerEditAck:'+cid);
+ calls.length=0;await ctx.poll(true);assert.deepEqual(calls,['customerEditPending:']);
+ console.log('PASS: fast edit discovery skips idle customers; saved snapshot precedes acknowledgment; publication failure retries without duplicate notes');
+})().catch(e=>{console.error(e);process.exitCode=1});
