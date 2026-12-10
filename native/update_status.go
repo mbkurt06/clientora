@@ -20,7 +20,7 @@ const updateRepo="https://github.com/mbkurt06/clientora/releases"
 const updateFeed="https://raw.githubusercontent.com/mbkurt06/clientora/profiles-updates/"
 var updateVersionRE=regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
 type updateItem struct {Hash string `json:"hash,omitempty"`; Version string `json:"version,omitempty"`; URL string `json:"url,omitempty"`; Error string `json:"error,omitempty"`}
-type panelProfileStatus struct {ClientID string `json:"clientId,omitempty"`; Marker string `json:"marker,omitempty"`; Main bool `json:"main,omitempty"`; Version string `json:"version,omitempty"`; Status string `json:"status"`; BackgroundUpdates *int `json:"backgroundUpdates,omitempty"`}
+type panelProfileStatus struct {ClientID string `json:"clientId,omitempty"`; Marker string `json:"marker,omitempty"`; Main bool `json:"main,omitempty"`; Version string `json:"version,omitempty"`; RecordedVersion string `json:"recordedVersion,omitempty"`; PackageVersion string `json:"packageVersion,omitempty"`; Status string `json:"status"`; BackgroundUpdates *int `json:"backgroundUpdates,omitempty"`}
 type panelInventory struct {Profiles []panelProfileStatus `json:"profiles"`; Versions map[string]int `json:"versions"`; Missing int `json:"missing"`; Unknown int `json:"unknown"`; Total int `json:"total"`}
 type updateInfo struct {Manager updateItem `json:"manager"`; Panel updateItem `json:"panel"`; Helper updateItem `json:"helper"`; InstalledHelper string `json:"installedHelper"`; CanSelfUpdate bool `json:"canSelfUpdate"`; Panels panelInventory `json:"panels"`}
 func newerUpdate(a,b string)bool{
@@ -65,24 +65,46 @@ func helperUpdateInfo()updateItem{
  if best.Version==""{best.Error="No Helper release found"};return best
 }
 func realDirectory(path string)bool{st,e:=os.Lstat(path);return e==nil&&st.IsDir()&&st.Mode()&os.ModeSymlink==0}
+// Read the actual installed package only within the owned profile. The shared
+// SignedPanel staging package is deliberately NOT evidence of installation.
+func installedPanelPackage(dir string)string{
+ ext:=filepath.Join(dir,"extensions");if !realDirectory(ext){return ""}
+ actual,e:=filepath.EvalSymlinks(ext);if e!=nil||!samePath(actual,ext){return ""}
+ file:=filepath.Join(ext,viewerID+".xpi");st,e:=os.Lstat(file)
+ if e!=nil||!st.Mode().IsRegular()||st.Size()>panelMaxBytes{return ""}
+ v,e:=viewerXPI(file);if e!=nil||!updateVersionRE.MatchString(v){return ""};return v
+}
 func inspectPanel(dir string,p *panelInventory,detail panelProfileStatus){
  p.Total++
  detail.Status="unknown"
- defer func(){p.Profiles=append(p.Profiles,detail)}()
+ detail.PackageVersion=installedPanelPackage(dir)
+ detail.Version=detail.PackageVersion
+ // Summaries use the installed package version if available, but a mismatch
+ // never claims that Firefox has activated that version.
+ defer func(){
+  switch detail.Status{
+  case "active":p.Versions[detail.Version]++
+  case "pending":p.Versions[detail.Version]++;p.Unknown++
+  case "missing","disabled":p.Missing++
+  default:p.Unknown++
+  }
+  p.Profiles=append(p.Profiles,detail)
+ }()
  file:=filepath.Join(dir,"extensions.json");st,e:=os.Lstat(file)
- if os.IsNotExist(e){p.Unknown++;return}
- if e!=nil||!st.Mode().IsRegular()||st.Size()>16*1024*1024{p.Unknown++;return}
- f,e:=os.Open(file);if e!=nil{p.Unknown++;return};defer f.Close()
+ if e!=nil||!st.Mode().IsRegular()||st.Size()>16*1024*1024{return}
+ f,e:=os.Open(file);if e!=nil{return};defer f.Close()
  var db struct{Addons []struct{ID string `json:"id"`; Version string `json:"version"`; Active bool `json:"active"`; ApplyBackgroundUpdates *int `json:"applyBackgroundUpdates"`} `json:"addons"`}
- if e=json.NewDecoder(io.LimitReader(f,16*1024*1024)).Decode(&db);e!=nil{p.Unknown++;return}
- if db.Addons==nil{p.Unknown++;return}
+ if e=json.NewDecoder(io.LimitReader(f,16*1024*1024)).Decode(&db);e!=nil||db.Addons==nil{return}
+ found:=false
  for _,a:=range db.Addons{if a.ID==viewerID{
+  if found{detail.Status="unknown";return};found=true
   detail.BackgroundUpdates=a.ApplyBackgroundUpdates
-  if updateVersionRE.MatchString(a.Version){detail.Version=a.Version}
-  if a.Active&&detail.Version!=""{p.Versions[a.Version]++;detail.Status="active"}else{p.Missing++;detail.Status="disabled"}
-  return
+  if updateVersionRE.MatchString(a.Version){detail.RecordedVersion=a.Version}
+  if detail.PackageVersion==""{detail.Version=detail.RecordedVersion}
+  if detail.PackageVersion!=""&&detail.RecordedVersion!=detail.PackageVersion{detail.Status="pending";continue}
+  if a.Active&&detail.Version!=""{detail.Status="active"}else if !a.Active{detail.Status="disabled"}
  }}
- p.Missing++;detail.Status="missing"
+ if !found{if detail.PackageVersion!=""{detail.Status="pending"}else{detail.Status="missing"}}
 }
 func installedPanels(base string)panelInventory{
  p:=panelInventory{Versions:map[string]int{},Profiles:[]panelProfileStatus{}}

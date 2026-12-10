@@ -54,7 +54,7 @@ func preparePanelUpdate(want string)(json.RawMessage,error){
  actual,e:=filepath.EvalSymlinks(dir);if e!=nil||!samePath(actual,dir){return nil,errors.New("Ungültiger Panel-Ordner")}
  lock:=filepath.Join(dir,".panel-update-lock");if e=os.Mkdir(lock,0700);e!=nil{return nil,errors.New("Panel-Update läuft bereits")};defer os.Remove(lock)
  item:=addonUpdate("panel",viewerID);if item.Version!=want{return nil,errors.New("Panel-Version geändert oder Update nicht verfügbar; erneut prüfen")}
- for _,p:=range installedPanels(filepath.Dir(appDir())).Profiles{if newerUpdate(p.Version,want){return nil,errors.New("Neueres Panel vorhanden; kein Downgrade")}}
+ for _,p:=range installedPanels(filepath.Dir(appDir())).Profiles{if newerUpdate(p.Version,want)||newerUpdate(p.RecordedVersion,want)||newerUpdate(p.PackageVersion,want){return nil,errors.New("Neueres Panel vorhanden; kein Downgrade")}}
  target:=filepath.Join(dir,"Clientora-panel.xpi")
  if st,e:=os.Lstat(target);e==nil{if !st.Mode().IsRegular(){return nil,errors.New("Ungültiger Panel-Dateipfad")};v,e:=viewerXPI(target);if e!=nil||newerUpdate(v,want){return nil,errors.New("Vorhandenes Panel kann nicht sicher aktualisiert werden")}}else if !os.IsNotExist(e){return nil,e}
  raw,e:=panelDownload(item);if e!=nil{return nil,e}

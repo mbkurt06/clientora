@@ -51,7 +51,7 @@ function taskRouteHash(cid,taskId){return '#task:'+encodeURIComponent(cid)+':'+e
 function parseTaskRoute(hash){const m=/^task:([^:]+):([^:]+)$/.exec(hash.replace(/^#/,''));if(!m)return null;try{return {cid:decodeURIComponent(m[1]),taskId:decodeURIComponent(m[2])}}catch{return null}}
 function openCustomerTask(c,x){return chrome.tabs.create({url:chrome.runtime.getURL('index.html')+taskRouteHash(c.id,x.id)})}
 function dashboardRoute(){taskFocus=parseTaskRoute(location.hash);taskFocusPending=!!taskFocus;if(taskFocus){section='tasks';filter='all';path=[];return taskFocus.cid}const hash=decodeURIComponent(location.hash.slice(1));section='general';return hash||null}
-function navigate(p){taskFocus=null;taskFocusPending=false;page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render()}function detail(id){taskFocus=null;taskFocusPending=false;cid=id;section='customerInfo';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
+function navigate(p){taskFocus=null;taskFocusPending=false;page=p;cid=null;section='general';query='';filter='all';if(!isPanel)history.replaceState(null,'',location.pathname);render();if(p==='updates'&&!isPanel)refreshLocalPanelInventory(true).catch(console.warn)}function detail(id){taskFocus=null;taskFocusPending=false;cid=id;section='customerInfo';path=[];filter='all';if(!isPanel)history.replaceState(null,'','#'+id);render()}
 let refreshGeneration=0;
 async function refresh(){const generation=++refreshGeneration,next=await api('get');if(!next.vault)next.vault=await api('vaultLocal');if(generation!==refreshGeneration)return;await Vault.sync(next.vault);if(generation!==refreshGeneration)return;data=next;setLang(data.settings.lang);setClientClock(data.settings.clockMode);document.documentElement.dataset.theme=data.settings.theme==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):data.settings.theme;render()}
 /* Clientora date/time picker: shared by Chrome and Firefox, never uses a native date control. */
@@ -363,12 +363,47 @@ function settingsListIcon(name){
 function settingsListRow(icon,title,detail,control){return div('settings-list-row',div('settings-list-icon',settingsListIcon(icon)),div('settings-list-title',el('strong',{},title),detail),div('settings-list-control',control))}
 function settingsListSelect(key,values){const label=t(key==='lang'?'language':key),s=el('select',{'aria-label':label,onchange:e=>mutate('settings',{patch:{[key]:e.target.value}}).catch(err)},...values.map(x=>{const [v,l]=Array.isArray(x)?x:[x,t(x)];return el('option',{value:v},l)}));s.value=data.settings[key];return s}
 let updateCenter={busy:false,result:null,error:'',checkedAt:0};
+let panelLocal={inventory:null,checkedAt:0,error:'',unsupported:false},panelInventoryBusy=false,panelInventoryEpoch=0;
+function updatesVisible(){return !isPanel&&!cid&&page==='updates'&&!document.hidden}
+function displayPanelScan(){
+ if(!updatesVisible()||dialog.open)return;
+ const node=document.getElementById('panel-inventory-checked');
+ if(node)node.textContent=panelScanText();
+}
+function panelScanText(){return panelLocal.checkedAt?t('updatesInventoryChecked')+': '+fmt(panelLocal.checkedAt):t('updatesInventoryWaiting')}
+async function refreshLocalPanelInventory(force=false){
+ if(!updatesVisible()||panelInventoryBusy||updateCenter.busy||dialog.open||panelLocal.unsupported&&!force)return;
+ panelInventoryBusy=true;const epoch=++panelInventoryEpoch;
+ try{
+  // Automatic scans are read-only and local. Never prompt for permissions
+  // or perform HTTP update requests from the timer.
+  if(!await browser.permissions.contains({permissions:['nativeMessaging']}))return;
+  const r=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'getPanelInventory'});
+  if(epoch!==panelInventoryEpoch||updateCenter.busy)return;
+  if(!r?.ok||!Array.isArray(r.file?.profiles)){
+   if(compareUpdateVersions(r?.version,'0.2.10')===-1){
+    const changed=!panelLocal.unsupported;panelLocal={...panelLocal,unsupported:true,error:''};if(changed&&updatesVisible())render();return;
+   }
+   throw Error(localError(r?.error||t('helperConnection')));
+  }
+  const changed=JSON.stringify(panelLocal.inventory)!==JSON.stringify(r.file)||!!panelLocal.error||panelLocal.unsupported;
+  panelLocal={inventory:r.file,checkedAt:Date.now(),error:'',unsupported:false};
+  if(updateCenter.result)updateCenter.result={...updateCenter.result,panels:r.file,installedHelper:r.version||updateCenter.result.installedHelper};
+  // Keep the user's focus and scroll position when only the scan time changes.
+  if(updatesVisible()&&!dialog.open){if(changed)render();else displayPanelScan()}
+ }catch(e){
+  if(epoch!==panelInventoryEpoch||updateCenter.busy)return;
+  const changed=panelLocal.error!==e.message;
+  panelLocal={...panelLocal,error:e.message};if(changed&&updatesVisible()&&!dialog.open)render();
+ }finally{panelInventoryBusy=false}
+}
+
 function compareUpdateVersions(a,b){
  if(!/^\d+\.\d+\.\d+$/.test(a||'')||!/^\d+\.\d+\.\d+$/.test(b||''))return null;
  const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if(x[i]!==y[i])return Math.sign(x[i]-y[i])}return 0;
 }
 async function checkClientoraUpdates(){
- if(updateCenter.busy)return;updateCenter={...updateCenter,busy:true,error:'',result:null};render();
+ if(updateCenter.busy)return;panelInventoryEpoch++;updateCenter={...updateCenter,busy:true,error:''};render();
  try{
   const permission={permissions:['nativeMessaging']};
   if(!await browser.permissions.contains(permission)&&!await browser.permissions.request(permission))throw Error(t('helperPermission'));
@@ -377,8 +412,9 @@ async function checkClientoraUpdates(){
   if(compareUpdateVersions(ping.version,'0.2.3')===-1)throw Error(t('updatesHelperRequired'));
   const r=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'updateStatus'});
   if(!r?.ok||!r.file)throw Error(localError(r?.error||t('helperConnection')));
-  updateCenter={busy:false,result:r.file,error:'',checkedAt:Date.now()};
- }catch(e){updateCenter={busy:false,result:null,error:e.message,checkedAt:0}}
+  panelLocal={inventory:r.file.panels,checkedAt:Date.now(),error:'',unsupported:compareUpdateVersions(ping.version,'0.2.10')===-1};
+  updateCenter={...updateCenter,busy:false,result:r.file,error:'',checkedAt:Date.now()};
+ }catch(e){updateCenter={...updateCenter,busy:false,error:e.message}}
  if(page==='updates'&&!cid)render();
 }
 async function installHelperFromUpdates(version){
@@ -409,19 +445,19 @@ function updatesView(){
  const r=updateCenter.result,installed=browser.runtime.getManifest().version;
  const status=(have,latest)=>{const c=compareUpdateVersions(have,latest);return t(c===null?'updatesUnknown':c<0?'updatesAvailable':'updatesCurrent')};
  const entry=(name,have,item,extra=null)=>div('card',h(name,'h3'),div('update-status-lines',row(small(t('updatesInstalled')+': '+(have||'—')),sp(),small(t('updatesLatest')+': '+(item?.version||'—'))),div('update-state '+(compareUpdateVersions(have,item?.version)===0?'update-current':compareUpdateVersions(have,item?.version)===-1?'update-available':''),status(have,item?.version)),item?.error?small(item.error):null,extra));
- const inventory=r?.panels,versions=inventory?.versions||{},counts=Object.entries(versions).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
+ const inventory=panelLocal.inventory||r?.panels,versions=inventory?.versions||{},counts=Object.entries(versions).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
  const panelOld=counts.filter(([v])=>compareUpdateVersions(v,r?.panel?.version)===-1).reduce((n,[,count])=>n+count,0);
  const panelStatus=!inventory||!r?.panel?.version||!inventory.total?t('updatesUnknown'):panelOld?t('updatesAvailable'):inventory.missing||inventory.unknown?t('updatesUnknown'):t('updatesCurrent');
  const profileRows=(inventory?.profiles||[]).map(p=>{
   const c=p.main?null:data.clients.find(x=>String(x.id).toLowerCase()===p.clientId);
   const title=p.main?'Clientora-Main':c?.name||t('updatesUnassignedProfile');
   const stale=compareUpdateVersions(p.version,r?.panel?.version)===-1;
-  const label=p.status==='active'?status(p.version,r?.panel?.version):t(p.status==='disabled'?'updatesDisabled':p.status==='missing'?'updatesMissing':'updatesUnknown');
+  const label=p.status==='active'?status(p.version,r?.panel?.version):t(p.status==='pending'?'updatesInventoryPending':p.status==='disabled'?'updatesDisabled':p.status==='missing'?'updatesMissing':'updatesUnknown');
   const action=c&&!c.archived&&(stale||p.status!=='active')?b(t('openSession'),()=>openIsolatedWorkspace(c),'compact'):null;
-  return div('update-profile-row',div('update-status-lines',el('strong',{},title),small((p.version||'—')+' · '+label),p.backgroundUpdates===0?small(t('updatesAutoDisabled')):null),action);
+  return div('update-profile-row',div('update-status-lines',el('strong',{},title),small((p.version||'—')+' · '+label),p.packageVersion&&p.recordedVersion!==p.packageVersion?small(t('updatesRecordedVersion')+': '+(p.recordedVersion||'—')):null,p.backgroundUpdates===0?small(t('updatesAutoDisabled')):null),action);
  });
  const bulk=b(t(updateCenter.preparingPanels?'updatesChecking':'panelBulkUpdate'),()=>prepareAllPanelUpdates(r.panel.version),'primary');bulk.disabled=updateCenter.busy||!r?.panel?.version||![0,1].includes(compareUpdateVersions(r?.installedHelper,'0.2.9'));
- const panelCard=div('card',h('Clientora Panel','h3'),div('update-status-lines',small(t('updatesLatest')+': '+(r?.panel?.version||'—')),div('update-state '+(panelOld?'update-available':panelStatus===t('updatesCurrent')?'update-current':''),panelStatus),inventory?div('update-status-lines',small(t('updatesProfiles')+': '+inventory.total),...counts.map(([v,n])=>small(v+' · '+n)),small(t('updatesMissing')+': '+inventory.missing+' · '+t('updatesUnknown')+': '+inventory.unknown),small(t('updatesInventoryHint')),...profileRows,profileRows.length&&panelOld?small(t('updatesPerProfileHint')):null):null,r?.panel?.error?small(r.panel.error):null,r?.panel?.version?row(bulk):null,updateCenter.panelPrepared?small(t(updateCenter.panelPrepared.policyApprovalRequired?'panelBulkApprove':'panelBulkRestart')):null,r?.panel?.version&&bulk.disabled&&!updateCenter.busy?small(t('panelBulkHelperRequired')):null));
+ const panelCard=div('card',h('Clientora Panel','h3'),div('update-status-lines',small(t('updatesLatest')+': '+(r?.panel?.version||'—')),div('update-state '+(panelOld?'update-available':panelStatus===t('updatesCurrent')?'update-current':''),panelStatus),inventory?div('update-status-lines',small(t('updatesProfiles')+': '+inventory.total),...counts.map(([v,n])=>small(v+' · '+n)),small(t('updatesMissing')+': '+inventory.missing+' · '+t('updatesUnknown')+': '+inventory.unknown),small(t('updatesInventoryHint')),el('small',{id:'panel-inventory-checked'},panelScanText()),...profileRows,profileRows.length&&panelOld?small(t('updatesPerProfileHint')):null):null,r?.panel?.error?small(r.panel.error):null,panelLocal.unsupported?small(t('updatesInventoryHelperRequired')):panelLocal.error?small(t('updatesInventoryError')+': '+panelLocal.error):null,r?.panel?.version?row(bulk):null,updateCenter.panelPrepared?small(t(updateCenter.panelPrepared.policyApprovalRequired?'panelBulkApprove':'panelBulkRestart')):null,r?.panel?.version&&bulk.disabled&&!updateCenter.busy?small(t('panelBulkHelperRequired')):null));
  const check=b(t(updateCenter.installing?'helperUpdateInstalling':updateCenter.busy?'updatesChecking':'updatesCheck'),checkClientoraUpdates,'primary');check.disabled=updateCenter.busy;
  const helperAvailable=compareUpdateVersions(r?.installedHelper,r?.helper?.version)===-1;
  const install=b(t('helperUpdateInstall'),()=>installHelperFromUpdates(r.helper.version),'primary');install.disabled=updateCenter.busy;
@@ -739,7 +775,7 @@ function installTaskHighlightDismiss(){
 }
 function revealFocusedTask(){if(!taskFocusPending||isPanel||section!=='tasks'||taskFocus?.cid!==cid)return;const node=app.querySelector('.task-focused-row');if(!node)return;taskFocusPending=false;node.scrollIntoView({block:'center',behavior:'auto'});node.focus({preventScroll:true})}
 function installDialogDismiss(){let outsideDown=false;const outside=e=>{if(e.target!==dialog)return false;const r=dialog.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};const busy=()=>!!dialog.querySelector('form button[type=submit]:disabled');dialog.addEventListener('pointerdown',e=>{outsideDown=outside(e)});dialog.addEventListener('click',e=>{if(outsideDown&&outside(e)&&dialog.open&&!busy())requestDialogDismiss();outsideDown=false});dialog.addEventListener('pointercancel',()=>{outsideDown=false});dialog.addEventListener('cancel',e=>{if(busy()){e.preventDefault();return}if(dialog.querySelector('form')?.clientoraDismiss){e.preventDefault();requestDialogDismiss()}});dialog.addEventListener('close',()=>{outsideDown=false;if(dialog.open)return;dialog.replaceChildren();if(isPanel&&panelRefreshPending&&!credentialDraft){panelRefreshPending=false;render()}})}
-async function init(){installDialogDismiss();installTaskHighlightDismiss();document.title=isPanel?'Clientora':browserBrand();if(globalThis.CLIENTORA_FIREFOX&&!isPanel)document.addEventListener('click',e=>{if(e.isTrusted)browser.sidebarAction.close().catch(()=>{})},{capture:true});const w=await chrome.windows.getCurrent();wid=w.id;cid=isPanel?await api('context',{windowId:wid}):dashboardRoute();if(isPanel)section='credentials';await refresh();if(!isPanel)setInterval(()=>api('profilePoll').catch(console.warn),5000);if(isPanel){chrome.tabs.onActivated.addListener(info=>{if(info.windowId===wid){panelBrowserChanged().catch(err)}});chrome.tabs.onUpdated.addListener((id,change,tab)=>{if(tab.windowId===wid&&tab.active&&(change.url||change.status==='complete')){panelBrowserChanged().catch(err)}})}await readStorageStatus();if(!isPanel){try{if(folderState==='ready')await syncClientFolders()}catch(e){console.warn('Clientora folder access:',e.message)}}render();scheduleBackup();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.data){refresh().catch(err);scheduleBackup()}if(isPanel&&globalThis.CLIENTORA_FIREFOX&&area==='local'&&changes.clientoraFirefoxContainers)panelBrowserChanged().catch(err);});window.addEventListener('hashchange',()=>{if(!isPanel){cid=dashboardRoute();render()}});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>refresh().catch(err));document.addEventListener('visibilitychange',()=>{if(!document.hidden&&section==='files')render()})}init().catch(err);
+async function init(){installDialogDismiss();installTaskHighlightDismiss();document.title=isPanel?'Clientora':browserBrand();if(globalThis.CLIENTORA_FIREFOX&&!isPanel)document.addEventListener('click',e=>{if(e.isTrusted)browser.sidebarAction.close().catch(()=>{})},{capture:true});const w=await chrome.windows.getCurrent();wid=w.id;cid=isPanel?await api('context',{windowId:wid}):dashboardRoute();if(isPanel)section='credentials';await refresh();if(!isPanel){setInterval(()=>api('profilePoll').catch(console.warn),5000);setInterval(()=>refreshLocalPanelInventory().catch(console.warn),10000);window.addEventListener('focus',()=>refreshLocalPanelInventory(true).catch(console.warn));}if(isPanel){chrome.tabs.onActivated.addListener(info=>{if(info.windowId===wid){panelBrowserChanged().catch(err)}});chrome.tabs.onUpdated.addListener((id,change,tab)=>{if(tab.windowId===wid&&tab.active&&(change.url||change.status==='complete')){panelBrowserChanged().catch(err)}})}await readStorageStatus();if(!isPanel){try{if(folderState==='ready')await syncClientFolders()}catch(e){console.warn('Clientora folder access:',e.message)}}render();scheduleBackup();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.data){refresh().catch(err);scheduleBackup()}if(isPanel&&globalThis.CLIENTORA_FIREFOX&&area==='local'&&changes.clientoraFirefoxContainers)panelBrowserChanged().catch(err);});window.addEventListener('hashchange',()=>{if(!isPanel){cid=dashboardRoute();render()}});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>refresh().catch(err));document.addEventListener('visibilitychange',()=>{if(!document.hidden&&section==='files')render();if(!document.hidden&&!isPanel)refreshLocalPanelInventory(true).catch(console.warn)})}init().catch(err);
 
 function customLabel(x){return t(x.label)}
 function fieldTypeChoices(){return ['text','textarea','date','number','email','tel','url'].map(x=>[x,t('type_'+x)])}
