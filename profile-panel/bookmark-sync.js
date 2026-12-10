@@ -1,11 +1,12 @@
 'use strict';
-// A separate optional feature, never enabled automatically. All mutations are
-// limited to the folder ID created for this exact customer binding.
-// Existing unrelated bookmarks are read only for explicit, selected imports.
+// Optional, customer-scoped direct toolbar sync. Existing unrelated toolbar
+// bookmarks are excluded at activation; only linked/new/explicitly imported
+// entries participate. Migration preserves bookmark IDs and never removes a tree.
 const bookmarkHost='com.clientora.profileviewer';
 const bookmarkStore='clientoraBookmarkSync';
 const bookmarkPermission={permissions:['bookmarks']};
-const bookmarkFolderTitle='Clientora';
+const bookmarkFolderTitle='Clientora'; // legacy folder name, not created anymore
+const bookmarkToolbar='toolbar_____';
 let bookmarkQueue=Promise.resolve(),bookmarkTimer=null,bookmarkListeners=false;
 function bookmarkSerial(fn){const p=bookmarkQueue.then(fn);bookmarkQueue=p.catch(()=>{});return p}
 function bookmarkValue(x){
@@ -47,10 +48,58 @@ async function bookmarkStill(b,st){
 async function bookmarkFolder(st){
  let f;
  try{[f]=await browser.bookmarks.get(st.folderId)}catch{}
- if(!f||f.url||f.type==='separator'||f.parentId!=='toolbar_____')throw Error('Clientora-Lesezeichenordner fehlt oder wurde verschoben. Keine Einträge gelöscht.');
+ if(!f||f.url||f.type==='separator'||st.folderId!==bookmarkToolbar&&f.parentId!==bookmarkToolbar)throw Error('Lesezeichen-Speicher fehlt oder wurde verschoben. Keine Einträge gelöscht.');
  return f;
 }
-async function bookmarkChildren(st){await bookmarkFolder(st);return browser.bookmarks.getChildren(st.folderId)}
+function bookmarkToolbarScope(st,s,children){
+ const ignored=new Set(st.ignored||[]),linked=new Set(Object.values(st.links||{}).map(x=>x.bid));
+ const urls=new Set(bookmarkSource(s).map(x=>bookmarkValue(x).url));
+ return children.filter(x=>linked.has(x.id)||bookmarkValue(x)&&(!ignored.has(x.id)||urls.has(bookmarkValue(x).url)));
+}
+async function bookmarkChildren(st,s){
+ await bookmarkFolder(st);
+ const children=await browser.bookmarks.getChildren(st.folderId);
+ if(st.folderId!==bookmarkToolbar)return children;
+ const ids=new Set(children.map(x=>x.id));
+ // Moving a linked bookmark into another folder is not a deletion.
+ for(const l of Object.values(st.links||{}))if(!ids.has(l.bid)){
+  let found;try{[found]=await browser.bookmarks.get(l.bid)}catch{}
+  if(found)throw Error('Verknüpftes Lesezeichen wurde verschoben. Bitte zurück in die Symbolleiste verschieben oder neu abgleichen.');
+ }
+ return bookmarkToolbarScope(st,s,children);
+}
+async function bookmarkMigrate(b,st,s){
+ if(st.folderId===bookmarkToolbar&&!st.legacyFolderId)return st;
+ if(st.folderId!==bookmarkToolbar){
+  await bookmarkFolder(st);
+  const old=st.folderId,toolbar=await browser.bookmarks.getChildren(bookmarkToolbar);
+  st.ignored=toolbar.map(x=>x.id);
+  st.legacyFolderId=old;st.folderId=bookmarkToolbar;await bookmarkWrite(st);
+ }
+ // Persist the legacy ID before moving; retries are idempotent.
+ await bookmarkStill(b,st);
+ let folder;try{[folder]=await browser.bookmarks.get(st.legacyFolderId)}catch{}
+ if(folder){
+  if(folder.url||folder.parentId!==bookmarkToolbar)throw Error('Alter Clientora-Ordner wurde verschoben. Bitte manuell prüfen.');
+  const children=await browser.bookmarks.getChildren(folder.id),toolbar=await browser.bookmarks.getChildren(bookmarkToolbar);
+  const urls=new Set(toolbar.map(x=>bookmarkValue(x)?.url).filter(Boolean));
+  for(const x of children){
+   const v=bookmarkValue(x);
+   if(v&&urls.has(v.url))throw Error('Doppelte URL in der Symbolleiste und im alten Clientora-Ordner. Bitte prüfen.');
+   if(v)urls.add(v.url);
+  }
+  for(const x of children){
+   if(!bookmarkValue(x))continue;
+   await bookmarkStill(b,st);
+   const [current]=await browser.bookmarks.get(x.id);
+   if(current.parentId!==folder.id||!bookmarkSame(bookmarkValue(current),bookmarkValue(x)))throw Error('Lesezeichen wurde geändert. Erneut abgleichen.');
+   await browser.bookmarks.move(x.id,{parentId:bookmarkToolbar});
+  }
+  // Non-web bookmarks and nested folders are deliberately left untouched.
+  if(!(await browser.bookmarks.getChildren(folder.id)).length)await browser.bookmarks.remove(folder.id);
+ }
+ delete st.legacyFolderId;await bookmarkWrite(st);return st;
+}
 function bookmarkStatus(st,b){return bookmarkMatches(st,b)?{enabled:!!st.enabled,folderId:st.folderId,linked:Object.keys(st.links||{}).length,pending:!!st.pending,error:st.error||'',lastSync:st.lastSync||0,conflict:!!st.conflict}:{enabled:false,linked:0,pending:false,error:'',conflict:false}}
 function bookmarkSource(s){
  const excluded=new Set(s.bookmarkExcluded||[]);
@@ -66,7 +115,7 @@ function bookmarkPlan(st,s,children){
  const links={...st.links},usedSites=new Set(),usedBookmarks=new Set(),local=[],remote=[];
  const conflict=message=>({conflict:message,links,local:[],remote:[]});
  const duplicate=(xs)=>{const seen=new Set();for(const x of xs){const u=bookmarkValue(x).url;if(seen.has(u))return true;seen.add(u)}return false};
- if(duplicate(sites)||duplicate(bookmarks))return conflict('Doppelte URL im Clientora-Ordner oder in Webseiten. Bitte Duplikate prüfen.');
+ if(duplicate(sites)||duplicate(bookmarks))return conflict('Doppelte URL in synchronisierten Lesezeichen oder in Webseiten. Bitte Duplikate prüfen.');
  for(const [sid,l] of Object.entries(links)){
   const site=siteMap.get(sid),bm=bmMap.get(l.bid),sv=bookmarkValue(site),bv=bookmarkValue(bm);
   if((s.bookmarkExcluded||[]).includes(sid)||rawBookmarks.has(l.bid)&&!bv)return conflict('Ein verknüpfter Eintrag enthält eine nicht unterstützte URL. Bitte prüfen.');
@@ -112,7 +161,7 @@ async function bookmarkUpdateLocal(b,st,x){
  const site=bookmarkSource(fresh).find(y=>y.id===x.sid);
  if(x.op==='remove'?(fresh.sites?.some(y=>y.id===x.sid)||(fresh.bookmarkExcluded||[]).includes(x.sid)):!bookmarkSame(bookmarkValue(site),x.value))throw Error('Webseiten wurden geändert. Erneut abgleichen.');
  if(x.op==='add'){
-  const children=await bookmarkChildren(st);
+  const children=await bookmarkChildren(st,fresh);
   const old=children.find(y=>bookmarkValue(y)?.url===x.value.url);
   const bm=old||await browser.bookmarks.create({parentId:st.folderId,...x.value});
   st.links[x.sid]={bid:bm.id,site:x.value,bookmark:bookmarkValue(bm)};
@@ -161,7 +210,8 @@ async function bookmarkRun(){
  let st=await bookmarkRead();if(!st?.enabled||st.conflict)return;
  try{
   const {b,s}=await bookmarkContext();if(!bookmarkMatches(st,b))return;
-  const children=await bookmarkChildren(st);
+  await bookmarkMigrate(b,st,s);
+  const children=await bookmarkChildren(st,s);
   if(st.pending){
    const {file:r}=await bookmarkNative(b,'customerEditStatus');
    if(r?.id===st.pending.id&&r.status!=='saved'){
@@ -194,17 +244,22 @@ function bookmarkObserve(){
  for(const k of ['onCreated','onChanged','onRemoved','onMoved'])browser.bookmarks[k]?.addListener(bookmarkSchedule);
 }
 async function bookmarkEnable(){
- const {b}=await bookmarkContext();let st=await bookmarkRead();
+ const {b,s}=await bookmarkContext();let st=await bookmarkRead();
  if(bookmarkMatches(st,b)){
-  await bookmarkFolder(st);
   // Re-enable without inferring deletions that occurred while disabled.
-  if(!st.enabled){st.enabled=true;st.links={};st.conflict=false;st.error='';await bookmarkWrite(st)}
+  if(!st.enabled){
+   if(st.pending)throw Error('Ausstehende Änderung zuerst im Hauptprofil prüfen.');
+   st.enabled=true;st.links={};st.conflict=false;st.error='';
+   if(st.folderId===bookmarkToolbar&&!st.legacyFolderId)st.ignored=(await browser.bookmarks.getChildren(bookmarkToolbar)).map(x=>x.id);
+   await bookmarkWrite(st);
+  }
  }else{
-  await browser.bookmarks.get('toolbar_____');
-  const folder=await browser.bookmarks.create({parentId:'toolbar_____',title:bookmarkFolderTitle});
-  st={cid:b.cid,scope:b.scope,folderId:folder.id,enabled:true,links:{},pending:null,conflict:false,error:'',lastSync:0};
+  await browser.bookmarks.get(bookmarkToolbar);
+  const children=await browser.bookmarks.getChildren(bookmarkToolbar);
+  st={cid:b.cid,scope:b.scope,folderId:bookmarkToolbar,ignored:children.map(x=>x.id),enabled:true,links:{},pending:null,conflict:false,error:'',lastSync:0};
   await bookmarkWrite(st);
  }
+ await bookmarkMigrate(b,st,s);
  bookmarkObserve();bookmarkSchedule();return bookmarkStatus(st,b);
 }
 async function bookmarkDisable(){
@@ -216,15 +271,17 @@ async function bookmarkReset(){
  const {b}=await bookmarkContext(),st=await bookmarkRead();
  if(!bookmarkMatches(st,b)||!st.enabled)throw Error('Synchronisierung nicht aktiv');
  if(st.pending){const {file:r}=await bookmarkNative(b,'customerEditStatus');if(r?.id!==st.pending.id&&Date.now()-st.pending.created<180000)throw Error('Änderung wartet noch auf Manager')}
- // Explicit non-destructive relink: if folder was moved/deleted, make a new
- // folder. Never adopt or remove an unrelated folder with the same title.
- try{await bookmarkFolder(st)}catch{const f=await browser.bookmarks.create({parentId:'toolbar_____',title:bookmarkFolderTitle});st.folderId=f.id}
+ // Non-destructive relink, without inferring deletion from a missing folder.
+ if(st.folderId!==bookmarkToolbar||st.legacyFolderId)await bookmarkMigrate(b,st);
+ const children=await browser.bookmarks.getChildren(bookmarkToolbar);
+ const previouslyIgnored=new Set(st.ignored||[]);
+ st.ignored=children.filter(x=>previouslyIgnored.has(x.id)).map(x=>x.id);
  st.links={};st.pending=null;st.conflict=false;st.error='';await bookmarkWrite(st);bookmarkSchedule();return bookmarkStatus(st,b);
 }
 function bookmarkImportRows(tree,st){
  const out=[],seen=new Set();
  function visit(x){
-  if(x.id===st.folderId||!x.url&&x.title===bookmarkFolderTitle)return;
+  if(x.id===st.legacyFolderId||st.folderId!==bookmarkToolbar&&x.id===st.folderId||!x.url&&x.title===bookmarkFolderTitle)return;
   const v=bookmarkValue(x);
   if(v&&!seen.has(v.url)){seen.add(v.url);out.push({id:x.id,...v})}
   for(const child of x.children||[])visit(child);
@@ -235,7 +292,8 @@ function bookmarkImportRows(tree,st){
 async function bookmarkImportCandidates(){
  const {b,s}=await bookmarkContext(),st=await bookmarkRead();
  if(!bookmarkMatches(st,b)||!st.enabled||st.conflict||st.pending)throw Error('Synchronisierung zuerst aktivieren und laufende Änderungen abwarten');
- const children=await bookmarkChildren(st),existing=new Set([...s.sites,...children].map(x=>bookmarkValue(x)?.url).filter(Boolean));
+ await bookmarkMigrate(b,st,s);
+ const children=await bookmarkChildren(st,s),existing=new Set([...s.sites,...children].map(x=>bookmarkValue(x)?.url).filter(Boolean));
  return bookmarkImportRows(await browser.bookmarks.getTree(),st).filter(x=>!existing.has(x.url));
 }
 async function bookmarkImport(ids){
@@ -244,10 +302,21 @@ async function bookmarkImport(ids){
  if(!Array.isArray(ids)||ids.length>120||ids.some(x=>typeof x!=='string'))throw Error('Ungültige Auswahl');
  const candidates=await bookmarkImportCandidates(),selected=candidates.filter(x=>ids.includes(x.id));
  if(selected.length!==new Set(ids).size)throw Error('Auswahl wurde geändert. Bitte erneut auswählen.');
- const existing=await bookmarkChildren(st);
+ const existing=await bookmarkChildren(st,s);
  const urls=new Set([...s.sites,...existing].map(x=>bookmarkValue(x)?.url).filter(Boolean));
  if(urls.size+selected.length>120)throw Error('Maximal 120 Webseiten in dieser Kundenansicht');
- for(const x of selected){await bookmarkStill(b,st);await bookmarkFolder(st);if(!urls.has(x.url)){await browser.bookmarks.create({parentId:st.folderId,title:x.title,url:x.url});urls.add(x.url)}}
+ for(const x of selected){
+  await bookmarkStill(b,st);await bookmarkFolder(st);
+  if(!urls.has(x.url)){
+   const [source]=await browser.bookmarks.get(x.id);
+   if(!bookmarkSame(bookmarkValue(source),x))throw Error('Auswahl wurde geändert. Bitte erneut auswählen.');
+   const direct=(await browser.bookmarks.getChildren(bookmarkToolbar)).filter(y=>bookmarkValue(y)?.url===x.url);
+   if(direct.length>1)throw Error('Doppelte URL in der Symbolleiste. Bitte prüfen.');
+   if(direct.length){st.ignored=(st.ignored||[]).filter(id=>id!==direct[0].id);await bookmarkWrite(st)}
+   else await browser.bookmarks.create({parentId:bookmarkToolbar,title:x.title,url:x.url});
+   urls.add(x.url);
+  }
+ }
  bookmarkSchedule();return selected.length;
 }
 browser.runtime.onMessage.addListener(m=>{
