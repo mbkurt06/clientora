@@ -43,7 +43,7 @@ function clockRepeat(value,repeat){
 }
 /* End shared civil clock. */
 const host='com.clientora.profileviewer',root=document.getElementById('app'),dialog=document.getElementById('dialog');
-let inlineDirty=false,draggedSite=null;let section='credentials',generation=0,stamp='',editing=false,pending=null,docPath=[],documentFilter='all',scrollKey='',completedOpen=false,docsOpen=true,credentialEpoch=0,lastPairAttempt=0,refreshBusy=false;
+let inlineDirty=false,draggedSite=null;let section='credentials',generation=0,stamp='',editing=false,pending=null,docPath=[],documentFilter='all',scrollKey='',completedOpen=false,docsOpen=true,credentialEpoch=0,lastPairAttempt=0,refreshBusy=false,refreshQueued=false;
 const sections=[['general','Kundendaten'],['documents','Dokumente'],['tasks','Aufgaben'],['notes','Notizen'],['sites','Webseiten'],['credentials','Passwörter']];
 const statuses={missing:'Fehlend',requested:'Angefordert',received:'Prüfung',verified:'Erledigt'};
 function node(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=String(text);if(cls)e.className=cls;return e}
@@ -385,20 +385,24 @@ async function saveCurrentSite(s,b){
  const u=new URL(tab.url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Diese Seite kann nicht gespeichert werden.');u.search='';u.hash='';
  collectionEditor(s,b,'sites',null,{title:(tab.title||u.hostname).slice(0,250),url:u.href,openOnStartup:true});
 }
-async function renderFiles(b,g,container){
- const folder=[...docPath],box=card(h('Dateien'),small(['Dokumente',...folder].join(' / ')),div('row',button('Ordner öffnen',()=>native('customerOpenFolder',b.token,{parts:folder}),'compact'),button('+ Ordner',()=>beginEdit('Neuer Ordner',[['name','Ordnername','text','',null,255]],async v=>{if(!v.name.trim())throw Error('Ordnername erforderlich');await native('customerMkdir',b.token,{parts:[...folder,v.name.trim()]});stamp=''}),'compact')));
+async function readPanelFiles(b,folder){
+ try{const {file}=await native('customerList',b.token,{parts:folder});return {items:Array.isArray(file)?file:[],error:''}}
+ catch(e){return {items:[],error:e.message||String(e)}}
+}
+function renderFiles(b,folder,result){
+ const box=card(h('Dateien'),small(['Dokumente',...folder].join(' / ')),div('row',button('Ordner öffnen',()=>native('customerOpenFolder',b.token,{parts:folder}),'compact'),button('+ Ordner',()=>beginEdit('Neuer Ordner',[['name','Ordnername','text','',null,255]],async v=>{if(!v.name.trim())throw Error('Ordnername erforderlich');await native('customerMkdir',b.token,{parts:[...folder,v.name.trim()]});stamp=''}),'compact')));
  if(folder.length)box.append(button('‹ Zurück',()=>{docPath=folder.slice(0,-1);stamp='';refresh(true)}));
- try{
-  const {file}=await native('customerList',b.token,{parts:folder});if(g!==generation)return;
-  for(const x of file||[]){const open=button(x.name,async()=>{if(x.kind==='directory'){docPath=[...folder,x.name];stamp='';return refresh(true)}await native('customerOpen',b.token,{parts:[...folder,x.name]})},'compact-file-name');open.title=x.name;box.append(div('compact-file-row',div('credential-site-mark',icon(x.kind==='directory'?'folder':'file')),div('spacer',open),button(x.kind==='directory'?'›':'Öffnen',()=>open.click(),'compact')))}
-  if(!file?.length)box.append(empty('Keine Dateien'));
- }catch(e){box.append(node('p',e.message,'profile-error'))}
- if(g===generation&&container.isConnected)container.append(box);
+ if(result.error)box.append(node('p',result.error,'profile-error'));
+ else{
+  for(const x of result.items){const open=button(x.name,async()=>{if(x.kind==='directory'){docPath=[...folder,x.name];stamp='';return refresh(true)}await native('customerOpen',b.token,{parts:[...folder,x.name]})},'compact-file-name');open.title=x.name;box.append(div('compact-file-row',div('credential-site-mark',icon(x.kind==='directory'?'folder':'file')),div('spacer',open),button(x.kind==='directory'?'›':'Öffnen',()=>open.click(),'compact')))}
+  if(!result.items.length)box.append(empty('Keine Dateien'));
+ }
+ return box;
 }
 async function refresh(force=false){
- if(editing||inlineDirty||refreshBusy)return;refreshBusy=true;
+ if(editing||inlineDirty)return;if(refreshBusy){if(force)refreshQueued=true;return}refreshBusy=true;
  try{
-  const g=++generation,local=await browser.storage.local.get(['binding','pendingEdit']),b=local.binding;if(g!==generation)return;
+  const g=++generation,route=JSON.stringify([section,documentFilter,docPath]),local=await browser.storage.local.get(['binding','pendingEdit']),b=local.binding;if(g!==generation)return;
   if(!b?.token){
    if(Date.now()-lastPairAttempt>1500&&await browser.permissions.contains({permissions:['nativeMessaging']})){lastPairAttempt=Date.now();if(await browser.runtime.sendMessage({action:'autoPair'}).catch(()=>false)){stamp='';queueMicrotask(()=>refresh(true).catch(showError));return}}
    if(stamp!=='unpaired'||force){stamp='unpaired';pair()}return;
@@ -407,16 +411,22 @@ async function refresh(force=false){
   let s,records=[];try{s=checked((await native('hubGet',b.token)).snapshot,b);if(section==='credentials')records=await decryptRegistration(s,b.token)}catch(e){showError(e);return}
   if(g!==generation)return;
   if(pending){const status=(await native('customerEditStatus',b.token)).file;if(status?.id===pending){pending=null;await browser.storage.local.remove('pendingEdit');stamp='';if(status.status!=='saved')alert(status.status==='conflict'?'Daten wurden im Hauptprofil geändert. Bitte erneut bearbeiten.':'Änderung abgelehnt.');s=await live(b);if(section==='credentials')records=await decryptRegistration(s,b.token)}}
-  const fingerprint=JSON.stringify([section,documentFilter,docPath,pending,{...s,expiresAt:0,registration:null},section==='credentials'?records:null]);
-  if(!force&&fingerprint===stamp&&section!=='documents')return;stamp=fingerprint;credentialEpoch++;
+  // Fetch files before replacing the old scroll container. Include the
+  // directory contents in the fingerprint so unchanged polls do not redraw.
+  const folder=[...docPath],files=section==='documents'?await readPanelFiles(b,folder):null;
+  if(g!==generation||editing||inlineDirty||route!==JSON.stringify([section,documentFilter,docPath]))return;
+  const fingerprint=JSON.stringify([b.cid,section,documentFilter,docPath,pending,{...s,expiresAt:0,registration:null},section==='credentials'?records:null,files]);
+  if(!force&&fingerprint===stamp)return;stamp=fingerprint;credentialEpoch++;
   setClientClock(s.clockMode);document.documentElement.dataset.theme=s.theme==='dark'||s.theme==='light'?s.theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
   document.title='Clientora – '+s.name;browser.sidebarAction.setTitle({title:document.title}).catch(()=>{});
   const body=section==='general'?general(s,b):section==='credentials'?credentials(s,b,records):section==='documents'?documents(s,b):section==='tasks'?tasks(s,b):section==='notes'?notes(s,b):sites(s,b);
   const previous=root.querySelector('.panel-scroll'),key=JSON.stringify([b.cid,section,documentFilter,docPath]),top=scrollKey===key&&previous?previous.scrollTop:0;
-  const scroll=div('wrap panel-scroll',...(s.partial?[small('Teilansicht – vollständige Daten im Hauptprofil.')]:[]),...body);
-  root.classList.add('panel-shell');root.replaceChildren(div('panel-fixed',heading(s,b),pending?node('div','Änderung wartet auf Clientora Manager …','profile-pending'):null),scroll);scrollKey=key;scroll.scrollTop=top;
-  if(section==='documents')await renderFiles(b,g,scroll);
- }finally{refreshBusy=false}
+  const scroll=div('wrap panel-scroll',...(s.partial?[small('Teilansicht – vollständige Daten im Hauptprofil.')]:[]),...body,files?renderFiles(b,folder,files):null);
+  root.classList.add('panel-shell');root.replaceChildren(div('panel-fixed',heading(s,b),pending?node('div','Änderung wartet auf Clientora Manager …','profile-pending'):null),scroll);scrollKey=key;
+  // All content is mounted before assigning scrollTop, so the browser cannot
+  // clamp it to a temporarily shorter document during asynchronous loading.
+  scroll.scrollTop=top;
+ }finally{refreshBusy=false;if(refreshQueued){refreshQueued=false;queueMicrotask(()=>refresh(true).catch(showError))}}
 }
 dialog.addEventListener('close',()=>{if(dialog.open)return;editing=false;stamp='';refresh(true).catch(showError)});
 browser.storage.onChanged.addListener((c,area)=>{
