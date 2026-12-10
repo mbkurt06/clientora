@@ -477,7 +477,7 @@ async function refresh(force=false){
   const body=section==='general'?general(s,b):section==='credentials'?credentials(s,b,records):section==='documents'?documents(s,b):section==='tasks'?tasks(s,b):section==='notes'?notes(s,b):sites(s,b);
   const previous=root.querySelector('.panel-scroll'),key=JSON.stringify([b.cid,section,documentFilter,docPath]),top=scrollKey===key&&previous?previous.scrollTop:0;
   const scroll=div('wrap panel-scroll',...(s.partial?[small('Teilansicht – vollständige Daten im Hauptprofil.')]:[]),...body,files?renderFiles(b,folder,files):null);
-  root.classList.add('panel-shell');root.replaceChildren(div('panel-fixed',heading(s,b),pending?node('div','Änderung wartet auf Clientora Manager …','profile-pending'):null),scroll);scrollKey=key;
+  root.classList.add('panel-shell');root.replaceChildren(div('panel-fixed',heading(s,b),pending?node('div','Wird gespeichert …','profile-pending'):null),scroll);scrollKey=key;
   // All content is mounted before assigning scrollTop, so the browser cannot
   // clamp it to a temporarily shorter document during asynchronous loading.
   scroll.scrollTop=top;
@@ -490,3 +490,6 @@ browser.storage.onChanged.addListener((c,area)=>{
  else if(c.clientoraBookmarkSync&&section==='sites'&&!editing){stamp='';refresh(true).catch(showError)}
 });
 refresh().catch(showError);setInterval(()=>refresh().catch(showError),3000);
+// Short confirmation polling only while a submitted edit is outstanding.
+// The normal idle refresh cadence remains unchanged.
+setInterval(()=>{if(pending&&!editing&&!inlineDirty&&!refreshBusy)refresh().catch(showError)},250);
