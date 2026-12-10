@@ -20,7 +20,8 @@ const updateRepo="https://github.com/mbkurt06/clientora/releases"
 const updateFeed="https://raw.githubusercontent.com/mbkurt06/clientora/profiles-updates/"
 var updateVersionRE=regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
 type updateItem struct {Version string `json:"version,omitempty"`; URL string `json:"url,omitempty"`; Error string `json:"error,omitempty"`}
-type panelInventory struct {Versions map[string]int `json:"versions"`; Missing int `json:"missing"`; Unknown int `json:"unknown"`; Total int `json:"total"`}
+type panelProfileStatus struct {ClientID string `json:"clientId,omitempty"`; Marker string `json:"marker,omitempty"`; Main bool `json:"main,omitempty"`; Version string `json:"version,omitempty"`; Status string `json:"status"`; BackgroundUpdates *int `json:"backgroundUpdates,omitempty"`}
+type panelInventory struct {Profiles []panelProfileStatus `json:"profiles"`; Versions map[string]int `json:"versions"`; Missing int `json:"missing"`; Unknown int `json:"unknown"`; Total int `json:"total"`}
 type updateInfo struct {Manager updateItem `json:"manager"`; Panel updateItem `json:"panel"`; Helper updateItem `json:"helper"`; InstalledHelper string `json:"installedHelper"`; CanSelfUpdate bool `json:"canSelfUpdate"`; Panels panelInventory `json:"panels"`}
 func newerUpdate(a,b string)bool{
  if !updateVersionRE.MatchString(a){return false};if !updateVersionRE.MatchString(b){return true}
@@ -64,28 +65,35 @@ func helperUpdateInfo()updateItem{
  if best.Version==""{best.Error="No Helper release found"};return best
 }
 func realDirectory(path string)bool{st,e:=os.Lstat(path);return e==nil&&st.IsDir()&&st.Mode()&os.ModeSymlink==0}
-func inspectPanel(dir string,p *panelInventory){
+func inspectPanel(dir string,p *panelInventory,detail panelProfileStatus){
  p.Total++
+ detail.Status="unknown"
+ defer func(){p.Profiles=append(p.Profiles,detail)}()
  file:=filepath.Join(dir,"extensions.json");st,e:=os.Lstat(file)
  if os.IsNotExist(e){p.Unknown++;return}
  if e!=nil||!st.Mode().IsRegular()||st.Size()>16*1024*1024{p.Unknown++;return}
  f,e:=os.Open(file);if e!=nil{p.Unknown++;return};defer f.Close()
- var db struct{Addons []struct{ID string `json:"id"`; Version string `json:"version"`; Active bool `json:"active"`} `json:"addons"`}
+ var db struct{Addons []struct{ID string `json:"id"`; Version string `json:"version"`; Active bool `json:"active"`; ApplyBackgroundUpdates *int `json:"applyBackgroundUpdates"`} `json:"addons"`}
  if e=json.NewDecoder(io.LimitReader(f,16*1024*1024)).Decode(&db);e!=nil{p.Unknown++;return}
  if db.Addons==nil{p.Unknown++;return}
- for _,a:=range db.Addons{if a.ID==viewerID{if a.Active&&updateVersionRE.MatchString(a.Version){p.Versions[a.Version]++}else{p.Missing++};return}}
- p.Missing++
+ for _,a:=range db.Addons{if a.ID==viewerID{
+  detail.BackgroundUpdates=a.ApplyBackgroundUpdates
+  if updateVersionRE.MatchString(a.Version){detail.Version=a.Version}
+  if a.Active&&detail.Version!=""{p.Versions[a.Version]++;detail.Status="active"}else{p.Missing++;detail.Status="disabled"}
+  return
+ }}
+ p.Missing++;detail.Status="missing"
 }
 func installedPanels(base string)panelInventory{
- p:=panelInventory{Versions:map[string]int{}}
+ p:=panelInventory{Versions:map[string]int{},Profiles:[]panelProfileStatus{}}
  // Only Clientora-owned directory tree; never enumerate personal Firefox profiles.
  if !realDirectory(base){return p}
- main:=filepath.Join(base,"MainProfile");if realDirectory(main){inspectPanel(main,&p)}
+ main:=filepath.Join(base,"MainProfile");if realDirectory(main){inspectPanel(main,&p,panelProfileStatus{Main:true})}
  root:=filepath.Join(base,"BrowserProfiles");if !realDirectory(root){return p}
  markers,_:=os.ReadDir(root)
  for _,m:=range markers{path:=filepath.Join(root,m.Name());if !markerRE.MatchString(m.Name())||!realDirectory(path){continue}
   clients,_:=os.ReadDir(path)
-  for _,c:=range clients{dir:=filepath.Join(path,c.Name());if markerRE.MatchString(c.Name())&&realDirectory(dir){if p.Total>=1000{return p};inspectPanel(dir,&p)}}
+  for _,c:=range clients{dir:=filepath.Join(path,c.Name());if markerRE.MatchString(c.Name())&&realDirectory(dir){if p.Total>=1000{return p};inspectPanel(dir,&p,panelProfileStatus{Marker:m.Name(),ClientID:c.Name()})}}
  }
  return p
 }

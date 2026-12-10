@@ -404,3 +404,5 @@ body:not(.panel) .customer-page-scroll .document-status-row{scroll-margin-top:va
 body:not(.panel) header>nav{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap}
 
 .update-status-lines{display:flex;flex-direction:column;gap:8px}.update-state{font-size:.9rem;font-weight:600}.update-current{color:#22a06b}.update-available{color:#d97706}.update-error{color:#ef4444;overflow-wrap:anywhere}
+
+.update-profile-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:8px 0;min-width:0}.update-profile-row>.update-status-lines{flex:1;min-width:0;overflow-wrap:anywhere}.update-profile-row>button{flex:none}

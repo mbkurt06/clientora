@@ -17,13 +17,15 @@
     ]
   },
   "action": {
-    "default_title": "Clientora",
-    "default_area": "navbar"
+    "default_title": "Clientora Panel",
+    "default_area": "navbar",
+    "default_icon": "icon.png"
   },
   "sidebar_action": {
     "default_title": "Clientora",
     "default_panel": "panel.html",
-    "open_at_install": false
+    "open_at_install": false,
+    "default_icon": "icon.png"
   },
   "browser_specific_settings": {
     "gecko": {
@@ -44,5 +46,8 @@
       "update_url": "https://raw.githubusercontent.com/mbkurt06/clientora/profiles-updates/panel.json"
     }
   },
-  "incognito": "not_allowed"
+  "incognito": "not_allowed",
+  "icons": {
+    "128": "icon.png"
+  }
 }

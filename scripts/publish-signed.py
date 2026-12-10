@@ -86,9 +86,8 @@ def verify_xpi(path, source, guid, version, component):
 
 def run(*args, **kw):
     return subprocess.run(args, check=True, **kw)
-def policy_files(target):
-    url=FEED+"/panel.xpi"
-    settings={"ExtensionSettings":{COMPONENTS["panel"][1]:{"installation_mode":"normal_installed","install_url":url}}}
+def policy_files(target, url):
+    settings={"ExtensionSettings":{COMPONENTS["panel"][1]:{"installation_mode":"normal_installed","install_url":url,"updates_disabled":False}}}
     # Explicitly installed by the user; does not modify Firefox.app.
     profile={"PayloadType":"Configuration","PayloadVersion":1,"PayloadIdentifier":"com.clientora.profiles.panel-policy",
              "PayloadUUID":"1EB9009B-8CB2-44C7-B56B-E9C780515637","PayloadDisplayName":"Clientora – Firefox Kundenpanel",
@@ -155,7 +154,7 @@ def publish_component(target,tmp,component,v,guid,prepared):
     feed_path.write_text(json.dumps({"addons":{guid:{"updates":[entry]}}},indent=2)+"\n")
     if component=="panel":
         shutil.copyfile(xpi,target/"panel.xpi")
-        policy_files(target)
+        policy_files(target,link)
     run("git","-C",str(target),"add",".")
     run("git","-C",str(target),"commit","-m","Publish signed "+component+" "+v)
     # Checkout credentials live in the original repository, not the disposable clone.
