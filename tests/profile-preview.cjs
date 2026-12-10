@@ -42,6 +42,25 @@ Object.assign(ctx,{clean:v=>v.replace(/ /g,'_'),chooseClientColor:()=>'blue',CLI
  const wrong=await webcrypto.subtle.importKey('raw',Buffer.from(tokenB,'hex'),{name:'AES-GCM'},false,['decrypt']);
  await assert.rejects(()=>Vault.decryptWith(wrong,snap.registration,'clientora-profile-registration-v1:a'));
  await assert.rejects(()=>Vault.decryptWith(transport,snap.registration,'clientora-profile-registration-v1:b'));
+ // Sync-specific batch: all-or-nothing, no shared library publication,
+ // no accidental changes to credentials or another customer.
+ a.sites=[];s.trash=[];const otherBefore=JSON.stringify(b);
+ const sync=ops=>ctx.applyCollection(s,a,{kind:'sites',operation:'add',base:null,patch:{bookmarkSyncBatch:ops}});
+ assert.equal(sync([{op:'add',title:'Example',url:'https://example.com/'}]),'saved');
+ assert.equal(a.sites.length,1);assert.equal(a.sites[0].openOnStartup,false);
+ assert.equal(sync([{op:'add',title:'Duplicate',url:'https://example.com/'}]),'saved');assert.equal(a.sites.length,1);
+ const first=ctx.item('sites',a.sites[0]),beforeSites=JSON.stringify(a.sites);
+ assert.equal(sync([{op:'update',base:first,title:'Changed',url:'https://example.org/'},{op:'add',title:'Bad',url:'https://example.net/?secret=1'}]),'rejected');
+ assert.equal(JSON.stringify(a.sites),beforeSites);
+ assert.equal(sync([{op:'update',base:first,title:'Changed',url:'https://example.org/'}]),'saved');
+ assert.equal(sync([{op:'remove',base:first}]),'conflict');
+ const next=ctx.item('sites',a.sites[0]);assert.equal(sync([{op:'remove',base:next}]),'saved');
+ assert.equal(a.sites.length,0);assert.equal(s.trash.length,1);assert.equal(JSON.stringify(b),otherBefore);
+ a.sites=[{id:'unsafe',title:'Private',url:'https://example.org/?token=fake'}];
+ const projection=ctx.projection(s,'a');assert(projection.bookmarkComplete);assert(projection.bookmarkExcluded.includes('unsafe'));
+ assert.equal(sync([{op:'remove',base:ctx.item('sites',a.sites[0])}]),'conflict');
+ a.sites=Array.from({length:121},(_,i)=>({id:String(i),title:'Site',url:'https://example.com/'+i}));
+ assert.equal(ctx.projection(s,'a').bookmarkComplete,false);a.sites=[];
  const task={id:'11111111-1111-1111-1111-111111111111',title:'Test',description:'',status:'todo',due:null,priority:'normal',completed:null};a.tasks=[task];s.trash=[];
  assert.equal(ctx.applyCollection(s,a,{kind:'tasks',operation:'update',itemId:task.id,base:ctx.item('tasks',task),patch:{status:'done'}}),'saved');assert.equal(a.tasks[0].status,'done');
  assert.equal(ctx.applyCollection(s,a,{kind:'tasks',operation:'update',itemId:task.id,base:ctx.item('tasks',task),patch:{status:'todo'}}),'conflict');

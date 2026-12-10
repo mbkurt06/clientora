@@ -40,8 +40,9 @@ async function bookmarkRead(){return (await browser.storage.local.get(bookmarkSt
 async function bookmarkWrite(st){await browser.storage.local.set({[bookmarkStore]:st});return st}
 function bookmarkMatches(st,b){return st?.cid===b.cid&&st.scope===b.scope}
 async function bookmarkStill(b,st){
- const fresh=await bookmarkBinding(),current=await bookmarkRead();
+ const {b:fresh,s}=await bookmarkContext(),current=await bookmarkRead();
  if(fresh.scope!==b.scope||fresh.cid!==b.cid||!bookmarkMatches(current,b)||current.folderId!==st.folderId||!current.enabled||!await browser.permissions.contains(bookmarkPermission))throw Error('Lesezeichen-Synchronisierung nicht aktiv');
+ return s;
 }
 async function bookmarkFolder(st){
  let f;
@@ -107,7 +108,9 @@ async function bookmarkSetHealthy(st){
  const now=Date.now();if(st.error||!st.lastSync||now-st.lastSync>60000){st.error='';st.lastSync=now;await bookmarkWrite(st)}
 }
 async function bookmarkUpdateLocal(b,st,x){
- await bookmarkStill(b,st);await bookmarkFolder(st);
+ const fresh=await bookmarkStill(b,st);await bookmarkFolder(st);
+ const site=bookmarkSource(fresh).find(y=>y.id===x.sid);
+ if(x.op==='remove'?(fresh.sites?.some(y=>y.id===x.sid)||(fresh.bookmarkExcluded||[]).includes(x.sid)):!bookmarkSame(bookmarkValue(site),x.value))throw Error('Webseiten wurden geändert. Erneut abgleichen.');
  if(x.op==='add'){
   const children=await bookmarkChildren(st);
   const old=children.find(y=>bookmarkValue(y)?.url===x.value.url);
@@ -221,7 +224,7 @@ async function bookmarkReset(){
 function bookmarkImportRows(tree,st){
  const out=[],seen=new Set();
  function visit(x){
-  if(x.id===st.folderId)return;
+  if(x.id===st.folderId||!x.url&&x.title===bookmarkFolderTitle)return;
   const v=bookmarkValue(x);
   if(v&&!seen.has(v.url)){seen.add(v.url);out.push({id:x.id,...v})}
   for(const child of x.children||[])visit(child);

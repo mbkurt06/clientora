@@ -45,7 +45,7 @@ jobs:
         run: |
           node scripts/build-firefox.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($test in @('smoke','notifications','datetime','clock','client-colors','document-dashboard','activities','profile-preview','helper-connect','panel-focus')) {
+          foreach ($test in @('smoke','notifications','datetime','clock','client-colors','document-dashboard','activities','profile-preview','helper-connect','panel-focus','bookmark-sync')) {
             node "tests/$test.cjs"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -97,7 +97,7 @@ jobs:
           CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-X main.helperUpdatePublicKey=$HELPER_UPDATE_PUBLIC_KEY" -o ../dist/Clientora-Profiles-Setup-macOS-amd64 .
           cd ..
           node scripts/build-firefox.cjs
-          for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect panel-focus; do node "tests/$test.cjs"; done
+          for test in smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect panel-focus bookmark-sync; do node "tests/$test.cjs"; done
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
           npx --yes web-ext@10.6.0 build --source-dir Firefox-Erweiterung --artifacts-dir dist
