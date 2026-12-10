@@ -1,6 +1,6 @@
 {
-  "manager": "0.2.10",
-  "panel": "0.2.7",
-  "helper": "0.2.10",
-  "release": "local-panel-inventory-refresh-and-installed-package-reconciliation"
+  "manager": "0.2.11",
+  "panel": "0.2.8",
+  "helper": "0.2.11",
+  "release": "direct-toolbar-bookmarks-compact-panel-document-uploads-scroll-fix-fast-edits-startup-preferences"
 }
