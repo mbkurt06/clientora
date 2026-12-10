@@ -1,10 +1,11 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const calls=[];let windows=[];
 const event={addListener(){}};
-const browser={windows:{getAll:async()=>windows,create:async x=>calls.push(['create',x]),update:async(id,x)=>calls.push(['update',id,x])},tabs:{query:async()=>[],create:async x=>calls.push(['tab',x])},storage:{local:{get:async()=>({})},onChanged:event},permissions:{contains:async()=>false},action:{onClicked:event},runtime:{onMessage:event},alarms:{create(){},onAlarm:event}};
-const context=vm.createContext({browser,URL,console});vm.runInContext(fs.readFileSync('profile-panel/background.js','utf8')+'\nthis.focusTest=focus;',context);
+const browser={windows:{getAll:async()=>windows,create:async x=>calls.push(['create',x]),update:async(id,x)=>calls.push(['update',id,x])},tabs:{query:async()=>[],create:async x=>calls.push(['tab',x])},storage:{local:{get:async()=>({})},onChanged:event},permissions:{contains:async()=>false},action:{onClicked:event},runtime:{onMessage:event,sendNativeMessage:async(h,m)=>{calls.push(['ack',m]);return {ok:true}}},alarms:{create(){},onAlarm:event}};
+const context=vm.createContext({browser,URL,console});vm.runInContext(fs.readFileSync('profile-panel/background.js','utf8')+'\nthis.focusTest=focus;this.handleFocusTest=handleFocus;',context);
 (async()=>{await context.focusTest({focus:[]});assert.equal(calls[0][0],'create');assert.equal(calls[0][1].url,'about:newtab');assert.equal(calls[0][1].focused,true);
  calls.length=0;await context.focusTest({focus:['https://example.org/','file:///tmp/x'],openSite:true});assert.equal(calls[0][1].url.length,1);assert.equal(calls[0][1].url[0],'https://example.org/');
  calls.length=0;windows=[{id:7,state:'minimized'}];await context.focusTest({focus:[]});assert.equal(calls[0][0],'update');assert.equal(calls[0][1],7);assert.equal(calls[0][2].state,'normal');
+ calls.length=0;windows=[];await context.handleFocusTest({focusId:'request',focusAck:true,focus:[]},'token');assert.equal(calls[0][0],'create');assert.equal(calls[1][0],'ack');assert.equal(calls[1][1].focusId,'request');assert.equal(calls[1][1].token,'token');
  console.log('PASS: no-window recovery, scoped URL, minimized restore');
 })().catch(e=>{console.error(e);process.exitCode=1});

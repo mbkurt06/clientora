@@ -1,5 +1,5 @@
 'use strict';
-const host='com.clientora.profileviewer';let port=null,connecting=false;
+const host='com.clientora.profileviewer';let port=null,connecting=false,reconnectTimer=null;
 function validURL(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password}catch{return false}}
 async function focus(m){
  const urls=(m.focus||[]).filter(validURL);
@@ -17,10 +17,21 @@ async function connect(){
   const {binding}=await browser.storage.local.get('binding');
   if(!binding?.token||!await browser.permissions.contains({permissions:['nativeMessaging']}))return;
   const p=browser.runtime.connectNative(host);port=p;
-  p.onDisconnect.addListener(()=>{if(port===p)port=null;void browser.runtime.lastError});
-  p.onMessage.addListener(m=>{if(!m.ok){p.disconnect();return}if(m.focusId)focus(m).catch(console.warn)});
+  p.onDisconnect.addListener(()=>{if(port===p){port=null;scheduleReconnect()}void browser.runtime.lastError});
+  p.onMessage.addListener(m=>{if(!m.ok){p.disconnect();return}if(m.focusId)handleFocus(m,binding.token).catch(console.warn)});
   p.postMessage({action:'hubWatch',token:binding.token});
  }finally{connecting=false}
+}
+async function handleFocus(m,token){
+ await focus(m);
+ if(m.focusAck){
+  const r=await browser.runtime.sendNativeMessage(host,{action:'focusAck',token,focusId:m.focusId});
+  if(!r?.ok)throw Error(r?.error||'Fensterbestätigung fehlgeschlagen');
+ }
+}
+function scheduleReconnect(){
+ if(reconnectTimer!==null)return;
+ reconnectTimer=setTimeout(()=>{reconnectTimer=null;connect().catch(console.warn)},1000);
 }
 browser.action.onClicked.addListener(()=>browser.sidebarAction.open());
 async function autoPair(){
@@ -32,6 +43,7 @@ async function autoPair(){
  return true;
 }
 browser.runtime.onMessage.addListener(m=>{if(m?.action==='autoPair')return autoPair()});
+browser.windows.onCreated?.addListener(()=>connect().catch(console.warn));
 browser.storage.onChanged.addListener((c,area)=>{if(area==='local'&&c.binding){if(port)port.disconnect();port=null;connect().catch(console.warn)}});
 browser.alarms.create('connect',{periodInMinutes:1});
 browser.alarms.onAlarm.addListener(a=>{if(a.name==='connect')connect().catch(console.warn)});
