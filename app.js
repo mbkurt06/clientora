@@ -371,6 +371,10 @@ function displayPanelScan(){
  if(node)node.textContent=panelScanText();
 }
 function panelScanText(){return panelLocal.checkedAt?t('updatesInventoryChecked')+': '+fmt(panelLocal.checkedAt):t('updatesInventoryWaiting')}
+function clearPreparedPanelNotice(inventory){
+ const v=updateCenter.panelPrepared?.version;
+ if(v&&inventory?.profiles?.length&&inventory.profiles.every(p=>p.status==='active'&&[0,1].includes(compareUpdateVersions(p.version,v))))updateCenter={...updateCenter,panelPrepared:null};
+}
 async function refreshLocalPanelInventory(force=false){
  if(!updatesVisible()||panelInventoryBusy||updateCenter.busy||dialog.open||panelLocal.unsupported&&!force)return;
  panelInventoryBusy=true;const epoch=++panelInventoryEpoch;
@@ -389,6 +393,7 @@ async function refreshLocalPanelInventory(force=false){
   const changed=JSON.stringify(panelLocal.inventory)!==JSON.stringify(r.file)||!!panelLocal.error||panelLocal.unsupported;
   panelLocal={inventory:r.file,checkedAt:Date.now(),error:'',unsupported:false};
   if(updateCenter.result)updateCenter.result={...updateCenter.result,panels:r.file,installedHelper:r.version||updateCenter.result.installedHelper};
+  clearPreparedPanelNotice(r.file);
   // Keep the user's focus and scroll position when only the scan time changes.
   if(updatesVisible()&&!dialog.open){if(changed)render();else displayPanelScan()}
  }catch(e){
@@ -412,8 +417,9 @@ async function checkClientoraUpdates(){
   if(compareUpdateVersions(ping.version,'0.2.3')===-1)throw Error(t('updatesHelperRequired'));
   const r=await browser.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'updateStatus'});
   if(!r?.ok||!r.file)throw Error(localError(r?.error||t('helperConnection')));
-  panelLocal={inventory:r.file.panels,checkedAt:Date.now(),error:'',unsupported:compareUpdateVersions(ping.version,'0.2.10')===-1};
+  panelLocal={inventory:r.file.panels,checkedAt:Date.now(),error:'',unsupported:!r.file.localPanelInventory};
   updateCenter={...updateCenter,busy:false,result:r.file,error:'',checkedAt:Date.now()};
+  clearPreparedPanelNotice(r.file.panels);
  }catch(e){updateCenter={...updateCenter,busy:false,error:e.message}}
  if(page==='updates'&&!cid)render();
 }

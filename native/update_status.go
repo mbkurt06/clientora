@@ -22,7 +22,7 @@ var updateVersionRE=regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
 type updateItem struct {Hash string `json:"hash,omitempty"`; Version string `json:"version,omitempty"`; URL string `json:"url,omitempty"`; Error string `json:"error,omitempty"`}
 type panelProfileStatus struct {ClientID string `json:"clientId,omitempty"`; Marker string `json:"marker,omitempty"`; Main bool `json:"main,omitempty"`; Version string `json:"version,omitempty"`; RecordedVersion string `json:"recordedVersion,omitempty"`; PackageVersion string `json:"packageVersion,omitempty"`; Status string `json:"status"`; BackgroundUpdates *int `json:"backgroundUpdates,omitempty"`}
 type panelInventory struct {Profiles []panelProfileStatus `json:"profiles"`; Versions map[string]int `json:"versions"`; Missing int `json:"missing"`; Unknown int `json:"unknown"`; Total int `json:"total"`}
-type updateInfo struct {Manager updateItem `json:"manager"`; Panel updateItem `json:"panel"`; Helper updateItem `json:"helper"`; InstalledHelper string `json:"installedHelper"`; CanSelfUpdate bool `json:"canSelfUpdate"`; Panels panelInventory `json:"panels"`}
+type updateInfo struct {Manager updateItem `json:"manager"`; Panel updateItem `json:"panel"`; Helper updateItem `json:"helper"`; InstalledHelper string `json:"installedHelper"`; CanSelfUpdate bool `json:"canSelfUpdate"`; Panels panelInventory `json:"panels"`; LocalPanelInventory bool `json:"localPanelInventory"`}
 func newerUpdate(a,b string)bool{
  if !updateVersionRE.MatchString(a){return false};if !updateVersionRE.MatchString(b){return true}
  x,y:=strings.Split(a,"."),strings.Split(b,".")
@@ -79,6 +79,7 @@ func inspectPanel(dir string,p *panelInventory,detail panelProfileStatus){
  detail.Status="unknown"
  detail.PackageVersion=installedPanelPackage(dir)
  detail.Version=detail.PackageVersion
+ if detail.PackageVersion!=""{detail.Status="pending"}
  // Summaries use the installed package version if available, but a mismatch
  // never claims that Firefox has activated that version.
  defer func(){
@@ -110,6 +111,7 @@ func installedPanels(base string)panelInventory{
  p:=panelInventory{Versions:map[string]int{},Profiles:[]panelProfileStatus{}}
  // Only Clientora-owned directory tree; never enumerate personal Firefox profiles.
  if !realDirectory(base){return p}
+ canonical,e:=filepath.EvalSymlinks(base);if e!=nil{return p};base=canonical
  main:=filepath.Join(base,"MainProfile");if realDirectory(main){inspectPanel(main,&p,panelProfileStatus{Main:true})}
  root:=filepath.Join(base,"BrowserProfiles");if !realDirectory(root){return p}
  markers,_:=os.ReadDir(root)
@@ -120,7 +122,7 @@ func installedPanels(base string)panelInventory{
  return p
 }
 func updateStatus()(json.RawMessage,error){
- out:=updateInfo{InstalledHelper:helperVersion,CanSelfUpdate:helperUpdateEnabled(),Panels:installedPanels(filepath.Dir(appDir()))}
+ out:=updateInfo{InstalledHelper:helperVersion,CanSelfUpdate:helperUpdateEnabled(),Panels:installedPanels(filepath.Dir(appDir())),LocalPanelInventory:true}
  var wg sync.WaitGroup;wg.Add(3)
  go func(){defer wg.Done();out.Manager=addonUpdate("manager",firefoxID)}()
  go func(){defer wg.Done();out.Panel=addonUpdate("panel",viewerID)}()
