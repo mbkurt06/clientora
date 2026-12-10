@@ -35,6 +35,7 @@ func setupFirefox()error{
  if old.Origin==firefoxID&&existsDir(old.Root){
   if !confirmStep("Clientora – Helper Update",fmt.Sprintf("Helper auf %s aktualisieren? Datenordner, Firefox-Profile und bestehende Installationsrichtlinie bleiben erhalten. Bitte Firefox vorher vollständig schließen.",helperVersion)){return errCancel}
   if e:=installHelper(old);e!=nil{return e}
+  if e:=offerManagerLauncher();e!=nil{alert("Clientora Manager",e.Error())}
   alert("Clientora – Firefox","Helper "+helperVersion+" aktualisiert. Firefox wieder öffnen.")
   return nil
  }
@@ -48,7 +49,7 @@ func setupFirefox()error{
  for _,n:=range []string{"Kunden","Sicherungen"}{if e=os.MkdirAll(filepath.Join(root,n),0700);e!=nil{return e}}
  if e=installHelper(config{Root:root,Origin:firefoxID});e!=nil{return e}
  if confirmStep("Clientora Main","Clientora-Main-Profil erstellen? Firefox muss dafür vollständig geschlossen sein. Bestehende Profile werden nicht geändert.") {
-  if e=setupMainProfile();e!=nil{alert("Clientora Main",e.Error())}
+  if e=setupMainProfile();e!=nil{alert("Clientora Main",e.Error())}else if e=offerManagerLauncher();e!=nil{alert("Clientora Manager",e.Error())}
  }
  if confirmStep("Clientora Kundenpanel","Das signierte Kundenpanel automatisch in ALLEN Firefox-Profilen dieses Kontos installieren (auch vorhandene)? Die Erweiterung kann deaktiviert werden. Kundenverbindung nur mit gültigem Verbindungscode. Auf macOS muss das Konfigurationsprofil bestätigt werden.") {
   if e=setupViewerPolicy();e!=nil{alert("Clientora Kundenpanel",e.Error())}

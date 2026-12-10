@@ -80,3 +80,37 @@ func setupViewerPolicy()error{
  alert("Clientora Kundenpanel","In Systemeinstellungen das heruntergeladene Profil prüfen und installieren. Es gilt für alle Firefox-Profile dieses macOS-Benutzers. Firefox danach vollständig neu starten und about:policies prüfen. Kundenkopplung bleibt separat.")
  return nil
 }
+
+// Separate local launcher: the ordinary Firefox icon can activate the most
+// recently used instance on macOS, regardless of the install-default profile.
+// Never rewrite profiles.ini/installs.ini or replace Firefox.app.
+func managerLauncherPath()(string,error){
+ home,e:=os.UserHomeDir();if e!=nil{return "",e}
+ return filepath.Join(home,"Applications","Clientora Manager.app"),nil
+}
+func registeredManagerDir()(string,error){
+ dir,e:=mainProfileDirectory();if e!=nil{return "",e}
+ home,e:=os.UserHomeDir();if e!=nil{return "",e}
+ raw,e:=os.ReadFile(filepath.Join(home,"Library","Application Support","Firefox","profiles.ini"));if e!=nil{return "",e}
+ found,e:=registeredMainProfile(raw,dir);if e!=nil{return "",e};if !found{return "",errors.New("Clientora-Main wurde noch nicht registriert")}
+ return dir,nil
+}
+func appleScriptLiteral(s string)string{return "\""+strings.NewReplacer("\\","\\\\","\"","\\\"","\r","\\r","\n","\\n").Replace(s)+"\""}
+func managerLauncherScript(exe,dir string)string{
+ return "do shell script (quoted form of "+appleScriptLiteral(exe)+ " & \" -profile \" & quoted form of "+appleScriptLiteral(dir)+" & \" -new-window about:newtab >/dev/null 2>&1 &\")"
+}
+func offerManagerLauncher()error{
+ path,e:=managerLauncherPath();if e!=nil{return e}
+ if _,e=os.Lstat(path);e==nil{return nil}else if !os.IsNotExist(e){return e}
+ dir,e:=registeredManagerDir();if e!=nil{return e}
+ exe,e:=firefoxExecutable();if e!=nil{return e}
+ if !confirmStep("Clientora Manager","Ein eigenes Startsymbol für Clientora-Main in Ihrem Programme-Ordner erstellen? Firefox und Ihre anderen Profile bleiben unverändert."){return nil}
+ parent:=filepath.Dir(path);if e=os.MkdirAll(parent,0700);e!=nil{return e}
+ tmp,e:=os.MkdirTemp(parent,".clientora-launcher-");if e!=nil{return e};defer os.RemoveAll(tmp)
+ staged:=filepath.Join(tmp,"Clientora Manager.app")
+ if out,e:=exec.Command("/usr/bin/osacompile","-o",staged,"-e",managerLauncherScript(exe,dir)).CombinedOutput();e!=nil{return fmt.Errorf("Startsymbol konnte nicht erstellt werden: %s",out)}
+ if _,e=os.Lstat(path);!os.IsNotExist(e){return errors.New("Startsymbol existiert bereits; keine App überschrieben")}
+ if e=os.Rename(staged,path);e!=nil{return e}
+ alert("Clientora Manager","Startsymbol erstellt: "+path+"\nSie können es ins Dock ziehen. Es öffnet immer das registrierte Hauptprofil.")
+ return nil
+}

@@ -33,20 +33,32 @@ function scheduleReconnect(){
  if(reconnectTimer!==null)return;
  reconnectTimer=setTimeout(()=>{reconnectTimer=null;connect().catch(console.warn)},1000);
 }
-browser.action.onClicked.addListener(()=>browser.sidebarAction.open());
-async function autoPair(){
+// Both calls must originate in the user's toolbar click, not a delayed callback.
+browser.action.onClicked.addListener(()=>{
+ const permission=browser.permissions.request({permissions:['nativeMessaging']});
+ browser.sidebarAction.open().catch(console.warn);
+ permission.then(granted=>granted&&autoPair()).then(()=>connect()).catch(console.warn);
+});
+let pairInFlight=null;
+function autoPair(){
+ if(pairInFlight)return pairInFlight;
+ pairInFlight=performAutoPair().finally(()=>{pairInFlight=null});return pairInFlight;
+}
+async function performAutoPair(){
  const {binding}=await browser.storage.local.get('binding');
- if(binding?.token||!await browser.permissions.contains({permissions:['nativeMessaging']}))return false;
+ if(binding?.token)return true;
+ if(!await browser.permissions.contains({permissions:['nativeMessaging']}))return false;
  const r=await browser.runtime.sendNativeMessage(host,{action:'hubAutoPair'});
  if(!r?.ok||!r.token||!r.snapshot?.cid||r.snapshot.archived||r.snapshot.expiresAt<=Date.now())return false;
  await browser.storage.local.set({binding:{token:r.token,cid:r.snapshot.cid}});
  return true;
 }
 browser.runtime.onMessage.addListener(m=>{if(m?.action==='autoPair')return autoPair()});
-browser.windows.onCreated?.addListener(()=>connect().catch(console.warn));
+browser.permissions.onAdded?.addListener(p=>{if(p.permissions?.includes('nativeMessaging'))autoPair().then(()=>connect()).catch(console.warn)});
+browser.windows.onCreated?.addListener(()=>autoPair().then(()=>connect()).catch(console.warn));
 browser.storage.onChanged.addListener((c,area)=>{if(area==='local'&&c.binding){if(port)port.disconnect();port=null;connect().catch(console.warn)}});
 browser.alarms.create('connect',{periodInMinutes:1});
-browser.alarms.onAlarm.addListener(a=>{if(a.name==='connect')connect().catch(console.warn)});
+browser.alarms.onAlarm.addListener(a=>{if(a.name==='connect')autoPair().then(()=>connect()).catch(console.warn)});
 connect().catch(console.warn);
 
 autoPair().then(()=>connect()).catch(()=>{});

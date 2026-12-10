@@ -78,3 +78,6 @@ func setupViewerPolicy()error{
  alert("Clientora Kundenpanel","Installationsrichtlinie gesetzt. Firefox neu starten und about:policies prüfen. Das signierte Kundenpanel wird in allen Profilen dieses Windows-Kontos installiert; nur gekoppelte Profile erhalten Kundendaten.")
  return nil
 }
+
+// Windows setup already creates the exact-profile Clientora Main shortcut.
+func offerManagerLauncher()error{return nil}
