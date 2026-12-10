@@ -2,6 +2,8 @@ package main
 
 import (
  "errors"
+ "fmt"
+ "time"
  "net/url"
  "os"
  "os/exec"
@@ -52,10 +54,13 @@ func firefoxExecutable()(string,error){
  for _,key:=range []string{"ProgramFiles","ProgramFiles(x86)","LOCALAPPDATA"}{if base:=os.Getenv(key);base!=""{for _,p:=range []string{filepath.Join(base,"Mozilla Firefox","firefox.exe"),filepath.Join(base,"Programs","Mozilla Firefox","firefox.exe")}{if st,e:=os.Stat(p);e==nil&&st.Mode().IsRegular(){return p,nil}}}}
  return "",errors.New("Mozilla Firefox wurde nicht gefunden")
 }
-func firefoxProfileArgs(dir string,urls []string)([]string,error){
+func firefoxProfileArgs(dir string,urls []string)([]string,error){return firefoxWindowArgs(dir,urls,true)}
+// Firefox remote dispatch is local IPC, keyed by the exact canonical profile
+// directory. Never use an unqualified -new-window, which can target another customer.
+func firefoxWindowArgs(dir string,urls []string,newInstance bool)([]string,error){
  if !filepath.IsAbs(dir){return nil,errors.New("Profilpfad muss absolut sein")}
  safe,e:=profileURLs(urls);if e!=nil{return nil,e}
- args:=[]string{"-new-instance","-profile",dir}
+ args:=[]string{"-profile",dir};if newInstance{args=append([]string{"-new-instance"},args...)}
  if len(safe)==0{return append(args,"-new-window","about:newtab"),nil}
  args=append(args,"-new-window",safe[0]);for _,u:=range safe[1:]{args=append(args,"-new-tab",u)}
  return args,nil
@@ -65,21 +70,23 @@ func openProfile(c config,q request)error{
  check:=q;check.Action="openFolder";if _,e:=resolve(c,check);e!=nil{return e}
  exe,e:=firefoxExecutable();if e!=nil{return e}
  dir,e:=profileDir(filepath.Dir(appDir()),q.Marker,q.ClientID);if e!=nil{return e}
- if profileLockActive(dir){return errors.New("Firefox-Profil bereits geöffnet. Kundenpanel verbinden oder vorhandenes Fenster verwenden.")}
- args,e:=firefoxProfileArgs(dir,q.URLs);if e!=nil{return e}
- if e=initializeCustomerToolbar(dir);e!=nil{return e}
+ locked:=profileLockActive(dir)
+ if locked&&runtime.GOOS!="darwin"{return errors.New("Firefox-Profil bereits geöffnet. Kundenpanel verbinden oder vorhandenes Fenster verwenden.")}
+ args,e:=firefoxWindowArgs(dir,q.URLs,runtime.GOOS!="darwin");if e!=nil{return e}
+ if !locked{if e=initializeCustomerToolbar(dir);e!=nil{return e}}
  // Firefox owns the profile lock. Never delete or bypass it.
  // A fresh process must not inherit Firefox restart/profile or another
  // customer's launch ticket from its parent.
  cmd:=exec.Command(exe,args...);cmd.Stdin=nil;cmd.Stdout=nil;cmd.Stderr=nil
- ticket,err:=prepareLaunchTicket(c,q);if err!=nil{return err}
+ var ticket launchTicket
+ if !locked{var err error;ticket,err=prepareLaunchTicket(c,q);if err!=nil{return err}}
  cmd.Env=profileLaunchEnv(os.Environ(),ticket.Nonce)
  // Refuse deletion while a new Firefox process is still acquiring its lock.
  h,e:=checkedHub(c,q);if e!=nil{return e}
  if e=privateWrite(filepath.Join(h,"launch-started"),[]byte("starting"));e!=nil{return e}
  if e=cmd.Start();e!=nil{_ = os.Remove(filepath.Join(h,"launch-started"));return e}
  if ticket.Nonce!=""{ticket.PID=cmd.Process.Pid;_ = saveLaunchTicket(ticket)}
- return cmd.Process.Release()
+ // Observe early failures instead of silently reporting a successful Start().\n done:=make(chan error,1);go func(){done<-cmd.Wait()}()\n select{case e:=<-done:if e!=nil{return fmt.Errorf("Firefox konnte das Kundenfenster nicht öffnen: %w",e)};return nil\n case <-time.After(1500*time.Millisecond):return nil}
 }
 
 func profileLaunchEnv(env []string,nonce string)[]string{

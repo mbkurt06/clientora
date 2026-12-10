@@ -9,6 +9,7 @@ import(
  "os"
  "path/filepath"
  "strings"
+ "runtime"
  "time"
 )
 type hubBinding struct {Marker string `json:"marker"`; ClientID string `json:"clientId"`; Parts []string `json:"parts"`}
@@ -95,7 +96,7 @@ func focusOrOpen(c config,q request)(bool,error){
  d,e:=checkedHub(c,q);if e!=nil{return false,e}
  urls,e:=profileURLs(q.URLs);if e!=nil{return false,e}
  dir,e:=profileDir(filepath.Dir(appDir()),q.Marker,q.ClientID);if e!=nil{return false,e}
- if !profileLockActive(dir){return false,openProfile(c,q)}
+ // macOS closes windows without quitting Firefox. Use its own profile-scoped\n // command-line dispatch even if no Panel is paired or awake. The explicit\n // profile path prevents default-profile routing. Never bypass its lock.\n if runtime.GOOS=="darwin"{return false,openProfile(c,q)}\n if !profileLockActive(dir){return false,openProfile(c,q)}
  // Send even if the viewer is reconnecting. It can pick up the pending
  // request after connection; an old heartbeat is not proof of success.
  id:=""

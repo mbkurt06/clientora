@@ -13,3 +13,14 @@ func TestLaunchTicketIdentity(t *testing.T){
  ticket:=launchTicket{Nonce:"nonce",PID:123,Marker:"12345678-1234-1234-1234-123456789abc",ClientID:"11111111-1111-1111-1111-111111111111",Expires:200}
  if !validLaunchTicket(ticket,"nonce",123,100)||validLaunchTicket(ticket,"nonce",124,100)||validLaunchTicket(ticket,"wrong",123,100)||validLaunchTicket(ticket,"nonce",123,200){t.Fatal("launch ticket identity/expiry validation")}
 }
+
+func TestMacProfileWindowCommand(t *testing.T){
+ dir:=filepath.Join(t.TempDir(),"customer")
+ got,e:=firefoxWindowArgs(dir,nil,false)
+ want:=[]string{"-profile",dir,"-new-window","about:newtab"}
+ if e!=nil||!reflect.DeepEqual(got,want){t.Fatal(got,e)}
+ got,e=firefoxWindowArgs(dir,[]string{"https://example.org/"},false)
+ want=[]string{"-profile",dir,"-new-window","https://example.org/"}
+ if e!=nil||!reflect.DeepEqual(got,want){t.Fatal(got,e)}
+ if _,e=firefoxWindowArgs(dir,[]string{"-profile"},false);e==nil{t.Fatal("unsafe command")}
+}
