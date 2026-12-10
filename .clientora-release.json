@@ -1,6 +1,6 @@
 {
-  "manager": "0.2.6",
-  "panel": "0.2.5",
-  "helper": "0.2.6",
-  "release": "customer-window-reopen-hotfix"
+  "manager": "0.2.7",
+  "panel": "0.2.6",
+  "helper": "0.2.8",
+  "release": "container-panel-design-scoped-editing-and-profile-inventory"
 }

@@ -36,10 +36,11 @@ class Tests(unittest.TestCase):
         self.assertRaises(ValueError,results["manager"].result)
     def test_policy(self):
         with tempfile.TemporaryDirectory() as t:
-            path=pathlib.Path(t);p.policy_files(path)
+            path=pathlib.Path(t);url="https://github.com/"+p.REPO+"/releases/download/profiles-panel-v0.2.6/Clientora-panel-0.2.6.xpi";p.policy_files(path,url)
             s=json.loads((path/"panel-policy.json").read_text())["policies"]["ExtensionSettings"]
             self.assertEqual(list(s),[p.COMPONENTS["panel"][1]])
-            self.assertEqual(s[p.COMPONENTS["panel"][1]]["install_url"],p.FEED+"/panel.xpi")
+            self.assertEqual(s[p.COMPONENTS["panel"][1]]["install_url"],url)
+            self.assertFalse(s[p.COMPONENTS["panel"][1]]["updates_disabled"])
             self.assertEqual(plistlib.loads((path/"Clientora-Panel.mobileconfig").read_bytes())["PayloadScope"],"User")
     def test_verify(self):
         with tempfile.TemporaryDirectory() as t:
