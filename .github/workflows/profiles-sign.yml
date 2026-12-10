@@ -36,8 +36,23 @@ jobs:
           python3 tests/signed-updates.py
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
+  native-verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Validate native Helper and scoped document operations
+        working-directory: native
+        run: go test ./...
   sign:
-    needs: verify
+    needs: [verify, native-verify]
     if: github.ref == 'refs/heads/firefox-profile' && ((github.event_name == 'workflow_dispatch' && inputs.publish == true) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release Clientora Profiles:')))
     runs-on: ubuntu-latest
     timeout-minutes: 45
