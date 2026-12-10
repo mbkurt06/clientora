@@ -55,11 +55,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package native Helper for Windows
         shell: pwsh
-        run: Compress-Archive -Path dist/Clientora-Profiles-Setup-Windows-x64.exe -DestinationPath Clientora-Helper-Windows-0.2.8.zip
+        run: Compress-Archive -Path dist/Clientora-Profiles-Setup-Windows-x64.exe -DestinationPath Clientora-Helper-Windows-0.2.9.zip
       - uses: actions/upload-artifact@v6
         with:
           name: helper-windows
-          path: Clientora-Helper-Windows-0.2.8.zip
+          path: Clientora-Helper-Windows-0.2.9.zip
           if-no-files-found: error
       - name: Package preview
         shell: pwsh
@@ -67,11 +67,11 @@ jobs:
           Copy-Item Firefox-Erweiterung -Destination dist/Manager -Recurse
           Copy-Item profile-panel -Destination dist/CustomerPanel -Recurse
           Copy-Item README.md dist/README.md
-          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.7-preview.zip
+          Compress-Archive -Path dist/* -DestinationPath Clientora-Profiles-0.2.8-preview.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-0.2.7-preview
-          path: Clientora-Profiles-0.2.7-preview.zip
+          name: Clientora-Profiles-0.2.8-preview
+          path: Clientora-Profiles-0.2.8-preview.zip
           if-no-files-found: error
 
   macos:
@@ -102,17 +102,17 @@ jobs:
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
           npx --yes web-ext@10.6.0 build --source-dir Firefox-Erweiterung --artifacts-dir dist
           npx --yes web-ext@10.6.0 build --source-dir profile-panel --artifacts-dir dist
-          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.7-preview.zip *)
-          (cd dist && zip -q ../Clientora-Helper-macOS-0.2.8.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
+          (cd dist && zip -q ../Clientora-Profiles-macOS-0.2.8-preview.zip *)
+          (cd dist && zip -q ../Clientora-Helper-macOS-0.2.9.zip Clientora-Profiles-Setup-macOS-arm64 Clientora-Profiles-Setup-macOS-amd64)
       - uses: actions/upload-artifact@v6
         with:
           name: helper-macos
-          path: Clientora-Helper-macOS-0.2.8.zip
+          path: Clientora-Helper-macOS-0.2.9.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
-          name: Clientora-Profiles-macOS-0.2.7-preview
-          path: Clientora-Profiles-macOS-0.2.7-preview.zip
+          name: Clientora-Profiles-macOS-0.2.8-preview
+          path: Clientora-Profiles-macOS-0.2.8-preview.zip
           if-no-files-found: error
 
   helper-release:
@@ -134,10 +134,10 @@ jobs:
           HELPER_UPDATE_SIGNING_KEY: ${{ secrets.CLIENTORA_HELPER_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          if gh release view profiles-helper-v0.2.8 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view profiles-helper-v0.2.9 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Helper version already published; no overwrite"
           else
-            python3 scripts/sign-helper-release.py packages 0.2.8
+            python3 scripts/sign-helper-release.py packages 0.2.9
             (cd packages && sha256sum *.zip helper-update.json helper-update.sig > SHA256SUMS.txt)
-            gh release create profiles-helper-v0.2.8 packages/*.zip packages/helper-update.json packages/helper-update.sig packages/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles Helper 0.2.8" --notes "Manager launch shortcut, scoped customer edits and document folders, and per-profile Panel version inventory. Pair with Clientora Manager 0.2.7 and Panel 0.2.6. Signed release manifest; native binaries are not platform code-signed. Test with fictional data."
+            gh release create profiles-helper-v0.2.9 packages/*.zip packages/helper-update.json packages/helper-update.sig packages/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Clientora Profiles Helper 0.2.9" --notes "Central signed Panel package preparation through Firefox installation policy. Pair with Clientora Manager 0.2.8 and Panel 0.2.6. macOS policy approval and Firefox restart required on first migration. Signed release manifest; native binaries are not platform code-signed. Test with fictional data."
           fi
