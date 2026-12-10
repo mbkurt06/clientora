@@ -79,3 +79,29 @@ func managerEdit(c config,q request)(json.RawMessage,error){
  var result editResult;if json.Unmarshal(q.Snapshot,&result)!=nil||result.ID!=req.ID||(result.Status!="saved"&&result.Status!="conflict"&&result.Status!="rejected"){return nil,errors.New("Ungültige Bestätigung")}
  if e=privateJSON(filepath.Join(d,"result-"+hash+".json"),result);e!=nil{return nil,e};return nil,os.Remove(pending)
 }
+
+// Manager-only lightweight discovery: return customer IDs with a pending edit.
+// Never read edit contents or enumerate other data roots. The manager still
+// authenticates the actual read through managerEdit and its registered token.
+func pendingCustomerEdits(c config)(json.RawMessage,error){
+ root,e:=filepath.EvalSymlinks(c.Root);if e!=nil{return nil,e}
+ mark:=filepath.Join(root,".clientora-filemanager-id")
+ st,e:=os.Lstat(mark);if e!=nil||!st.Mode().IsRegular()||st.Size()>128{return nil,errors.New("Ungültige Ordnerkennung")}
+ raw,e:=os.ReadFile(mark);if e!=nil{return nil,e};marker:=strings.TrimSpace(string(raw));if !markerRE.MatchString(marker){return nil,errors.New("Ungültige Ordnerkennung")}
+ hub,e:=hubRoot();if e!=nil{return nil,e}
+ dir:=filepath.Join(hub,strings.ToLower(marker));st,e=os.Lstat(dir)
+ if os.IsNotExist(e){return jsonResult([]string{})}
+ if e!=nil||!st.IsDir()||st.Mode()&os.ModeSymlink!=0{return nil,errors.New("Ungültiger Kunden-Hub")}
+ actual,e:=filepath.EvalSymlinks(dir);if e!=nil||!samePath(actual,dir){return nil,errors.New("Ungültiger Kunden-Hub")}
+ entries,e:=os.ReadDir(dir);if e!=nil{return nil,e}
+ if len(entries)>1000{return nil,errors.New("Zu viele Kunden-Hubs")}
+ out:=[]string{}
+ for _,x:=range entries{
+  if !x.IsDir()||!markerRE.MatchString(x.Name()){continue}
+  d:=filepath.Join(dir,x.Name());actual,e:=filepath.EvalSymlinks(d);if e!=nil||!samePath(actual,d){continue}
+  auth:=filepath.Join(d,"auth");st,e:=os.Lstat(auth);if e!=nil||!st.Mode().IsRegular()||st.Size()!=64{continue}
+  hash,e:=os.ReadFile(auth);if e!=nil{continue};if _,e=tokenHash(string(hash));e!=nil{continue}
+  st,e=os.Lstat(filepath.Join(d,"edit-"+string(hash)+".json"));if e==nil&&st.Mode().IsRegular()&&st.Size()>0&&st.Size()<=20000{out=append(out,x.Name())}
+ }
+ return jsonResult(out)
+}
