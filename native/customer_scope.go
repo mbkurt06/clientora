@@ -27,6 +27,8 @@ func viewerScoped(q request)(json.RawMessage,error){
  if _,e=resolve(c,request{Action:"openFolder",Marker:b.Marker,Parts:b.Parts});e!=nil{return nil,e}
  hash,_:=tokenHash(q.Token);pending:=filepath.Join(d,"edit-"+hash+".json");result:=filepath.Join(d,"result-"+hash+".json")
  switch q.Action{
+ case "customerFileCreate","customerUploadBegin","customerUploadChunk","customerUploadCommit","customerUploadAbort":
+  return customerFileWrite(c,b,q)
  case "customerList","customerOpen","customerOpenFolder","customerMkdir":
   parts,e:=scopedParts(b,q.Parts);if e!=nil{return nil,e}
   if q.Action=="customerOpenFolder"{
