@@ -20,7 +20,7 @@ vm.runInContext(v+'\n'+get(w,'function hubClip(','async function publishBoundVie
  const s={clients:[a,b],vault:config,settings:{lang:'de'}};
  const snap=await ctx.project(s,'a',tokenA);
  assert.equal(snap.cid,'a');assert(snap.expiresAt>Date.now());assert(snap.registration?.cipher);assert(!JSON.stringify(snap).includes('fake-password'));assert(!JSON.stringify(snap).includes('userB'));assert(!JSON.stringify(snap).includes(config.keyMaterial));
- const transport=await webcrypto.subtle.importKey('raw',Buffer.from(tokenA,'hex'),{name:'AES-GCM'},false,['decrypt']);
+ const transport=await webcrypto.subtle.importKey('raw',Buffer.from(tokenA,'hex'),{name:'AES-GCM'},false,['encrypt','decrypt']);
  const records=await Vault.decryptWith(transport,snap.registration,'clientora-profile-registration-v1:a');assert.equal(records[0].password,'fake-password-A');
  const wrong=await webcrypto.subtle.importKey('raw',Buffer.from(tokenB,'hex'),{name:'AES-GCM'},false,['decrypt']);
  await assert.rejects(()=>Vault.decryptWith(wrong,snap.registration,'clientora-profile-registration-v1:a'));
