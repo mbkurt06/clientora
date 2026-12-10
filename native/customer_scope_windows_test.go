@@ -27,11 +27,14 @@ func TestCustomerScopeEndToEnd(t *testing.T){
  if _,e=viewerScoped(request{Action:"customerFileCreate",Token:a.Token,Parts:[]string{"new.docx"}});e!=nil{t.Fatal(e)}
  if _,e=viewerScoped(request{Action:"customerFileCreate",Token:a.Token,Parts:[]string{"new.docx"}});e==nil{t.Fatal("overwrite on create")}
  req:=editRequest{ID:strings.Repeat("a",32),Base:json.RawMessage(`{"city":"A"}`),Patch:json.RawMessage(`{"city":"new"}`)};payload,_:=json.Marshal(req)
+ if raw,e=pendingCustomerEdits(c);e!=nil||string(raw)!="[]"{t.Fatal("unexpected pending edits",string(raw),e)}
  if _,e=viewerScoped(request{Action:"customerEdit",Token:a.Token,Snapshot:payload});e!=nil{t.Fatal(e)}
+ if raw,e=pendingCustomerEdits(c);e!=nil||!strings.Contains(string(raw),aid)||strings.Contains(string(raw),bid){t.Fatal("pending discovery scope",string(raw),e)}
  if _,e=viewerScoped(request{Action:"customerEdit",Token:a.Token,Snapshot:payload});e==nil{t.Fatal("overwritten pending edit")}
  b.Action="customerEditRead";if raw,e=managerEdit(c,b);e!=nil||string(raw)!="null"{t.Fatal("wrong customer edit visible",string(raw),e)}
  a.Action="customerEditRead";if raw,e=managerEdit(c,a);e!=nil||!strings.Contains(string(raw),req.ID){t.Fatal(string(raw),e)}
  a.Action="customerEditAck";a.Snapshot,_=json.Marshal(editResult{req.ID,"saved"});if _,e=managerEdit(c,a);e!=nil{t.Fatal(e)}
+ if raw,e=pendingCustomerEdits(c);e!=nil||string(raw)!="[]"{t.Fatal("pending edit after ack",string(raw),e)}
  if raw,e=viewerScoped(request{Action:"customerEditStatus",Token:a.Token});e!=nil||!strings.Contains(string(raw),"saved"){t.Fatal(string(raw),e)}
  a.Snapshot,_=json.Marshal(map[string]any{"cid":aid,"archived":true,"expiresAt":time.Now().Add(time.Minute).UnixMilli()});if e=hubPublish(c,a);e!=nil{t.Fatal(e)}
  if _,e=viewerScoped(request{Action:"customerList",Token:a.Token});e==nil{t.Fatal("archived access")}
