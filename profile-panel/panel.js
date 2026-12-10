@@ -62,6 +62,7 @@ function icon(name){
  else if(name==='folder')path('M3 5h6l2 3h10v12H3Z');
  else if(name==='file')path('M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h8');
  else if(name==='refresh')path('M20 11a8 8 0 1 0-2 7M20 3v8h-8');
+ else if(name==='external')path('M13 5h6v6M19 5l-9 9M19 13v6H5V5h6');
  else{path('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z');const circle=document.createElementNS(ns,'circle');for(const [k,v] of Object.entries({cx:'12',cy:'12',r:'3'}))circle.setAttribute(k,v);svg.append(circle);if(name==='eyeOff')path('M3 3l18 18')}
  return svg;
 }
@@ -385,16 +386,70 @@ async function saveCurrentSite(s,b){
  const u=new URL(tab.url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Diese Seite kann nicht gespeichert werden.');u.search='';u.hash='';
  collectionEditor(s,b,'sites',null,{title:(tab.title||u.hostname).slice(0,250),url:u.href,openOnStartup:true});
 }
+const panelFileTypes='.docx,.doc,.odt,.rtf,.pdf,.xlsx,.xls,.ods,.pptx,.ppt,.odp,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff';
 async function readPanelFiles(b,folder){
- try{const {file}=await native('customerList',b.token,{parts:folder});return {items:Array.isArray(file)?file:[],error:''}}
- catch(e){return {items:[],error:e.message||String(e)}}
+ try{const r=await native('customerList',b.token,{parts:folder});return {items:Array.isArray(r.file)?r.file:[],writable:r.code==='customer-files-v1',error:''}}
+ catch(e){return {items:[],writable:false,error:e.message||String(e)}}
+}
+async function panelUploadFile(b,folder,file){
+ if(file.size>64*1024*1024)throw Error('Datei größer als 64 MB');
+ const parts=[...folder,file.name];await live(b);
+ const upload=(await native('customerUploadBegin',b.token,{parts})).file;
+ if(typeof upload!=='string')throw Error('Upload nicht verfügbar');
+ let offset=0;
+ try{
+  for(let p=0;p<file.size;p+=24000){
+   const bytes=new Uint8Array(await file.slice(p,p+24000).arrayBuffer());
+   await native('customerUploadChunk',b.token,{parts,upload,offset,chunk:b64(bytes)});offset+=bytes.length;
+  }
+  await live(b);await native('customerUploadCommit',b.token,{parts,upload,offset});
+ }catch(e){await native('customerUploadAbort',b.token,{parts,upload}).catch(()=>{});throw e}
+}
+function panelUploadDialog(b,folder){
+ editing=true;generation++;
+ const input=node('input');input.type='file';input.multiple=true;input.accept=panelFileTypes;
+ const status=small('Dateien auswählen (max. 64 MB je Datei).');
+ const submit=button('Hochladen',async()=>{
+  if(!input.files?.length)return;
+  submit.disabled=true;cancel.disabled=true;input.disabled=true;
+  const failures=[];const files=Array.from(input.files);
+  for(const [i,file] of files.entries()){
+   status.textContent=(i+1)+' / '+files.length+' · '+file.name;
+   try{await panelUploadFile(b,folder,file)}catch(e){failures.push(file.name+': '+e.message)}
+  }
+  stamp='';cancel.disabled=false;
+  if(failures.length){status.textContent=failures.join('\n');input.disabled=false;return}
+  dialog.close();
+ },'primary');
+ const cancel=button('Schließen',()=>dialog.close());
+ const protect=e=>{if(submit.disabled&&cancel.disabled)e.preventDefault()};
+ dialog.addEventListener('cancel',protect);dialog.addEventListener('close',()=>dialog.removeEventListener('cancel',protect),{once:true});
+ dialog.replaceChildren(h('Dateien hochladen'),input,status,div('row',cancel,submit));dialog.showModal();
+}
+function panelCreateFile(b,folder){
+ beginEdit('Neue Datei',[['name','Dateiname','text','',null,220],['type','Dateityp','select','docx',[['docx','Word (.docx)'],['xlsx','Excel (.xlsx)'],['txt','Text (.txt)'],['csv','CSV (.csv)']]]],async v=>{
+  const name=v.name.trim();if(!name||!['docx','xlsx','txt','csv'].includes(v.type))throw Error('Dateiname und Dateityp erforderlich');
+  const full=name.toLowerCase().endsWith('.'+v.type)?name:name+'.'+v.type;
+  await live(b);await native('customerFileCreate',b.token,{parts:[...folder,full]});stamp='';
+ });
 }
 function renderFiles(b,folder,result){
- const box=card(h('Dateien'),small(['Dokumente',...folder].join(' / ')),div('row',button('Ordner öffnen',()=>native('customerOpenFolder',b.token,{parts:folder}),'compact'),button('+ Ordner',()=>beginEdit('Neuer Ordner',[['name','Ordnername','text','',null,255]],async v=>{if(!v.name.trim())throw Error('Ordnername erforderlich');await native('customerMkdir',b.token,{parts:[...folder,v.name.trim()]});stamp=''}),'compact')));
+ const upload=button('Dateien hochladen',()=>panelUploadDialog(b,folder),'compact');
+ const create=button('+ Datei',()=>panelCreateFile(b,folder),'compact');
+ upload.disabled=create.disabled=!result.writable;
+ if(!result.writable)upload.title=create.title='Bitte Clientora Helper aktualisieren';
+ const box=card(h('Dateien'),small(['Dokumente',...folder].join(' / ')),div('row',button('Ordner öffnen',()=>native('customerOpenFolder',b.token,{parts:folder}),'compact'),button('+ Ordner',()=>beginEdit('Neuer Ordner',[['name','Ordnername','text','',null,255]],async v=>{if(!v.name.trim())throw Error('Ordnername erforderlich');await native('customerMkdir',b.token,{parts:[...folder,v.name.trim()]});stamp=''}),'compact'),upload,create));
  if(folder.length)box.append(button('‹ Zurück',()=>{docPath=folder.slice(0,-1);stamp='';refresh(true)}));
  if(result.error)box.append(node('p',result.error,'profile-error'));
  else{
-  for(const x of result.items){const open=button(x.name,async()=>{if(x.kind==='directory'){docPath=[...folder,x.name];stamp='';return refresh(true)}await native('customerOpen',b.token,{parts:[...folder,x.name]})},'compact-file-name');open.title=x.name;box.append(div('compact-file-row',div('credential-site-mark',icon(x.kind==='directory'?'folder':'file')),div('spacer',open),button(x.kind==='directory'?'›':'Öffnen',()=>open.click(),'compact')))}
+  for(const x of result.items){
+   const folderEntry=x.kind==='directory';
+   const open=async()=>{if(folderEntry){docPath=[...folder,x.name];stamp='';return refresh(true)}await native('customerOpen',b.token,{parts:[...folder,x.name]})};
+   const name=button(x.name,open,'document-file-link');name.title=x.name;
+   const action=button('',open,'panel-file-open',folderEntry?'Ordner öffnen':'Datei öffnen');
+   action.append(icon(folderEntry?'folder':'external'));
+   box.append(div('compact-file-row',div('credential-site-mark',icon(folderEntry?'folder':'file')),div('compact-file-name',name),action));
+  }
   if(!result.items.length)box.append(empty('Keine Dateien'));
  }
  return box;
