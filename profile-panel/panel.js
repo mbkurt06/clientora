@@ -313,33 +313,52 @@ async function bookmarkImportDialog(s,b){
  };
  dialog.replaceChildren(h('Firefox-Lesezeichen übernehmen'),frm);dialog.showModal();
 }
+function bookmarkOptions(s,b,box,state){
+ editing=true;generation++;
+ const stop=button('Synchronisierung ausschalten',async()=>{
+  await live(b);await bookmarkMessage('bookmarkSyncDisable');dialog.close();
+ },'compact');
+ const imp=button('Vorhandene Lesezeichen übernehmen',async()=>{dialog.close();await bookmarkImportDialog(s,b)},'compact');
+ imp.disabled=state.pending||state.conflict||!s.bookmarkComplete;
+ const reset=button('Neu abgleichen',async()=>{
+  if(!confirm('Verknüpfungen zurücksetzen und beide Seiten neu zusammenführen? Vorhandene Webseiten und Lesezeichen werden dabei nicht gelöscht.'))return;
+  await live(b);await bookmarkMessage('bookmarkSyncReset');dialog.close();
+ },'compact');
+ reset.disabled=!!state.pending||!s.bookmarkComplete;
+ dialog.replaceChildren(h('Lesezeichen'),small(state.pending?'Änderung wartet auf Clientora Manager …':state.error||'Synchronisierung aktiv · '+state.linked+' verknüpft'),div('field-menu',imp,reset,stop),button('Schließen',()=>dialog.close()));
+ dialog.showModal();
+}
 async function paintBookmarkControl(box,s,b){
  if(!box.isConnected||box.dataset.cid!==b.cid)return;
  let state;
  try{state=await bookmarkMessage('bookmarkSyncStatus')}catch(e){
-  if(box.isConnected)box.replaceChildren(h('Firefox-Lesezeichen'),small(e.message));return;
+  if(box.isConnected)box.replaceChildren(button('Lesezeichen synchronisieren',()=>paintBookmarkControl(box,s,b),'compact',e.message));return;
  }
  if(!box.isConnected||box.dataset.cid!==b.cid)return;
- const enable=button(state.enabled?'Synchronisierung ausschalten':'Synchronisierung aktivieren',async()=>{
-  if(state.enabled){await bookmarkMessage('bookmarkSyncDisable');return paintBookmarkControl(box,s,b)}
-  if(!confirm('Webseiten dieses Kunden direkt mit der Firefox-Lesezeichen-Symbolleiste synchronisieren? Passende und neu hinzugefügte direkte Lesezeichen werden verknüpft und können beidseitig geändert oder entfernt werden. Andere vorhandene Lesezeichen bleiben unverändert.'))return;
-  // Must request optional permission directly inside the user gesture.
-  if(!await browser.permissions.request({permissions:['bookmarks']}))return;
-  await live(b);await bookmarkMessage('bookmarkSyncEnable');return paintBookmarkControl(box,s,b);
- },state.enabled?'compact':'primary compact');
- enable.disabled=s.bookmarkSyncSchema!==1;
- const message=s.bookmarkSyncSchema!==1?'Bitte Clientora Manager aktualisieren.':!s.bookmarkComplete?'Webseitenansicht unvollständig – Synchronisierung pausiert.':state.pending?'Änderung wartet auf Clientora Manager …':state.enabled?(state.conflict?'Konflikt – Synchronisierung pausiert':state.error?'Synchronisierung wartet':'Synchronisierung aktiv'):'Synchronisierung aus';
- const info=small('Webseiten erscheinen direkt in der Lesezeichen-Symbolleiste. Verknüpfte und neue direkte Lesezeichen werden beidseitig synchronisiert; andere vorhandene Einträge und Ordner bleiben unverändert.');
- const importButton=button('Vorhandene Lesezeichen übernehmen',()=>bookmarkImportDialog(s,b),'compact');importButton.disabled=!state.enabled||state.pending||state.conflict||!s.bookmarkComplete;
- const now=button('Jetzt synchronisieren',async()=>{await bookmarkMessage('bookmarkSyncNow');return paintBookmarkControl(box,s,b)},'compact');now.disabled=!state.enabled||state.conflict||!s.bookmarkComplete;
- const reset=button('Neu abgleichen',async()=>{
-  if(!confirm('Verknüpfungen zurücksetzen und beide Seiten neu zusammenführen? Vorhandene Webseiten und Lesezeichen werden dabei nicht gelöscht.'))return;
-  await bookmarkMessage('bookmarkSyncReset');return paintBookmarkControl(box,s,b);
- },'compact');reset.disabled=!state.enabled||!s.bookmarkComplete;
- box.replaceChildren(...[div('row',h('Firefox-Lesezeichen'),div('spacer'),enable),info,small(message+(state.enabled?' · '+state.linked+' verknüpft':'')),state.error?node('p',state.error,'profile-error'):null,state.enabled?div('bookmark-sync-actions',importButton,now,reset):null].filter(Boolean));
+ const sync=button('Lesezeichen synchronisieren',async()=>{
+  if(sync.disabled)return;
+  sync.disabled=true;
+  try{
+   if(!state.enabled){
+    if(!confirm('Webseiten dieses Kunden direkt mit der Firefox-Lesezeichen-Symbolleiste synchronisieren? Passende und neu hinzugefügte direkte Lesezeichen werden verknüpft und können beidseitig geändert oder entfernt werden. Andere vorhandene Lesezeichen bleiben unverändert.'))return;
+    if(!await browser.permissions.request({permissions:['bookmarks']}))return;
+    await live(b);state=await bookmarkMessage('bookmarkSyncEnable');
+   }
+   if(state.conflict){bookmarkOptions(s,b,box,state);return}
+   await live(b);state=await bookmarkMessage('bookmarkSyncNow');
+   if(state.conflict||state.error){bookmarkOptions(s,b,box,state);return}
+   sync.textContent=state.pending?'Synchronisierung läuft …':'Synchronisiert';
+  }finally{sync.disabled=false}
+ },'compact bookmark-sync-button','Lesezeichen synchronisieren. Weitere Optionen: Rechtsklick oder Umschalt+F10.');
+ sync.disabled=s.bookmarkSyncSchema!==1||!s.bookmarkComplete;
+ if(sync.disabled)sync.title=s.bookmarkSyncSchema!==1?'Bitte Clientora Manager aktualisieren.':'Webseitenansicht unvollständig – Synchronisierung pausiert.';
+ const options=e=>{if(!state.enabled)return;e.preventDefault();bookmarkOptions(s,b,box,state)};
+ sync.oncontextmenu=options;
+ sync.onkeydown=e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')options(e)};
+ box.replaceChildren(sync);
 }
 function bookmarkControl(s,b){
- const box=card(h('Firefox-Lesezeichen'),small('Status wird geladen …'));box.classList.add('bookmark-sync-card');box.dataset.cid=b.cid;
+ const box=div('bookmark-sync-inline',button('Lesezeichen synchronisieren',()=>{},'compact'));box.firstChild.disabled=true;box.dataset.cid=b.cid;
  queueMicrotask(()=>paintBookmarkControl(box,s,b).catch(showError));return box;
 }
 function sites(s,b){
@@ -395,9 +414,8 @@ async function refresh(force=false){
   const body=section==='general'?general(s,b):section==='credentials'?credentials(s,b,records):section==='documents'?documents(s,b):section==='tasks'?tasks(s,b):section==='notes'?notes(s,b):sites(s,b);
   const previous=root.querySelector('.panel-scroll'),key=JSON.stringify([b.cid,section,documentFilter,docPath]),top=scrollKey===key&&previous?previous.scrollTop:0;
   const scroll=div('wrap panel-scroll',...(s.partial?[small('Teilansicht – vollständige Daten im Hauptprofil.')]:[]),...body);
-  const footer=div('profile-footer',button('Verbindung trennen',async()=>{if(pending)throw Error('Bitte warten, bis die Änderung gespeichert ist.');if(inlineDirty&&!confirm('Ungespeicherte Änderungen verwerfen?'))return;inlineDirty=false;if(confirm('Verbindung zu diesem Kunden trennen?')){await browser.storage.local.remove(['binding','pendingEdit']);stamp='';section='credentials';await refresh(true)}}));
   root.classList.add('panel-shell');root.replaceChildren(div('panel-fixed',heading(s,b),pending?node('div','Änderung wartet auf Clientora Manager …','profile-pending'):null),scroll);scrollKey=key;scroll.scrollTop=top;
-  if(section==='documents')await renderFiles(b,g,scroll);if(g===generation)scroll.append(footer);
+  if(section==='documents')await renderFiles(b,g,scroll);
  }finally{refreshBusy=false}
 }
 dialog.addEventListener('close',()=>{if(dialog.open)return;editing=false;stamp='';refresh(true).catch(showError)});
