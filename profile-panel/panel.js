@@ -304,7 +304,7 @@ async function bookmarkImportDialog(s,b){
  const submit=node('button','Auswahl übernehmen','primary');submit.type='submit';submit.disabled=true;
  const all=button('Erste 120 auswählen',()=>{checks.forEach((x,i)=>x.input.checked=i<120);selection()},'compact');
  const none=button('Auswahl aufheben',()=>{checks.forEach(x=>x.input.checked=false);selection()},'compact');
- frm.append(...[small('Ausgewählte öffentliche Webseiten werden in den Clientora-Ordner kopiert. Originale bleiben unverändert. Links mit Anmeldeinformationen, URL-Parametern oder Fragmenten werden nicht importiert.'),div('row',all,none,status),list,entries.length?null:empty('Keine weiteren geeigneten Lesezeichen'),div('row',div('spacer'),button('Abbrechen',()=>dialog.close()),submit)].filter(Boolean));
+ frm.append(...[small('Ausgewählte öffentliche Webseiten werden direkt in die Firefox-Lesezeichen-Symbolleiste übernommen. Bereits vorhandene Einträge werden verknüpft; Einträge aus anderen Ordnern werden kopiert. Links mit Anmeldeinformationen, URL-Parametern oder Fragmenten werden nicht importiert.'),div('row',all,none,status),list,entries.length?null:empty('Keine weiteren geeigneten Lesezeichen'),div('row',div('spacer'),button('Abbrechen',()=>dialog.close()),submit)].filter(Boolean));
  frm.onsubmit=async e=>{
   e.preventDefault();const ids=checks.filter(x=>x.input.checked).map(x=>x.id);
   if(!ids.length||ids.length>120)return;
@@ -322,14 +322,14 @@ async function paintBookmarkControl(box,s,b){
  if(!box.isConnected||box.dataset.cid!==b.cid)return;
  const enable=button(state.enabled?'Synchronisierung ausschalten':'Synchronisierung aktivieren',async()=>{
   if(state.enabled){await bookmarkMessage('bookmarkSyncDisable');return paintBookmarkControl(box,s,b)}
-  if(!confirm('Webseiten dieses Kunden mit einem eigenen Clientora-Ordner in der Firefox-Lesezeichen-Symbolleiste synchronisieren? Nur Einträge in diesem Ordner werden automatisch geändert oder entfernt.'))return;
+  if(!confirm('Webseiten dieses Kunden direkt mit der Firefox-Lesezeichen-Symbolleiste synchronisieren? Passende und neu hinzugefügte direkte Lesezeichen werden verknüpft und können beidseitig geändert oder entfernt werden. Andere vorhandene Lesezeichen bleiben unverändert.'))return;
   // Must request optional permission directly inside the user gesture.
   if(!await browser.permissions.request({permissions:['bookmarks']}))return;
   await live(b);await bookmarkMessage('bookmarkSyncEnable');return paintBookmarkControl(box,s,b);
  },state.enabled?'compact':'primary compact');
  enable.disabled=s.bookmarkSyncSchema!==1;
  const message=s.bookmarkSyncSchema!==1?'Bitte Clientora Manager aktualisieren.':!s.bookmarkComplete?'Webseitenansicht unvollständig – Synchronisierung pausiert.':state.pending?'Änderung wartet auf Clientora Manager …':state.enabled?(state.conflict?'Konflikt – Synchronisierung pausiert':state.error?'Synchronisierung wartet':'Synchronisierung aktiv'):'Synchronisierung aus';
- const info=small('Nur der verknüpfte Clientora-Ordner in der Lesezeichen-Symbolleiste wird automatisch synchronisiert. Andere Lesezeichen bleiben unverändert.');
+ const info=small('Webseiten erscheinen direkt in der Lesezeichen-Symbolleiste. Verknüpfte und neue direkte Lesezeichen werden beidseitig synchronisiert; andere vorhandene Einträge und Ordner bleiben unverändert.');
  const importButton=button('Vorhandene Lesezeichen übernehmen',()=>bookmarkImportDialog(s,b),'compact');importButton.disabled=!state.enabled||state.pending||state.conflict||!s.bookmarkComplete;
  const now=button('Jetzt synchronisieren',async()=>{await bookmarkMessage('bookmarkSyncNow');return paintBookmarkControl(box,s,b)},'compact');now.disabled=!state.enabled||state.conflict||!s.bookmarkComplete;
  const reset=button('Neu abgleichen',async()=>{
