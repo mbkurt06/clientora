@@ -3,7 +3,8 @@
     "ExtensionSettings": {
       "clientora-profile-panel@clientora.local": {
         "installation_mode": "normal_installed",
-        "install_url": "https://raw.githubusercontent.com/mbkurt06/clientora/profiles-updates/panel.xpi"
+        "install_url": "https://github.com/mbkurt06/clientora/releases/download/profiles-panel-v0.2.6/Clientora-panel-0.2.6.xpi",
+        "updates_disabled": false
       }
     }
   }
