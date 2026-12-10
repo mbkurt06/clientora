@@ -73,7 +73,7 @@ let queue=Promise.resolve();
 const run=f=>{const p=queue.then(f);queue=p.catch(console.error);return p};
 async function state(){const {data}=await chrome.storage.local.get('data');const s={...BASE,...data,settings:{...BASE.settings,...data?.settings}};let changed=false;if(s.settings.viewMode!=='lite'||s.settings.detail!=='sameTab'||s.settings.panel!==true||s.settings.notificationsEnabled!==false||s.settings.backgroundNotifications!==false){s.settings.viewMode='lite';s.settings.detail='sameTab';s.settings.panel=true;s.settings.notificationsEnabled=false;s.settings.backgroundNotifications=false;changed=true}setClientClock(s.settings.clockMode);if(!s.germanContentMigrated){if(!data?.settings?.lang||data.settings.lang==='auto')s.settings.lang='de';changed=true}if(!s.demoInitialized){s.demoInitialized=true;changed=true}if(!s.siteLibraryInitialized||!Array.isArray(s.siteGroups)||!s.defaultFieldsMigrated||!s.templatePresetsInitialized||!Array.isArray(s.defaultFields)||s.clients.some(c=>!Array.isArray(c.fields)||!Array.isArray(c.documents)||typeof c.firstName!=='string'||typeof c.lastName!=='string'||!Array.isArray(c.emails)||!Array.isArray(c.phones)))changed=true;if(ensureClientColors(s.clients))changed=true;upgradeSchema(s);if(!s.germanContentMigrated){migrateGermanContent(s);s.germanContentMigrated=true;changed=true}if(changed)await save(s);return s}
 async function maps(){return {}}
-async function save(s){
+async function save(s,publish=true){
  setClientClock(s.settings.clockMode);ensureClientColors(s.clients);
  const previous=(await chrome.storage.local.get('data')).data;
  const retire=s.settings.backgroundNotifications===true||previous?.settings?.backgroundNotifications===true||previous?.notificationShutdownPending===true||s.notificationShutdownPending===true;
@@ -81,7 +81,7 @@ async function save(s){
  if(retire){try{await disableLegacyNotifications(s);delete s.notificationShutdownPending}catch(e){console.warn('Clientora old notification shutdown:',e.message);s.notificationShutdownPending=true}}
  await chrome.storage.local.set({data:s});
  if(globalThis.CLIENTORA_FIREFOX){const old=new Map((previous?.clients||[]).map(c=>[c.id,c]));const changed=s.clients.filter(c=>{const p=old.get(c.id);return !p||p.name!==c.name||p.containerColor!==c.containerColor||p.color!==c.color});if(changed.length)try{await ffSyncClientContainers(changed)}catch(e){console.warn('Clientora container colors:',e.message)}}
- try{await publishBoundViews(s)}catch(e){console.warn('Clientora Hub:',e.message)}
+ if(publish)try{await publishBoundViews(s)}catch(e){console.warn('Clientora Hub:',e.message)}
 }
 const id=()=>crypto.randomUUID();
 function log(s,cid,text){s.history.unshift({id:id(),cid,text,at:Date.now()});s.history=s.history.slice(0,3000)}
@@ -209,7 +209,7 @@ async function addTestCustomers(s){
  }
  return added;
 }
-async function dispatch(q){if(q.type==='profilePoll'){await processProfileEdits();return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),local=await chrome.storage.local.get('clientoraHubBindings'),binding=local.clientoraHubBindings?.[q.cid];if(!binding?.token||binding.marker!==q.marker||JSON.stringify(binding.parts)!==JSON.stringify(q.parts))throw Error('Profile connection unavailable');const snapshot=await profileSnapshot(s,q.cid,binding.token);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='ffNewTab')throw Error('No customer profile bound');if(q.type==='context')return null;const s=await state();let c=q.cid?client(s,q.cid):null;let result;
+async function dispatch(q){if(q.type==='profilePoll'){await processProfileEdits(true);return true}if((await chrome.storage.local.get('clientoraCompanion')).clientoraCompanion)throw Error('Companion profile: use the scoped customer view');if(q.type==='hubPublishView'){const s=await state(),local=await chrome.storage.local.get('clientoraHubBindings'),binding=local.clientoraHubBindings?.[q.cid];if(!binding?.token||binding.marker!==q.marker||JSON.stringify(binding.parts)!==JSON.stringify(q.parts))throw Error('Profile connection unavailable');const snapshot=await profileSnapshot(s,q.cid,binding.token);if(snapshot.archived)throw Error('Client unavailable');const result=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'hubPublish',clientId:q.cid,marker:q.marker,parts:q.parts,snapshot});if(!result?.ok)throw Error(result?.error||'Hub unavailable');hubPublished.set(q.cid,JSON.stringify(snapshot));return true}if(q.type==='get')return state();if(q.type==='workspaceSaveSite')return workspaceSaveSite(q.windowId,q.cid,q.url,q.title,q.openOnStartup);if(q.type==='ffNewTab')throw Error('No customer profile bound');if(q.type==='context')return null;const s=await state();let c=q.cid?client(s,q.cid):null;let result;
 switch(q.type){case 'addTestCustomers':{if(q.confirmed!==true)throw Error('Permission denied');result=await addTestCustomers(s);break}case 'resetCustomerData':{if(q.confirmed!==true)throw Error('Permission denied');result=resetCustomerData(s);break}
 case 'create':{const name=(Object.hasOwn(q,'firstName')||Object.hasOwn(q,'lastName'))?[String(q.firstName??'').trim(),String(q.lastName??'').trim()].filter(Boolean).join(' '):String(q.name||'').trim();if(!name)throw Error('Name required');const number=s.next++;c={id:id(),number,name,folder:String(number).padStart(6,'0')+'_'+clean(name),email:String(q.email||''),phone:String(q.phone||''),street:String(q.street||''),postalCode:String(q.postalCode||''),city:String(q.city||''),country:String(q.country||''),status:'active',tags:'',info:'',favorite:false,archived:false,tasks:[],notes:[],sites:[],credentials:[],lastTabs:[],created:Date.now()};c.containerColor=chooseClientColor(s.clients);c.color=CLIENT_COLORS[c.containerColor];normalizeClient(c);applyClientContactPatch(c,q);for(const x of s.defaultFields)appendField(c.fields,x,true);s.clients.push(c);log(s,c.id,'Kunde erstellt');result=c;break}
 case 'edit':if(Object.hasOwn(q.patch,'containerColor')){if(!validClientColor(q.patch.containerColor))throw Error('Invalid item');c.containerColor=q.patch.containerColor;c.color=CLIENT_COLORS[c.containerColor]}applyClientContactPatch(c,q.patch);for(const k of ['street','postalCode','city','country','status','tags','info','favorite','archived','restore'])if(Object.hasOwn(q.patch,k))c[k]=q.patch[k];log(s,c.id,'Kundendaten geändert');break;
@@ -264,7 +264,16 @@ case 'history':log(s,c.id,String(q.text).slice(0,500));break;
 case 'import':{const d=q.data;if(!d||!Array.isArray(d.clients)||!Number.isInteger(d.next)||!d.clients.every(x=>typeof x.id==='string'&&typeof x.name==='string'&&typeof x.folder==='string'&&/^[\p{L}\p{N}_-]+$/u.test(x.folder)&&allowed.filter(k=>k!=='documents').every(k=>Array.isArray(x[k]))))throw Error('Invalid backup');const restored=upgradeSchema({...BASE,...d,settings:{...BASE.settings,...d.settings,viewMode:'lite',detail:'sameTab',panel:true,notificationsEnabled:false,backgroundNotifications:false}});if(!restored.germanContentMigrated){if(!d.settings?.lang||d.settings.lang==='auto')restored.settings.lang='de';migrateGermanContent(restored);restored.germanContentMigrated=true}await save(restored);await chrome.storage.session.remove('windows');return true}
 default:throw Error('Unknown operation')}
 await save(s);return result??true}
-chrome.runtime.onMessage.addListener((q,sender,respond)=>{if(sender.id!==chrome.runtime.id)return;if(!sender.url?.startsWith(chrome.runtime.getURL('')))return;run(()=>dispatch(q)).then(value=>respond({ok:true,value}),e=>respond({ok:false,error:e.message}));return true});
+let profilePollInFlight=null;
+chrome.runtime.onMessage.addListener((q,sender,respond)=>{
+ if(sender.id!==chrome.runtime.id)return;if(!sender.url?.startsWith(chrome.runtime.getURL('')))return;
+ let job;
+ if(q.type==='profilePoll'){
+  if(!profilePollInFlight)profilePollInFlight=run(()=>dispatch(q)).finally(()=>{profilePollInFlight=null});
+  job=profilePollInFlight;
+ }else job=run(()=>dispatch(q));
+ job.then(value=>respond({ok:true,value}),e=>respond({ok:false,error:e.message}));return true
+});
 function updateMenus(lang){chrome.contextMenus.removeAll(()=>chrome.contextMenus.create({id:'ff-open-sidebar',title:uiText(lang,'Clientora: Open manager','Clientora: Verwaltung öffnen','Clientora: Yönetimi aç'),contexts:['all']}))}
 chrome.runtime.onInstalled.addListener(()=>{run(async()=>{const s=await state();if(globalThis.CLIENTORA_FIREFOX)await ffSyncClientContainers(s.clients).catch(console.warn);updateMenus(s.settings.lang);if(!s.isolatedProfilesMigration){await chrome.storage.session.set({windows:{},clientoraPanelHidden:{}});s.isolatedProfilesMigration=true;await save(s)}}).catch(console.error);chrome.alarms.create('tick',{periodInMinutes:1})});
 chrome.runtime.onStartup.addListener(()=>{openDashboard().catch(console.warn);chrome.alarms.create('tick',{periodInMinutes:1});run(async()=>{if(globalThis.CLIENTORA_FIREFOX){const s=await state();await ffSyncClientContainers(s.clients).catch(console.warn)}await retryLegacyNotificationShutdown();await processProfileEdits();await publishBoundViews(await state());if(typeof FS!=='undefined'){try{await FS.autoBackup()}catch(e){console.warn('Automatic backup:',e.message)}try{await FS.customerReports()}catch(e){console.warn('Customer reports:',e.message)}}})});
@@ -558,10 +567,22 @@ function applyPanelDetailsEdit(c,e){
  return 'saved';
 }
 function sameProfileContact(a,b){return validProfileContact(a)&&validProfileContact(b)&&Object.keys(profileContact({})).every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));}
-async function processProfileEdits(){
+let lastLegacyEditPoll=0;
+async function processProfileEdits(fast=false){
  const local=await chrome.storage.local.get('clientoraHubBindings'),bindings=local.clientoraHubBindings||{};
+ if(!Object.values(bindings).some(b=>b?.token))return;
+ let wanted=null;
+ if(fast){
+  try{
+   const r=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'customerEditPending'});
+   if(r?.ok&&Array.isArray(r.file))wanted=new Set(r.file.filter(x=>typeof x==='string').map(x=>x.toLowerCase()));
+  }catch{}
+  // Older Helper: retain the previous five-second cadence, not one process
+  // per registered customer every 750 ms.
+  if(wanted===null){if(Date.now()-lastLegacyEditPoll<5000)return;lastLegacyEditPoll=Date.now()}
+ }
  for(const [cid,b] of Object.entries(bindings)){
-  if(!b?.token)continue;
+  if(!b?.token||wanted&&!wanted.has(cid.toLowerCase()))continue;
   const message={token:b.token,clientId:cid,marker:b.marker,parts:b.parts};
   try{
    const r=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{...message,action:'customerEditRead'});
@@ -577,10 +598,15 @@ async function processProfileEdits(){
       if(!sameProfileContact(profileContact(c),e.base))status='conflict';
       else{applyClientContactPatch(c,e.patch);for(const k of ['street','postalCode','city','country'])c[k]=e.patch[k].trim();status='saved'}
      }
-     if(status==='saved'){c.lastProfileEditId=e.id;log(s,c.id,'Kundendaten aus Kundenprofil geändert');await save(s)}
+     if(status==='saved'){c.lastProfileEditId=e.id;log(s,c.id,'Kundendaten aus Kundenprofil geändert');await save(s,false)}
     }
    }
+   // Acknowledge only after the updated customer's snapshot is available.
+   // If publishing failed, retry the same edit id without duplicating it.
+   if(status==='saved')await publishCustomerView(s,cid,b);
    const ack=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{...message,action:'customerEditAck',snapshot:{id:e.id,status}});if(!ack?.ok)throw Error('Profile edit acknowledgment failed');
+   // Site operations may also change the shared website library.
+   if(status==='saved'&&e.kind==='sites')await publishBoundViews(s,cid);
   }catch(e){console.warn('Clientora profile edit:',e.message)}
  }
 }
@@ -610,17 +636,18 @@ async function profileSnapshot(s,cid,token){
  }
  return snapshot;
 }
-async function publishBoundViews(s){
+async function publishCustomerView(s,cid,binding){
+ const snapshot=await profileSnapshot(s,cid,binding.token);
+ const r=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'hubPublish',clientId:cid,marker:binding.marker,parts:binding.parts,snapshot});
+ if(!r?.ok)throw Error(r?.error||'Hub unavailable');
+ hubPublished.set(cid,JSON.stringify(snapshot));
+}
+async function publishBoundViews(s,skipCid=null){
  const local=await chrome.storage.local.get(['clientoraCompanion','clientoraHubBindings']);
  if(local.clientoraCompanion||!local.clientoraHubBindings)return;
  for(const [cid,binding] of Object.entries(local.clientoraHubBindings)){
-  try{
-   if(!binding?.token)continue;const snapshot=await profileSnapshot(s,cid,binding.token),encoded=JSON.stringify(snapshot);
-   // Refresh expiry each minute, even when the visible data has not changed.
-   const r=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{action:'hubPublish',clientId:cid,marker:binding.marker,parts:binding.parts,snapshot});
-   if(!r?.ok)throw Error(r?.error||'Hub unavailable');
-   hubPublished.set(cid,encoded);
-  }catch(e){console.warn('Clientora customer view:',e.message)}
+  if(cid===skipCid||!binding?.token)continue;
+  try{await publishCustomerView(s,cid,binding)}catch(e){console.warn('Clientora customer view:',e.message)}
  }
 }
 const hubPublished=new Map();
