@@ -10,3 +10,24 @@ const context=vm.createContext({browser,URL,console});vm.runInContext(fs.readFil
  calls.length=0;clickHandler();await new Promise(r=>setImmediate(r));assert.equal(calls[0][0],'permission');assert.equal(calls[1][0],'sidebar');assert.equal(binding.cid,'customer');
  console.log('PASS: no-window recovery, scoped URL, minimized restore');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+ const source=fs.readFileSync('profile-panel/panel.js','utf8');
+ const refreshCode=source.slice(source.indexOf('async function refresh(force=false)'),source.indexOf("dialog.addEventListener('close'"));
+ let current=null,renders=0,files=[{name:'a.pdf',kind:'file'}],defer=null,delay=false;
+ const mockRoot={querySelector:()=>current,classList:{add(){}},replaceChildren:(header,scroll)=>{current=scroll;renders++}};
+ const mockBrowser={storage:{local:{get:async()=>({binding:{cid:'c',token:'t'}})}},sidebarAction:{setTitle:async()=>{}}};
+ const snap={cid:'c',name:'Test',expiresAt:Date.now()+10000,theme:'dark'};
+ const div=(cls,...children)=>{const max=children.some(x=>x?.fileBox)?1000:10;let top=0;return {cls,children,get scrollTop(){return top},set scrollTop(v){top=Math.min(v,max)}}};
+ const sandbox=vm.createContext({browser:mockBrowser,root:mockRoot,document:{documentElement:{dataset:{}}},div,node:()=>({}),small:()=>({}),heading:()=>({}),documents:()=>[{}],tasks:()=>[{}],setClientClock(){},checked:s=>s,native:async()=>({snapshot:{...snap,expiresAt:Date.now()+10000}}),readPanelFiles:async()=>{if(delay)await new Promise(r=>{defer=r});return {items:files,error:''}},renderFiles:(b,folder,result)=>({fileBox:true,items:result.items}),queueMicrotask,showError:e=>{throw e},console});
+ vm.runInContext("let editing=false,inlineDirty=false,refreshBusy=false,refreshQueued=false,generation=0,section='documents',documentFilter='all',docPath=[],pending=null,stamp='',credentialEpoch=0,scrollKey='';"+refreshCode+";this.run=refresh;this.route=(s,p=[])=>{section=s;docPath=p;stamp=''};",sandbox);
+ await sandbox.run();assert.equal(renders,1);current.scrollTop=420;
+ await sandbox.run();assert.equal(renders,1);assert.equal(current.scrollTop,420);
+ files=[...files,{name:'b.pdf',kind:'file'}];delay=true;
+ const slow=sandbox.run();await new Promise(r=>setImmediate(r));assert.equal(renders,1);current.scrollTop=550;defer();await slow;
+ assert.equal(renders,2);assert.equal(current.scrollTop,550);
+ delay=false;await sandbox.run(true);assert.equal(renders,3);assert.equal(current.scrollTop,550);
+ sandbox.route('documents',['sub']);await sandbox.run(true);assert.equal(current.scrollTop,0);
+ sandbox.route('tasks');await sandbox.run(true);assert.equal(current.scrollTop,0);
+ console.log('PASS: document polling avoids unchanged redraw; async files preserve latest scroll; forced refresh preserves scroll; route changes reset scroll');
+})().catch(e=>{console.error(e);process.exitCode=1});
