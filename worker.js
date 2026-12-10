@@ -359,21 +359,95 @@ async function panelOpenSavedSite(){throw Error('No customer profile bound')}
 
 // Central data stays in the original extension. The local Helper holds only
 // explicit, read-only, per-customer projections; never the central vault/key.
+function hubClip(v,n=1500){return String(v??'').slice(0,n)}
+function hubSiteURL(raw){try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return '';u.search='';u.hash='';return u.href}catch{return ''}}
+const profileCollectionKeys={tasks:['id','title','description','status','due','priority','completed'],notes:['id','title','description','created'],documents:['id','title','description','status'],sites:['id','title','description','url','openOnStartup'],fields:['id','label','type','value']};
+function profileItem(kind,x){
+ const keys=profileCollectionKeys[kind];if(!keys||!x)return null;
+ const result=Object.fromEntries(keys.map(k=>[k,typeof x[k]==='string'?hubClip(x[k],k==='title'?250:k==='url'?8192:1500):x[k]??null]));
+ if(kind==='sites'){result.url=hubSiteURL(x.url);result.openOnStartup=x.openOnStartup!==false}
+ return result;
+}
 function hubProjection(s,cid){
  const c=s.clients.find(x=>x.id===cid);
  if(!c||c.archived)return {cid,archived:true,lang:s.settings.lang};
- const clip=(v,n=1500)=>String(v??'').slice(0,n);
- const safeURL=raw=>{try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol))return '';u.username='';u.password='';u.search='';u.hash='';return u.href}catch{return ''}};
- const select=(items,keys)=> (items||[]).slice(0,120).map(x=>Object.fromEntries(keys.map(k=>[k,typeof x[k]==='string'?clip(x[k]):x[k]??null])));
- const contact=profileContact(c);const snapshot={cid,...(validProfileContact(contact)?{contact}:{}),name:clip(c.name,250),number:c.number,color:c.color,containerColor:c.containerColor,lang:s.settings.lang,theme:s.settings.theme,clockMode:s.settings.clockMode,viewMode:s.settings.viewMode||'full',status:c.status,email:clip(c.email,300),emails:(c.emails||[]).slice(0,20).map(x=>clip(x,300)),phone:clip(c.phone,100),address:clip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),
- tasks:select(c.tasks,['id','title','description','status','due','priority']),
- notes:select(c.notes,['id','title','description','created']),
- documents:select(c.documents,['id','title','description','status']),
- sites:(c.sites||[]).slice(0,120).map(x=>({title:clip(x.title,250),url:safeURL(x.url),openOnStartup:x.openOnStartup!==false})).filter(x=>x.url),
- partial:['tasks','notes','documents','sites'].some(k=>(c[k]||[]).length>120||c[k]?.some(x=>String(x.description||'').length>1500))};
+ const contact=profileContact(c);const snapshot={cid,...(validProfileContact(contact)?{contact}:{}),name:hubClip(c.name,250),number:c.number,color:c.color,containerColor:c.containerColor,lang:s.settings.lang,theme:s.settings.theme,clockMode:s.settings.clockMode,viewMode:s.settings.viewMode||'full',status:c.status,email:hubClip(c.email,300),emails:(c.emails||[]).slice(0,20).map(x=>hubClip(x,300)),phone:hubClip(c.phone,100),address:hubClip([c.street,c.postalCode,c.city,c.country].filter(Boolean).join(', '),500),tags:hubClip(c.tags),info:hubClip(c.info),
+ metrics:{tasks:(c.tasks||[]).filter(x=>x.status!=='done').length,outstanding:(c.documents||[]).filter(x=>!['verified','received'].includes(x.status)).length,review:(c.documents||[]).filter(x=>x.status==='received').length},
+ ...Object.fromEntries(Object.keys(profileCollectionKeys).map(k=>[k,(c[k]||[]).slice(0,120).map(x=>profileItem(k,x)).filter(x=>k!=='sites'||x.url)])),
+ partial:Object.keys(profileCollectionKeys).some(k=>(c[k]||[]).length>120||c[k]?.some(x=>String(x.description||x.value||'').length>1500))};
  const size=()=>new TextEncoder().encode(JSON.stringify(snapshot)).length;
- while(size()>50000){const key=['notes','tasks','documents','sites'].sort((a,b)=>snapshot[b].length-snapshot[a].length)[0];if(!snapshot[key].length)throw Error('Customer view too large');snapshot[key].pop();snapshot.partial=true}
+ while(size()>50000){const key=Object.keys(profileCollectionKeys).sort((a,b)=>snapshot[b].length-snapshot[a].length)[0];if(!snapshot[key].length)throw Error('Customer view too large');snapshot[key].pop();snapshot.partial=true}
  return snapshot;
+}
+function validPanelCollectionPatch(kind,p,op){
+ if(!p||typeof p!=='object'||Array.isArray(p))return false;
+ const keys={tasks:['title','description','due','status'],notes:['title','description'],documents:['title','description','status'],sites:['title','description','url','openOnStartup']}[kind];
+ if(!keys||!Object.keys(p).length||Object.keys(p).some(k=>!keys.includes(k)))return false;
+ if(op==='add'&&(!Object.hasOwn(p,'title')||kind==='sites'&&!Object.hasOwn(p,'url')))return false;
+ for(const [k,v] of Object.entries(p)){
+  if(k==='title'&&(typeof v!=='string'||!v.trim()||v.length>250))return false;
+  if(k==='description'&&(typeof v!=='string'||v.length>1500))return false;
+  if(k==='due'&&v!==null&&(!Number.isSafeInteger(v)||v<0||v>8640000000000000))return false;
+  if(k==='status'&&!(kind==='tasks'?['todo','done']:['missing','requested','received','verified']).includes(v))return false;
+  if(k==='url'&&(typeof v!=='string'||v.length>8192||!hubSiteURL(v)))return false;
+  if(k==='openOnStartup'&&typeof v!=='boolean')return false;
+ }
+ return true;
+}
+function applyPanelCollectionEdit(s,c,e){
+ const kind=e.kind,op=e.operation,a=c[kind];
+ if(!['tasks','notes','documents','sites'].includes(kind)||!Array.isArray(a)||!['add','update','remove','move'].includes(op))return 'rejected';
+ if(op==='add'){
+  if(e.base!==null||!validPanelCollectionPatch(kind,e.patch,op))return 'rejected';
+  const value={...e.patch,id:id(),created:Date.now()};
+  value.title=value.title.trim();
+  if(kind==='tasks'){value.status=value.status||'todo';value.priority='normal';value.completed=value.status==='done'?Date.now():null}
+  if(kind==='documents')value.status=value.status||'missing';
+  if(kind==='sites'){value.url=hubSiteURL(value.url);value.openOnStartup=value.openOnStartup!==false;if(a.some(x=>hubSiteURL(x.url)===value.url))return 'saved';a.push(value);collectClientWebsite(s,value)}else a.unshift(value);
+  return 'saved';
+ }
+ const i=a.findIndex(x=>x.id===e.itemId);if(i<0)return 'conflict';
+ const old=a[i];
+ if(JSON.stringify(profileItem(kind,old))!==JSON.stringify(e.base))return 'conflict';
+ if(op==='remove'){a.splice(i,1);s.trash.push({kind,cid:c.id,item:old,at:Date.now()});return 'saved'}
+ if(op==='move'){
+  if(kind!=='sites'||!e.patch||Object.keys(e.patch).length!==1||![-1,1].includes(e.patch.direction))return 'rejected';
+  const j=i+e.patch.direction;if(j>=0&&j<a.length){[a[i],a[j]]=[a[j],a[i]]}return 'saved';
+ }
+ if(!validPanelCollectionPatch(kind,e.patch,op))return 'rejected';
+ const value={...old,...e.patch,id:old.id};if(Object.hasOwn(e.patch,'title'))value.title=value.title.trim();
+ if(kind==='tasks'&&Object.hasOwn(e.patch,'status'))value.completed=value.status==='done'?Date.now():null;
+ if(kind==='sites'&&Object.hasOwn(e.patch,'url')){value.url=hubSiteURL(value.url);if(a.some((x,j)=>j!==i&&hubSiteURL(x.url)===value.url))return 'conflict'}
+ a[i]=value;return 'saved';
+}
+function profileCredential(record,value){
+ const origin=String(value.origin||'');let safeOrigin='';try{const u=new URL(origin);if(u.protocol==='https:'&&!u.username&&!u.password)safeOrigin=u.origin}catch{}
+ return {id:record.id,title:hubClip(value.title,250),origin:safeOrigin,user:hubClip(value.user,500),password:hubClip(value.password,2000),passwordHistory:(Array.isArray(value.passwordHistory)?value.passwordHistory:[]).slice(0,5).filter(x=>typeof x?.password==='string').map(x=>({password:hubClip(x.password,2000),changedAt:Number.isFinite(x.changedAt)?x.changedAt:0}))};
+}
+async function panelDigest(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),v=>v.toString(16).padStart(2,'0')).join('')}
+async function panelTransportKey(token){return crypto.subtle.importKey('raw',Uint8Array.from(token.match(/../g),v=>parseInt(v,16)),{name:'AES-GCM'},false,['encrypt','decrypt'])}
+async function applyPanelCredentialEdit(s,c,e,token){
+ if(Vault.modeOf(s.vault)!=='local'||!Array.isArray(c.credentials)||!['add','update','remove'].includes(e.operation)||e.base!==null)return 'rejected';
+ let payload,key,previous=null,index=-1;
+ try{
+  const transport=await panelTransportKey(token);
+  payload=await Vault.decryptWith(transport,e.patch,'clientora-profile-edit-v1:'+c.id+':'+e.id+':'+e.operation+':'+(e.itemId||''));
+  if(!payload||Object.keys(payload).length!==2||!Object.hasOwn(payload,'base')||!Object.hasOwn(payload,'value'))return 'rejected';
+  key=await Vault.openKey(s.vault);
+  if(e.operation!=='add'){
+   index=c.credentials.findIndex(x=>x.id===e.itemId);if(index<0)return 'conflict';
+   previous=await Vault.decryptWith(key,c.credentials[index],c.id);
+   if(await panelDigest(profileCredential(c.credentials[index],previous))!==payload.base)return 'conflict';
+  }else if(payload.base!==null)return 'rejected';
+  if(e.operation==='remove'){const [item]=c.credentials.splice(index,1);s.trash.push({kind:'credentials',cid:c.id,item,at:Date.now()});return 'saved'}
+  const p=payload.value;
+  if(!p||Object.keys(p).length!==4||!['title','origin','user','password'].every(k=>typeof p[k]==='string')||!p.title.trim()||(!p.user.trim()&&!p.password)||p.title.length>250||p.user.length>500||p.password.length>2000||p.origin.length>8192)return 'rejected';
+  let origin='';if(p.origin.trim()){const u=new URL(p.origin);if(u.protocol!=='https:'||u.username||u.password)return 'rejected';origin=u.origin}
+  const value={title:p.title.trim(),origin,user:p.user.trim(),password:p.password,passwordHistory:credentialPasswordHistory(previous,p.password)};
+  const cipher=await Vault.encryptWith(key,value,c.id);
+  if(index<0)c.credentials.unshift({id:id(),created:Date.now(),...cipher});else c.credentials[index]={...c.credentials[index],...cipher};
+  return 'saved';
+ }catch{return 'rejected'}
 }
 function profileContact(c){
  return {firstName:String(c.firstName??''),lastName:String(c.lastName??''),emails:[...(c.emails||[])],phones:[...(c.phones||[])],street:String(c.street??''),postalCode:String(c.postalCode??''),city:String(c.city??''),country:String(c.country??'')};
@@ -394,12 +468,16 @@ async function processProfileEdits(){
    const r=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{...message,action:'customerEditRead'});
    if(!r?.ok||!r.file)continue;
    const e=r.file,s=await state(),c=s.clients.find(x=>x.id===cid);let status='rejected';
-   if(c&&!c.archived&&typeof e.id==='string'&&/^[a-f0-9]{32}$/.test(e.id)&&Date.now()-e.created<=120000&&e.created<=Date.now()+1000&&validProfileContact(e.patch)&&validProfileContact(e.base)){
+   if(c&&!c.archived&&typeof e.id==='string'&&/^[a-f0-9]{32}$/.test(e.id)&&Date.now()-e.created<=120000&&e.created<=Date.now()+1000){
     if(c.lastProfileEditId===e.id){status='saved'}
-    else if(!sameProfileContact(profileContact(c),e.base)){status='conflict'}
     else{
-     applyClientContactPatch(c,e.patch);for(const k of ['street','postalCode','city','country'])c[k]=e.patch[k].trim();
-     c.lastProfileEditId=e.id;log(s,c.id,'Kundendaten aus Kundenprofil geändert');await save(s);status='saved';
+     if(e.kind==='credentials')status=await applyPanelCredentialEdit(s,c,e,b.token);
+     else if(e.kind)status=applyPanelCollectionEdit(s,c,e);
+     else if(validProfileContact(e.patch)&&validProfileContact(e.base)){
+      if(!sameProfileContact(profileContact(c),e.base))status='conflict';
+      else{applyClientContactPatch(c,e.patch);for(const k of ['street','postalCode','city','country'])c[k]=e.patch[k].trim();status='saved'}
+     }
+     if(status==='saved'){c.lastProfileEditId=e.id;log(s,c.id,'Kundendaten aus Kundenprofil geändert');await save(s)}
     }
    }
    const ack=await chrome.runtime.sendNativeMessage('com.clientora.profilemanager',{...message,action:'customerEditAck',snapshot:{id:e.id,status}});if(!ack?.ok)throw Error('Profile edit acknowledgment failed');
@@ -411,7 +489,8 @@ async function profileSnapshot(s,cid,token){
  if(snapshot.archived)return snapshot;
  const c=s.clients.find(x=>x.id===cid);if(!c||!token||!(/^[a-f0-9]{64}$/i.test(token)))throw Error('Invalid profile binding');
  // Only manually entered Clientora records; never access Firefox logins.
- if(c.credentials?.length&&Vault.modeOf(s.vault)!=='local')snapshot.registrationUnavailable=true;
+ snapshot.credentialsEditable=Vault.modeOf(s.vault)==='local';
+ if(c.credentials?.length&&!snapshot.credentialsEditable)snapshot.registrationUnavailable=true;
  if(Vault.modeOf(s.vault)==='local'&&c.credentials?.length){
   try{
    const sourceKey=await Vault.openKey(s.vault);
@@ -420,7 +499,7 @@ async function profileSnapshot(s,cid,token){
    if(c.credentials.length>80)snapshot.registrationUnavailable=true;
    for(const record of c.credentials.slice(0,80)){
     const value=await Vault.decryptWith(sourceKey,record,cid);
-    records.push({title:String(value.title||'').slice(0,250),user:String(value.user||'').slice(0,500),password:String(value.password||'').slice(0,2000)});
+    records.push(profileCredential(record,value));
    }
    // Ciphertext is scoped to the paired customer's random 256-bit token and customer ID.
    // No shared vault key or plaintext passwords are written to the Hub.

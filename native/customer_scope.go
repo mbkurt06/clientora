@@ -1,7 +1,7 @@
 package main
 import("encoding/json";"errors";"os";"path/filepath";"strings";"time";"regexp")
 var editID=regexp.MustCompile("^[a-f0-9]{32}$")
-type editRequest struct {ID string `json:"id"`; Created int64 `json:"created"`; Base json.RawMessage `json:"base"`; Patch json.RawMessage `json:"patch"`}
+type editRequest struct {ID string `json:"id"`; Created int64 `json:"created"`; Kind string `json:"kind,omitempty"`; Operation string `json:"operation,omitempty"`; ItemID string `json:"itemId,omitempty"`; Base json.RawMessage `json:"base"`; Patch json.RawMessage `json:"patch"`}
 type editResult struct {ID string `json:"id"`; Status string `json:"status"`}
 func jsonResult(v any)(json.RawMessage,error){b,e:=json.Marshal(v);return json.RawMessage(b),e}
 func scopedBinding(token string)(hubBinding,string,error){
@@ -41,6 +41,11 @@ func viewerScoped(q request)(json.RawMessage,error){
  case "customerEdit":
   var req editRequest
   if len(q.Snapshot)>18000||json.Unmarshal(q.Snapshot,&req)!=nil||!editID.MatchString(req.ID)||len(req.Base)==0||len(req.Patch)==0{return nil,errors.New("Ungültige Änderung")}
+  if req.Kind!=""{
+   switch req.Kind{case "tasks","notes","documents","sites","credentials":default:return nil,errors.New("Ungültiger Kundenbereich")}
+   switch req.Operation{case "add":if req.ItemID!=""{return nil,errors.New("Ungültiger Eintrag")};case "update","remove","move":if !markerRE.MatchString(req.ItemID){return nil,errors.New("Ungültiger Eintrag")};default:return nil,errors.New("Ungültige Änderung")}
+   if req.Operation=="move"&&req.Kind!="sites"{return nil,errors.New("Ungültige Änderung")}
+  }else if req.Operation!=""||req.ItemID!=""{return nil,errors.New("Ungültige Änderung")}
   req.Created=time.Now().UnixMilli()
   raw,e:=json.Marshal(req);if e!=nil{return nil,e}
   // One pending edit per pairing. The manager validates the field allowlist and current value.
