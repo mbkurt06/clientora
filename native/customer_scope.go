@@ -89,6 +89,9 @@ func pendingCustomerEdits(c config)(json.RawMessage,error){
  st,e:=os.Lstat(mark);if e!=nil||!st.Mode().IsRegular()||st.Size()>128{return nil,errors.New("Ungültige Ordnerkennung")}
  raw,e:=os.ReadFile(mark);if e!=nil{return nil,e};marker:=strings.TrimSpace(string(raw));if !markerRE.MatchString(marker){return nil,errors.New("Ungültige Ordnerkennung")}
  hub,e:=hubRoot();if e!=nil{return nil,e}
+ // Canonicalize the trusted application root before checking descendants.
+ // Windows may expand an 8.3 temporary-directory name during EvalSymlinks.
+ hub,e=filepath.EvalSymlinks(hub);if e!=nil{return nil,e}
  dir:=filepath.Join(hub,strings.ToLower(marker));st,e=os.Lstat(dir)
  if os.IsNotExist(e){return jsonResult([]string{})}
  if e!=nil||!st.IsDir()||st.Mode()&os.ModeSymlink!=0{return nil,errors.New("Ungültiger Kunden-Hub")}
