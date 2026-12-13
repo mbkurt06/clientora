@@ -13,7 +13,9 @@ const context=vm.createContext({browser,URL,console});vm.runInContext(fs.readFil
 
 (async()=>{
  const source=fs.readFileSync('profile-panel/panel.js','utf8');
- const refreshCode=source.slice(source.indexOf('async function refresh(force=false)'),source.indexOf("dialog.addEventListener('close'"));
+ const refreshStart=source.indexOf('async function refresh(force=false)'),refreshEnd=source.indexOf("dialog.addEventListener('close'",refreshStart);
+ assert(refreshStart>=0&&refreshEnd>refreshStart,'refresh function boundaries');
+ const refreshCode=source.slice(refreshStart,refreshEnd);
  let current=null,renders=0,files=[{name:'a.pdf',kind:'file'}],defer=null,delay=false;
  const mockRoot={querySelector:()=>current,classList:{add(){}},replaceChildren:(header,scroll)=>{current=scroll;renders++}};
  const mockBrowser={storage:{local:{get:async()=>({binding:{cid:'c',token:'t'}})}},sidebarAction:{setTitle:async()=>{}}};
