@@ -15,5 +15,6 @@ const assert=require('node:assert/strict'),{performance}=require('node:perf_hook
  m.setNativeReply(new Error('Helper offline'));await assert.rejects(d(del),/Helper offline/);assert.deepEqual(m.stored(),before);
  m.setNativeReply({ok:false,error:'profile active'});await assert.rejects(d(del),/profile active/);assert.deepEqual(m.stored(),before);
  m.setNativeReply({ok:true});await d(del);s=await d({type:'get'});assert.equal(s.clients.length,249);assert(!s.clients.some(x=>x.id===a.id));assert(s.clients.some(x=>x.id===b.id));
- console.log('PASS: 250 customers, contact edit, archive/reactivate, trash restore, failed storage/import, failed native deletion preserves records, successful scoped deletion');
+ await d({type:'import',data:before});s=await d({type:'get'});assert.equal(s.clients.length,250);const restored=s.clients.find(x=>x.id===a.id);assert.equal(restored.folder,a.folder);assert.equal(restored.notes[0].id,note.id);assert.equal(restored.tasks[0].id,task.id);assert.equal(s.clients.find(x=>x.id===b.id).name,b.name);
+ console.log('PASS: 250 customers, contact edit, archive/reactivate, trash restore, failed storage/import, failed native deletion preserves records, successful scoped deletion, record backup round-trip');
 })().catch(e=>{console.error(e);process.exitCode=1});

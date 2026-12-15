@@ -33,6 +33,7 @@ jobs:
           node tests/panel-focus.cjs
           node tests/bookmark-sync.cjs
           node tests/panel-inventory.cjs
+          for test in compact-ui firefox lite-mode site-order site-startup customer-lifecycle; do node "tests/$test.cjs"; done
           python3 tests/signed-updates.py
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
           npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
