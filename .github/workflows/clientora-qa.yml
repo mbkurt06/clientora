@@ -1,0 +1,65 @@
+name: Clientora QA (no publishing)
+on:
+  push:
+    branches: ['qa/clientora-2026-12-15']
+permissions:
+  contents: read
+jobs:
+  javascript:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [release, legacy-diagnostic]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node scripts/build-firefox.cjs
+      - name: Run each suite independently
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -uo pipefail
+          if [[ "$SUITE" == release ]]; then
+            tests="smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect panel-focus bookmark-sync panel-inventory"
+          else
+            tests="compact-ui firefox lite-mode site-order site-startup"
+          fi
+          failed=0
+          for test in $tests; do
+            echo "::group::$test"
+            if node "tests/$test.cjs"; then
+              echo "PASS: $test" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "FAIL: $test" | tee -a "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: Signed update verification
+        if: matrix.suite == 'release'
+        run: python3 tests/signed-updates.py
+      - name: Extension lint
+        if: matrix.suite == 'release'
+        run: |
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir Firefox-Erweiterung
+          npx --yes web-ext@10.6.0 lint --self-hosted --source-dir profile-panel
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Run uncached native tests and report coverage
+        working-directory: native
+        run: go test -count=1 -v -cover ./...
