@@ -8,7 +8,7 @@ for(const [m,dir] of [[manager,'Firefox-Erweiterung'],[panel,'profile-panel']]){
  assert.equal(m.incognito,'not_allowed');assert(!m.host_permissions);assert(!m.optional_host_permissions);
  for(const script of m.background.scripts)new vm.Script(fs.readFileSync(dir+'/'+script,'utf8'),{filename:dir+'/'+script});
 }
-assert.equal(manager.name,'Clientora');assert.equal(manager.action.default_title,'Clientora');
+assert.equal(manager.name,'Clientora Manager');assert.equal(manager.action.default_title,manager.name);assert.equal(panel.name,'Clientora Panel');assert.equal(panel.sidebar_action.default_title,'Clientora');
 assert(fs.existsSync('Firefox-Erweiterung/privacy.html'));
 console.log('PASS: independent profile extensions, syntax, least privilege and privacy');
 
