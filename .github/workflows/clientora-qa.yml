@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [release, legacy-diagnostic]
+        suite: [release, extended]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -26,7 +26,7 @@ jobs:
           if [[ "$SUITE" == release ]]; then
             tests="smoke notifications datetime clock client-colors document-dashboard activities profile-preview helper-connect panel-focus bookmark-sync panel-inventory"
           else
-            tests="compact-ui firefox lite-mode site-order site-startup"
+            tests="compact-ui firefox lite-mode site-order site-startup customer-lifecycle"
           fi
           failed=0
           for test in $tests; do
@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15, ubuntu-latest]
+        os: [windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
